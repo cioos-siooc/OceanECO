@@ -210,6 +210,11 @@ function createInitialState() {
         sensorCoverage: {} as Record<string, number[]>,
         showCastLayer: true,
 
+        // Admin dashboard settings (`GET /settings`, composables/useAppSettings.ts):
+        // a notice banner and feature switches. Defaults keep everything on.
+        appBanner: null as { message: string, level: 'info' | 'warning', until: string | null } | null,
+        features: { gliders: true, casts: true, area: true, maintenance: false },
+
         // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,
         sensorOrganizationFilter: [] as string[],
@@ -533,6 +538,10 @@ export const useMainStore = defineStore('main', {
             this.castsTruncated = payload.truncated;
             this.castsTotal = payload.total ?? payload.casts.length;
             this.castVariables = payload.variables;
+        },
+        setAppSettings(s: { banner?: any, features?: Record<string, boolean> }) {
+            this.appBanner = s.banner ?? null;
+            this.features = { ...this.features, ...(s.features ?? {}) };
         },
         setCastYears(years: Array<{ year: number, ctd: number, bottle: number }>) {
             this.castYears = years;

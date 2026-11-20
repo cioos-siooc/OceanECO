@@ -8,8 +8,8 @@
       :size="size"
       :variant="variant"
       color="neutral"
-      :disabled="!hasRows"
-      :title="hasRows ? 'Download data (CSV)' : 'Nothing to download yet'"
+      :disabled="!hasRows || paused"
+      :title="paused ? pausedTitle : hasRows ? 'Download data (CSV)' : 'Nothing to download yet'"
       :aria-label="label ?? 'Download data as CSV'"
     >
       {{ label }}
@@ -22,8 +22,8 @@
     :size="size"
     :variant="variant"
     color="neutral"
-    :disabled="!hasRows"
-    :title="hasRows ? `Download ${datasets[0]?.label ?? 'data'} (CSV)` : 'Nothing to download yet'"
+    :disabled="!hasRows || paused"
+    :title="paused ? pausedTitle : hasRows ? `Download ${datasets[0]?.label ?? 'data'} (CSV)` : 'Nothing to download yet'"
     :aria-label="label ?? 'Download data as CSV'"
     @click="run(datasets[0])"
   >
@@ -34,6 +34,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { downloadCsv, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { useMainStore } from '~/stores/main'
 
 const props = withDefaults(defineProps<{
   datasets: CsvDataset[]
@@ -55,8 +56,13 @@ const csv = useCsvExport()
 
 const hasRows = computed(() => props.datasets.some(d => d.rows.length > 0))
 
+// Maintenance mode (admin dashboard) pauses downloads while data may be mid-change.
+const mainStore = useMainStore()
+const paused = computed(() => mainStore.features.maintenance)
+const pausedTitle = 'Downloads are paused during maintenance'
+
 function run(dataset?: CsvDataset) {
-  if (!dataset?.rows.length) return
+  if (!dataset?.rows.length || paused.value) return
   downloadCsv(dataset, csv?.context.value ?? null)
 }
 

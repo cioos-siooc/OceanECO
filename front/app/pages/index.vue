@@ -206,6 +206,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue';
 import { useRuntimeConfig } from '#app';
+import { loadAppSettings } from '~~/composables/useAppSettings';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
@@ -1212,6 +1213,8 @@ function clickSensor(sensor_id: string, depth: number) {
 
 
 async function addGliders() {
+    await loadAppSettings();
+    if (!mainStore.features.gliders) return;
     const r = await axios.get(`${apiBaseUrl}/gliders`);
     mainStore.setGliders(r.data);
     const detach = await addGliderLayer(map, mainStore.filteredGliders, mainStore.gliderClips, (id) => {
@@ -1236,6 +1239,8 @@ watch(() => mainStore.gliderClips, (clips) => {
 // re-fetched whenever it changes. Day/night needs the sun at each cast, so it
 // is applied here rather than by the API.
 async function addCasts() {
+    await loadAppSettings();
+    if (!mainStore.features.casts) return;
     const r = await axios.get(`${apiBaseUrl}/casts/years`);
     mainStore.setCastYears(r.data);
     await loadCasts();
@@ -1244,7 +1249,7 @@ async function addCasts() {
 let _castsRequest = 0;
 let _castsDetach: (() => void) | null = null;
 async function loadCasts() {
-    if (!map) return;
+    if (!map || !mainStore.features.casts) return;
     const p = mainStore.obsResolved;
     const req = ++_castsRequest;
     const r = await axios.get(`${apiBaseUrl}/casts`, {

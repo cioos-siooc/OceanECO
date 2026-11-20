@@ -56,7 +56,7 @@ const tabs = computed(() => [
   { value: 'explore' as const, label: 'Explore', disabled: false, title: 'The clicked point over time' },
   { value: 'crossSection' as const, label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
   { value: 'area' as const, label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
-])
+].filter(t => t.value !== 'area' || mainStore.features.area))
 
 const analysisItems = computed<DropdownMenuItem[]>(() => [
   {

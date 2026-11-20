@@ -120,6 +120,7 @@
                                 </template>
                             </span>
                         </div>
+                        <p v-if="noteOf(sensor)" class="srow__note">{{ noteOf(sensor) }}</p>
                         <div class="srow__acts">
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-information-outline" @click="openInfoDialog(sensor)">Details</UButton>
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-chart-bar" @click="mainStore.setActiveBottomTab('comparison')">Compare with model</UButton>
@@ -401,6 +402,8 @@ function searchOtherKind() {
     query.value = q;
 }
 
+const noteOf = (s: Sensor) => s.note || (s.members ?? []).map(m => m.note).filter(Boolean).join(' · ');
+
 const layerOn = (k: Kind) => (k === 'stations' ? mainStore.showSensorLayer : mainStore.showGliderLayer);
 const kindLayerOn = computed(() => layerOn(kind.value));
 function toggleKindLayer() {
@@ -409,7 +412,7 @@ function toggleKindLayer() {
 }
 
 // A tab whose layer is off carries an eye-off, so the state shows from either tab.
-const kindItems = computed(() => (['stations', 'gliders'] as Kind[]).map(k => ({
+const kindItems = computed(() => ((mainStore.features.gliders ? ['stations', 'gliders'] : ['stations']) as Kind[]).map(k => ({
     value: k,
     label: `${k === 'stations' ? 'Stations' : 'Gliders'} · ${countOf(k)}`,
     icon: layerOn(k) ? undefined : 'i-mdi-eye-off-outline',
@@ -566,6 +569,12 @@ function openInfoDialog(sensor: typeof mainStore.sensors[number]) {
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
+}
+
+.srow__note {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--ui-text-toned);
 }
 
 /* Casts aren't a tab: their footer stays under either list. */

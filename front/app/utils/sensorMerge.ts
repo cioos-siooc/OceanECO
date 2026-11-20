@@ -39,6 +39,8 @@ export interface MergeableSensor {
     first_data_at: string | null
     latest_data_at: string | null
     organization: string
+    /** Set in the admin dashboard; shown under the selected sensor. */
+    note?: string
     /** canonical variable id → source column, unit and conversion factor */
     variables: Record<string, SensorVariable>
     /** ONC only: per-variable instrument list, in priority order */

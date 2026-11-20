@@ -12,6 +12,7 @@
 
       <div class="grow" />
 
+      <template v-if="route.path !== '/admin'">
       <UButton variant="ghost" color="neutral" size="xs" href="https://docs.google.com/forms/d/e/1FAIpQLSdGiIclM5wvIbPReZydsXKiRBXbZsQVEdoQPlA0EruKIoNJkg/viewform?usp=dialog" target="_blank" rel="noopener noreferrer">
         Feedback
       </UButton>
@@ -24,11 +25,18 @@
       </NuxtLink> -->
 
       <UButton variant="ghost" color="neutral" size="xs" to="/about" target="_blank">About</UButton>
+      </template>
 
       <a href="https://cioospacific.ca/" target="_blank" rel="noopener noreferrer" class="partner-link" title="CIOOS Pacific">
         <img src="/cioos_pacific.png" alt="CIOOS Pacific" class="partner-logo" />
       </a>
     </header>
+
+    <div v-if="showBanner" class="app-banner" :class="`app-banner--${mainStore.appBanner?.level}`" role="status">
+      <UIcon :name="mainStore.appBanner?.level === 'warning' ? 'i-mdi-alert-outline' : 'i-mdi-information-outline'" class="size-4 shrink-0" />
+      <span class="grow">{{ mainStore.appBanner?.message }}</span>
+      <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-close" aria-label="Dismiss notice" @click="bannerDismissed = true" />
+    </div>
 
     <NuxtRouteAnnouncer />
     <NuxtPage v-if="!isMobile" />
@@ -48,6 +56,7 @@ import { useMainStore, formatDepthLabel } from './stores/main'
 import { readShareHash, decodeShareState, applyShareState, applySharedVariable } from '~~/composables/useShareState'
 import ShareButton from './components/ShareButton.vue'
 import AppNav from './components/AppNav.vue'
+import { loadAppSettings } from '~~/composables/useAppSettings'
 const mainStore = useMainStore();
 const route = useRoute();
 const config = useRuntimeConfig();
@@ -58,12 +67,16 @@ const versionLabel = computed(() => {
 });
 const apiBaseUrl = config.public.apiBaseUrl;
 
+const bannerDismissed = ref(false);
+const showBanner = computed(() => !!mainStore.appBanner?.message && !bannerDismissed.value && route.path !== '/admin');
+
 // A shared link's payload is decoded before anything is fetched, so
 // `getVariables()` below can honour it instead of the cold-start default.
 // `shareRestorePending` is flipped synchronously (the decode itself is async —
 // it goes through DecompressionStream) so index.vue, which mounts while the
 // decode is still in flight, knows to hold its bootstrap map click.
 onBeforeMount(async () => {
+  loadAppSettings();
   const payload = readShareHash();
   if (payload) {
     mainStore.shareRestorePending = true;
@@ -222,6 +235,19 @@ async function getColormaps() {
   font-size: 11px;
   color: var(--ui-text-muted);
 }
+
+.app-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 2px 14px;
+  font-size: 13px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.app-banner--info { background: color-mix(in oklab, var(--oe-sensor) 14%, var(--ui-bg-muted)); }
+.app-banner--warning { background: color-mix(in oklab, var(--oe-model) 18%, var(--ui-bg-muted)); }
 
 .partner-link {
   display: flex;

@@ -53,7 +53,10 @@ def get_active_erddap_sensors(ch_client, sensor_id_filter: str | None,
     where = "JSONExtractString(source, 'api') = 'ERDDAP'"
     if sensor_id_filter is not None:
         where += f" AND id = '{sensor_id_filter}'"
-    elif not include_archived:
+    else:
+        # auto_harvest (admin dashboard): off = skipped by scheduled runs; "Harvest now" names the id.
+        where += " AND auto_harvest = 1"
+    if sensor_id_filter is None and not include_archived:
         where += (" AND NOT (JSONExtractBool(source, 'archive')"
                   " AND id IN (SELECT DISTINCT sensor_id FROM sensor_timeseries))")
     rows = ch_client.query(
