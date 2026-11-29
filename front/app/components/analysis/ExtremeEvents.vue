@@ -67,6 +67,7 @@ v-model="direction" :items="directionItems" size="sm" block
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint } from '~~/composables/useAnalysisFetch'
@@ -253,7 +254,7 @@ function render() {
         lineStyle: { width: 1.2, color: '#58d9f9' }, itemStyle: { color: '#58d9f9' },
         markArea: { itemStyle: { color: eventColor.value }, data: markAreaData },
       },
-      { name: 'Threshold', type: 'line', showSymbol: false, data: baselinePoints, connectNulls: false, lineStyle: { width: 1, color: '#ff9800', type: 'dashed' }, itemStyle: { color: '#ff9800' } },
+      { name: 'Threshold', type: 'line', showSymbol: false, data: baselinePoints, connectNulls: false, lineStyle: { width: 1, color: chartPalette.accent, type: 'dashed' }, itemStyle: { color: chartPalette.accent } },
       {
         name: 'Events', type: 'line', data: [], silent: true, legendHoverLink: false,
         itemStyle: { color: eventColor.value }, lineStyle: { opacity: 0 }, areaStyle: { color: eventColor.value },
@@ -283,11 +284,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
   margin-bottom: 4px;
 }
 

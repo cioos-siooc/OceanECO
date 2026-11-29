@@ -106,9 +106,8 @@ defineExpose({ resize: () => chart?.resize() })
 
 .card--on,
 .card--on:hover {
-  background: #1b1913;
-  border-color: #5a4a2a;
-  box-shadow: inset 2px 0 0 var(--ui-primary);
+  background: var(--ui-bg-elevated);
+  border-color: var(--ui-primary);
 }
 
 .card__name {

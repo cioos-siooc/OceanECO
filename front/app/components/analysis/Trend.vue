@@ -36,6 +36,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint } from '~~/composables/useAnalysisFetch'
@@ -135,7 +136,7 @@ function render() {
     },
     series: [
       { name: 'Annual Mean', type: 'line', data: means, symbol: 'circle', symbolSize: 6, itemStyle: { color: '#58d9f9' }, lineStyle: { color: '#58d9f9' } },
-      { name: 'Theil-Sen Trend', type: 'line', data: trendLine, symbol: 'none', lineStyle: { color: '#ff9800', type: 'dashed', width: 1.5 }, itemStyle: { color: '#ff9800' } },
+      { name: 'Theil-Sen Trend', type: 'line', data: trendLine, symbol: 'none', lineStyle: { color: chartPalette.accent, type: 'dashed', width: 1.5 }, itemStyle: { color: chartPalette.accent } },
     ],
   }, true)
   chartInstance.resize()
@@ -161,11 +162,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
   margin-bottom: 4px;
 }
 </style>

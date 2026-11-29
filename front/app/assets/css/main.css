@@ -3,8 +3,8 @@
  *
  * The look rests on a handful of shared rules rather than per-component styling:
  *   - two families: IBM Plex Sans for UI, IBM Plex Mono for every number
- *   - one accent (ochre) for selection and the primary action; data series and
- *     status colours are separate tokens below, not the accent
+ *   - no accent hue: selection and the primary action are bright neutral, so
+ *     colour always means data (series and status tokens below)
  *   - three surface levels (base / panel / raised), one border colour, 2px radius
  */
 @import "tailwindcss";
@@ -38,18 +38,6 @@ html {
   --color-graphite-900: #13161a;
   --color-graphite-950: #0d0f11;
 
-  /* The single accent. Nuxt UI's dark mode reads primary-400. */
-  --color-ochre-50: #fdf6e7;
-  --color-ochre-100: #faeac4;
-  --color-ochre-200: #f4d38a;
-  --color-ochre-300: #ecbd5c;
-  --color-ochre-400: #e2a336;
-  --color-ochre-500: #c98a22;
-  --color-ochre-600: #a56d18;
-  --color-ochre-700: #7f5316;
-  --color-ochre-800: #5a3b12;
-  --color-ochre-900: #3a260c;
-  --color-ochre-950: #22160a;
 }
 
 :root {
@@ -57,10 +45,11 @@ html {
 
   /* Data-series and status colours, shared by charts, the snapshot and the
      sensor list so "model" and "sensor" read the same everywhere. */
-  --oe-model: #e2a336;
+  --oe-model: #ef9a9a;
   --oe-sensor: #5fb3d6;
   --oe-live: #5cc28a;
   --oe-stale: #7d868f;
+  --oe-warn: #fbbf24;
 }
 
 /* Surfaces: base (map ground / page), panel (header, side panel, footer),
@@ -77,6 +66,8 @@ html {
   --ui-text-muted: #7d868f;
   --ui-text-toned: #a7afb7;
   --ui-text: #d4d9de;
+  /* The chrome has no hue: selection and the primary action are bright neutral, so colour always means data. */
+  --ui-primary: #e8ebee;
 }
 
 body {
@@ -90,12 +81,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Small uppercase label used for field names and group captions. */
-.oe-label {
-  font-size: 10.5px;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+/* Aligned digits in text that isn't purely numeric (dates, names with counts):
+   stays in the UI face, since monospace is for bare numbers only. */
+.oe-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small muted label for field names and control captions, in sentence case. */
+.oe-label,
+.ctrl-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
   color: var(--ui-text-muted);
 }
 

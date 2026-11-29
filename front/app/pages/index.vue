@@ -1,6 +1,5 @@
 <template>
   <main class="grow min-h-0">
-    <BetaDisclaimerDialog />
     <!-- <div class="flex flex-col h-screen overflow-hidden"> -->
     <!-- Top: Map -->
     <div
@@ -206,7 +205,6 @@ import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import axios from 'axios'
 import moment from 'moment-timezone'
 import SelectedVariableDrawer from '../components/SelectedVariableDrawer.vue'
-import BetaDisclaimerDialog from '../components/BetaDisclaimerDialog.vue'
 import AnalysisWorkspace from '../components/AnalysisWorkspace.vue'
 import ExplorePanel from '../components/ExplorePanel.vue'
 import ComparisonWorkspace from '../components/ComparisonWorkspace.vue'

@@ -42,8 +42,8 @@ const NOW_MARK = {
     label: { show: true, position: 'insideEndTop', formatter: 'Now', color: chartPalette.muted, fontSize: 10.5, fontFamily: chartPalette.fontSans },
 };
 const MAP_MARK = {
-    lineStyle: { color: chartPalette.model, width: 1, type: 'solid', opacity: 0.7 },
-    label: { show: true, position: 'insideEndTop', formatter: 'Map', color: chartPalette.model, fontSize: 10.5, fontFamily: chartPalette.fontSans },
+    lineStyle: { color: chartPalette.accent, width: 1, type: 'solid', opacity: 0.7 },
+    label: { show: true, position: 'insideEndTop', formatter: 'Map', color: chartPalette.accent, fontSize: 10.5, fontFamily: chartPalette.fontSans },
 };
 // The observation period's out-of-period shading; past this many bands (day/night
 // over a long window) it would only be noise.

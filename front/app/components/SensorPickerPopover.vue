@@ -72,9 +72,7 @@ function pick(sensor: MultiSensorCandidate) {
 
 .sensor-picker__title {
   font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
   color: rgba(255, 255, 255, 0.5);
   padding: 8px 12px 4px;
 }

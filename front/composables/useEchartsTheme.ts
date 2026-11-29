@@ -66,10 +66,10 @@ export function registerEchartsDarkTheme() {
     dataZoom: {
       borderColor: c.axis,
       textStyle: { color: c.muted },
-      brushStyle: { color: 'rgba(226,163,54,0.15)' },
+      brushStyle: { color: 'rgba(232,235,238,0.12)' },
       handleStyle: { color: '#191d22', borderColor: c.muted },
       moveHandleStyle: { color: c.muted, opacity: 0.3 },
-      fillerColor: 'rgba(226,163,54,0.10)',
+      fillerColor: 'rgba(232,235,238,0.08)',
       emphasis: {
         handleStyle: { borderColor: c.model, color: '#20252b' },
         moveHandleStyle: { color: c.model, opacity: 0.6 }

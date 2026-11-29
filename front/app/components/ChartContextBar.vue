@@ -44,10 +44,10 @@ defineProps<{ items: ContextItem[] }>()
   background: rgba(255,255,255,0.03); border-radius: 4px; font-size: 11.5px;
 }
 .ctx-item { display: flex; align-items: baseline; gap: 5px; }
-.ctx-label { color: rgba(255,255,255,0.35); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.ctx-label { color: rgba(255,255,255,0.4); font-size: 11px; }
 .ctx-value { color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums; }
 .ctx-item--muted .ctx-value { color: rgba(255,255,255,0.4); font-style: italic; }
-.ctx-item--warn .ctx-label { color: rgba(251,191,36,0.65); }
-.ctx-item--warn .ctx-value { color: rgb(251,191,36); }
+.ctx-item--warn .ctx-label { color: var(--oe-warn); opacity: 0.65; }
+.ctx-item--warn .ctx-value { color: var(--oe-warn); }
 .ctx-sep { color: rgba(255,255,255,0.2); }
 </style>

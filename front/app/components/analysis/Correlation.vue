@@ -42,6 +42,7 @@ v-if="anyLoading" class="flex items-center justify-center"
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint, AnalysisLocation } from '~~/composables/useAnalysisFetch'
@@ -259,7 +260,7 @@ function renderScatter() {
     yAxis: { type: 'value', name: axisName(yVar), nameLocation: 'middle', nameGap: 40, axisLabel: { fontSize: 9, color: '#ccc' }, scale: true },
     series: [
       { type: 'scatter', symbolSize: 4, data: points, itemStyle: { color: '#58d9f9', opacity: 0.5 } },
-      { type: 'line', data: trendLine, showSymbol: false, lineStyle: { color: '#ff9800', width: 1.5, type: 'dashed' } },
+      { type: 'line', data: trendLine, showSymbol: false, lineStyle: { color: chartPalette.accent, width: 1.5, type: 'dashed' } },
     ],
   }, true)
   scatterInstance.resize()
@@ -298,11 +299,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
   margin-bottom: 4px;
 }
 

@@ -12,7 +12,7 @@ const INK = '#d4d9de';
 const GROUND = '#13161a';
 const LIVE = '#5cc28a';
 const MUTED = '#7d868f';
-const ACCENT = '#e2a336';
+const ACCENT = '#ffffff';
 
 function makeMarkerSvg(shape: 'square' | 'diamond', status: 'live' | 'historic' | 'inactive') {
     // White keyline inside a dark halo: one of the two always contrasts with

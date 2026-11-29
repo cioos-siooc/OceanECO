@@ -50,11 +50,11 @@ export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => v
         if (!map.isStyleLoaded()) return
         map.addSource(SOURCE, { type: 'geojson', data: data(c) })
         map.addLayer({ id: FILL, type: 'fill', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
-            paint: { 'fill-color': chart.model, 'fill-opacity': 0.06 } })
+            paint: { 'fill-color': chart.accent, 'fill-opacity': 0.06 } })
         map.addLayer({ id: LINE, type: 'line', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
-            paint: { 'line-color': chart.model, 'line-width': 1.6, 'line-dasharray': [3, 2] } })
+            paint: { 'line-color': chart.accent, 'line-width': 1.6, 'line-dasharray': [3, 2] } })
         map.addLayer({ id: CENTRE, type: 'circle', source: SOURCE, filter: ['==', ['geometry-type'], 'Point'],
-            paint: { 'circle-radius': 3, 'circle-color': chart.model, 'circle-stroke-width': 1, 'circle-stroke-color': '#13161a' } })
+            paint: { 'circle-radius': 3, 'circle-color': chart.accent, 'circle-stroke-width': 1, 'circle-stroke-color': '#13161a' } })
     }
 
     function arm(on: boolean) {

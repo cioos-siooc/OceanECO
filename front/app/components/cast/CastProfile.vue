@@ -3,7 +3,7 @@
     <div class="flex items-center" style="height: 38px; gap: 4px;">
       <div class="cast-header grow">
         <div class="cast-title truncate">{{ cast ? `${kindLabel} · ${cast.mission || cast.id}` : 'Ship cast' }}</div>
-        <div class="cast-subtitle truncate oe-num">{{ timeLabel || '–' }}</div>
+        <div class="cast-subtitle truncate oe-tnum">{{ timeLabel || '–' }}</div>
       </div>
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary shrink-0" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />

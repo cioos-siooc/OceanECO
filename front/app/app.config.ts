@@ -1,13 +1,14 @@
 export default defineAppConfig({
   ui: {
-    // Both palettes are defined in assets/css/main.css (the v2 "Instrument"
-    // tokens): one ochre accent and a cool graphite neutral.
+    // Defined in assets/css/main.css (the v2 "Instrument" tokens). Primary is
+    // graphite too; main.css sets --ui-primary to a bright neutral, so the
+    // chrome carries no hue and colour always means data.
     colors: {
-      primary: 'ochre',
+      primary: 'graphite',
       neutral: 'graphite',
     },
-    // One accent: buttons are neutral unless a caller asks for `primary`
-    // (the main action of a dialog, say), so ochre keeps meaning "selected".
+    // Buttons are neutral unless a caller asks for `primary` (the main action
+    // of a dialog, say), so the bright primary keeps meaning "selected".
     button: {
       defaultVariants: {
         color: 'neutral',

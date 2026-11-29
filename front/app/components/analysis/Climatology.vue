@@ -280,11 +280,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
   margin-bottom: 4px;
 }
 </style>

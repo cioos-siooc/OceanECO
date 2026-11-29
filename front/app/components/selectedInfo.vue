@@ -6,7 +6,7 @@
          than two different things. This box only ever describes the raster
          layer the map is painting. -->
     <div class="readout__head">Map layer · {{ selectedVariable.source }}</div>
-    <div class="readout__grid oe-num">
+    <div class="readout__grid oe-tnum">
       <span class="k">Field</span><span>{{ variableLabel(selectedVariable.var) }}</span>
       <span class="k">Time</span><span>{{ formattedDt }}</span>
       <span class="k">Depth</span><span>{{ selectedVariable.depth }}{{ selectedVariable.depth && !isNaN(Number(selectedVariable.depth)) ? ' m' : '' }}</span>
@@ -77,9 +77,8 @@ const formattedDt = computed(() => {
 }
 
 .readout__head {
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--ui-text-muted);
   margin-bottom: 4px;
 }
@@ -92,10 +91,7 @@ const formattedDt = computed(() => {
 
 .readout__grid .k {
   color: var(--ui-text-muted);
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 11px;
 }
 
 /* A bright arc chasing around the box's border: a rotating conic gradient,

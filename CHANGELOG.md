@@ -49,6 +49,11 @@ git tags; the dates below are the last commit on each version branch.
 - Disabled states and explanatory tooltips across controls that require a prior selection.
 
 ### Changed
+- The point-snapshot cards always show the last 72 h up to the latest model data, whatever
+  date the map is on.
+- **Colours**: the interface no longer has an amber accent; selection and main buttons are
+  neutral, so colour always means data. Model series are back to v1's soft red; sensors stay blue.
+- Labels are sentence case instead of small capitals, and monospace is kept for plain numbers.
 - **Variable-aware value rounding** — `formatDisplayValue()` is now the single rounding
   answer for every tooltip, axis label and readout, derived from `variable_config.yml`
   precision in the currently displayed unit.
@@ -60,6 +65,7 @@ git tags; the dates below are the last commit on each version branch.
   Pacific Umami server (`NUXT_PUBLIC_UMAMI_WEBSITE_ID`); same custom events as before.
 
 ### Removed
+- The first-visit "Beta Version Notice" dialog.
 - **PostHog** on both frontend (`posthog-js`, `X-PostHog-Distinct-Id` header) and API
   (`posthog_helpers.py`, per-endpoint `capture_event`); the API no longer sends analytics.
 

@@ -27,7 +27,7 @@ export type PointSnapshotParams = {
     lon: number;
     /** The map's model depth. */
     depth: number;
-    /** Window end (the map's instant), ISO. */
+    /** Window end, ISO: the latest model instant. */
     to: string;
     hours?: number;
     sensorId?: string | null;

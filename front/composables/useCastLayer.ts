@@ -8,7 +8,7 @@ import type { ShipCast } from '@/stores/main';
 // of casts runs to a couple of thousand points, often repeated at the same
 // stations, so they cluster below CLUSTER_MAX_ZOOM; a cluster click zooms in.
 const INK = '#d4d9de';
-const ACCENT = '#e2a336';
+const ACCENT = '#ffffff';
 
 const SOURCE = 'ship-casts';
 const LAYER_CLUSTER = 'ship-casts-cluster';

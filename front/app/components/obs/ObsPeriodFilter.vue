@@ -78,7 +78,7 @@ v-model="aroundDays" :min="0" :max="182" :step="1" size="xs" class="w-24"
                     <SegmentedControl v-model="diel" :items="DIEL_ITEMS" size="xs" aria-label="Time of day" />
                 </div>
 
-                <div class="text-xs text-muted oe-num">
+                <div class="text-xs text-muted oe-tnum">
                     {{ mainStore.castsTotal.toLocaleString('en-CA') }} casts · {{ mainStore.filteredSensors.length }} sensors ·
                     {{ gliderCount('glider') }} gliders · {{ gliderCount('argo') }} Argo floats
                 </div>
@@ -248,7 +248,7 @@ function stripOption(): echarts.EChartsOption {
         },
         brush: {
             xAxisIndex: 0, brushType: 'lineX', brushMode: 'single', transformable: true,
-            brushStyle: { color: 'rgba(226,163,54,0.18)', borderColor: chartPalette.model, borderWidth: 1 },
+            brushStyle: { color: 'rgba(232,235,238,0.12)', borderColor: chartPalette.accent, borderWidth: 1 },
             throttleType: 'debounce', throttleDelay: 150,
         },
         toolbox: { show: false },

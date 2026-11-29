@@ -5,7 +5,7 @@
       <div class="flex items-center gap-2 px-3 h-12 bg-elevated shrink-0">
         <div class="font-medium truncate">
           Analysis — {{ varName }}
-          <UBadge v-if="contextLabel" size="xs" color="warning" variant="subtle" class="ml-2 rounded-full">{{ contextLabel }}</UBadge>
+          <UBadge v-if="contextLabel" size="xs" color="neutral" variant="subtle" class="ml-2 rounded-full oe-num">{{ contextLabel }}</UBadge>
         </div>
         <div class="grow" />
         <ShareButton />
@@ -254,12 +254,3 @@ csvExport.register((): CsvDataset[] => {
 // cache is needed here.
 </script>
 
-<style scoped>
-.ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.6);
-}
-</style>

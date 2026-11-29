@@ -18,15 +18,6 @@ const SHOT_DIR = process.env.SHOT_DIR || '.';
 
   await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 60000 });
 
-  // First-run "Beta Version Notice" dialog blocks the whole UI behind a
-  // scrim. Scope to the dialog — a bare getByRole('button', {name:'Close'})
-  // also matches the Nuxt devtools panel's close button and throws a
-  // strict-mode violation.
-  const betaClose = page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true });
-  if (await betaClose.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await betaClose.click();
-  }
-
   // The "Sensors" expansion panel in the left control panel is collapsed by
   // default (controlPanel.vue: `panels = ref(['variables'])`).
   await page.getByText('Sensors', { exact: true }).click();

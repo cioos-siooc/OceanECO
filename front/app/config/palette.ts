@@ -31,7 +31,9 @@ export const chart = {
     grid: '#1e2227',      // split lines
     tooltipBg: 'rgba(19,22,26,0.96)',
     tooltipBorder: '#3a4048',
-    model: '#e2a336',
+    model: '#ef9a9a',
+    // UI marks drawn into charts and the map (map-time line, brushes, drawn areas): neutral, never a data colour.
+    accent: '#e8ebee',
     sensor: '#5fb3d6',
     clim: '#7d868f',
     night: 'rgba(255,255,255,0.025)',

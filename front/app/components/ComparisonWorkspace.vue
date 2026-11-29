@@ -67,6 +67,7 @@ class="adv-sidebar p-3 flex flex-col"
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../stores/main'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
@@ -343,7 +344,7 @@ function renderChart() {
       xAxis: { type: 'value', name: varUnit.value ? `Observed (${varUnit.value})` : 'Observed', nameLocation: 'middle', nameGap: 28, min: lo, max: hi, axisLabel: { fontSize: 10, showMinLabel: false, showMaxLabel: false } },
       yAxis: { type: 'value', name: varUnit.value ? `Model (${varUnit.value})` : 'Model', nameLocation: 'middle', nameGap: 42, min: lo, max: hi, axisLabel: { fontSize: 10, showMinLabel: false, showMaxLabel: false } },
       series: [
-        { type: 'scatter', data: pts, symbolSize: 4, itemStyle: { color: 'rgba(255,152,0,0.55)' } },
+        { type: 'scatter', data: pts, symbolSize: 4, itemStyle: { color: chartPalette.model, opacity: 0.55 } },
         { type: 'line', data: [[lo, lo], [hi, hi]], symbol: 'none', lineStyle: { type: 'dashed', color: 'rgba(255,255,255,0.4)' } },
         { type: 'line', symbol: 'none', lineStyle: { color: '#35c2c9', width: 2 },
           data: [[lo, s.slope * lo + s.intercept], [hi, s.slope * hi + s.intercept]] },
@@ -357,7 +358,7 @@ function renderChart() {
       xAxis: { type: 'time', axisLabel: { fontSize: 10 } },
       yAxis: { type: 'value', name: varUnit.value ? `Model − obs (${varUnit.value})` : 'Model − obs', nameLocation: 'middle', nameGap: 42, axisLabel: { fontSize: 10 } },
       series: [
-        { type: 'line', data: pts, symbol: 'none', connectNulls: false, lineStyle: { color: '#ff9800', width: 1.2 } },
+        { type: 'line', data: pts, symbol: 'none', connectNulls: false, lineStyle: { color: chartPalette.model, width: 1.2 } },
         { type: 'line', markLine: { symbol: 'none', silent: true, data: [{ yAxis: 0 }], lineStyle: { color: 'rgba(255,255,255,0.35)', type: 'dashed' } }, data: [] },
       ],
     }, true)
@@ -370,8 +371,8 @@ function renderChart() {
       xAxis: { type: 'category', data: MONTH_LABELS, axisLabel: { fontSize: 10 } },
       yAxis: { type: 'value', name: varUnit.value, nameLocation: 'middle', nameGap: 42, scale: true, axisLabel: { fontSize: 10 } },
       series: [
-        { name: 'Model', type: 'line', data: clim.map(m => m.model), symbol: 'circle', symbolSize: 5, lineStyle: { color: '#ff9800' }, itemStyle: { color: '#ff9800' } },
-        { name: 'Sensor', type: 'line', data: clim.map(m => m.sensor), symbol: 'circle', symbolSize: 5, lineStyle: { color: '#a5d6a7' }, itemStyle: { color: '#a5d6a7' } },
+        { name: 'Model', type: 'line', data: clim.map(m => m.model), symbol: 'circle', symbolSize: 5, lineStyle: { color: chartPalette.model }, itemStyle: { color: chartPalette.model } },
+        { name: 'Sensor', type: 'line', data: clim.map(m => m.sensor), symbol: 'circle', symbolSize: 5, lineStyle: { color: chartPalette.sensor }, itemStyle: { color: chartPalette.sensor } },
       ],
     }, true)
   }
@@ -387,13 +388,6 @@ onBeforeUnmount(() => { chart?.dispose(); chart = null })
 </script>
 
 <style scoped>
-.ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.6);
-}
 
 .stat-row {
   display: flex;

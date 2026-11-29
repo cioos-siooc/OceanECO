@@ -6,8 +6,8 @@
   <aside class="snap" :class="{ 'snap--loading': loading }" aria-label="Model and point snapshot">
     <ModelControls />
 
-    <div class="snap__head oe-num">
-      <span class="snap__title">Point · {{ hours }} h to map time</span>
+    <div class="snap__head oe-tnum">
+      <span class="snap__title">Point · last {{ hours }} h</span>
       <span class="snap__key"><i style="background: var(--oe-model)" />Model {{ modelDepthLabel }}</span>
       <span v-if="sensorName" class="snap__key"><i style="background: var(--oe-sensor)" />{{ sensorName }} {{ sensorDepthLabel }}</span>
     </div>
@@ -52,16 +52,25 @@ const selectedSensor = computed(() => mainStore.selectedSensor?.id
   ? mainStore.sensors.find(s => s.id === mainStore.selectedSensor!.id) ?? null
   : null)
 
-// What the request depends on. `dt` moves on every playback step; the debounce
-// below and the request cache keep that cheap.
+// The cards always end at the model's latest instant (never past now), not the
+// map's, so they read as current conditions whatever date the map is on.
+const windowEnd = computed(() => {
+  let latest = 0
+  for (const v of mainStore.variables) {
+    if (v.source !== mainStore.selected_variable.source) continue
+    for (const t of v.dts) if (t > latest) latest = t
+  }
+  return latest ? Math.min(latest, Date.now()) : null
+})
+
 const params = computed(() => {
   const sv = mainStore.selected_variable
-  if (!point.value || sv.depth_nc == null || !sv.dt) return null
+  if (!point.value || sv.depth_nc == null || windowEnd.value == null) return null
   return {
     lat: point.value.lat,
     lon: point.value.lng,
     depth: sv.depth_nc,
-    to: moment.utc(sv.dt).format('YYYY-MM-DDTHH:mm:ss'),
+    to: moment.utc(windowEnd.value).format('YYYY-MM-DDTHH:mm:ss'),
     hours,
     sensorId: selectedSensor.value?.id ?? null,
     sensorDepth: selectedSensor.value?.depth ?? null,
@@ -137,6 +146,7 @@ const cards = computed(() => varIds.value.map(varId => {
   const last = sv?.last ?? null
   const lastMs = last ? moment.utc(last.time).valueOf() : null
   const stale = lastMs != null && lastMs < windowStartMs.value
+  const sensorLatest = last ? toDisplayValue(varId, last.value) : null
 
   return {
     varId,
@@ -149,7 +159,7 @@ const cards = computed(() => varIds.value.map(varId => {
       modelDepthLabel: modelDepthLabel.value,
       sensorSelected: !!selectedSensor.value,
       hasSensor: !!sv,
-      sensorText: last ? formatDisplayValue(varId, toDisplayValue(varId, last.value)) : '—',
+      sensorText: last ? formatDisplayValue(varId, sensorLatest) : '—',
       sensorStale: stale,
       sensorTitle: last
         ? `${sensorName.value}, ${stale ? 'last reading' : 'latest'} ${moment.utc(last.time).local().format('D MMM YYYY HH:mm')}`

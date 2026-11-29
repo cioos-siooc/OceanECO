@@ -113,6 +113,7 @@ v-else-if="!hasData && !isLoading"
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as chartPalette } from '@/config/palette'
 import moment from 'moment-timezone'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../stores/main'
@@ -352,8 +353,8 @@ function renderTimeseriesChart() {
         type: 'line',
         data: modelMin,
         symbol: 'none',
-        lineStyle: { color: '#ff9800', width: 0.8, type: 'dashed', opacity: 0.45 },
-        itemStyle: { color: '#ff9800' },
+        lineStyle: { color: chartPalette.model, width: 0.8, type: 'dashed', opacity: 0.45 },
+        itemStyle: { color: chartPalette.model },
         emphasis: { disabled: true },
         legendHoverLink: false,
         silent: true,
@@ -363,8 +364,8 @@ function renderTimeseriesChart() {
         type: 'line',
         data: modelMax,
         symbol: 'none',
-        lineStyle: { color: '#ff9800', width: 0.8, type: 'dashed', opacity: 0.45 },
-        itemStyle: { color: '#ff9800' },
+        lineStyle: { color: chartPalette.model, width: 0.8, type: 'dashed', opacity: 0.45 },
+        itemStyle: { color: chartPalette.model },
         emphasis: { disabled: true },
         legendHoverLink: false,
         silent: true,
@@ -374,8 +375,8 @@ function renderTimeseriesChart() {
         type: 'line',
         data: modelMean,
         symbol: 'none',
-        lineStyle: { color: '#ff9800', width: 1.5 },
-        itemStyle: { color: '#ff9800' },
+        lineStyle: { color: chartPalette.model, width: 1.5 },
+        itemStyle: { color: chartPalette.model },
       },
       {
         name: 'Sensor',
@@ -389,8 +390,8 @@ function renderTimeseriesChart() {
         symbolSize: 3,
         showSymbol: resolution.value === 'hourly',
         connectNulls: false,
-        lineStyle: { color: '#a5d6a7', width: 1.5 },
-        itemStyle: { color: '#a5d6a7' },
+        lineStyle: { color: chartPalette.sensor, width: 1.5 },
+        itemStyle: { color: chartPalette.sensor },
       },
     ],
   }, true)
@@ -516,13 +517,6 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
-}
 
 .comparison-stats :deep(button) {
   font-size: 0.65rem !important;

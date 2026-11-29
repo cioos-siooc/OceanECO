@@ -193,7 +193,7 @@ export function useMapDrawTools(
     // The box in 3D under the circle, seen when the map is tilted
     // (useGliderCurtain.ts): a cylinder over the depth range, with the loaded
     // observations (mainStore.obsAreaMarkers) as dots at their depths.
-    const AREA_RGB = hexToRgb(chart.model);
+    const AREA_RGB = hexToRgb(chart.accent);
     function updateAreaVolume() {
         const map = getMap();
         const a = mainStore.obsArea;

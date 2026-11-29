@@ -17,7 +17,7 @@ v-if="mainStore.gliderRange" size="xs" variant="ghost" color="neutral" icon="i-m
         title="Zoom back out to the whole deployment" @click="mainStore.setGliderRange(null)">Whole track</UButton>
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
-      <span v-if="glider" class="range-label oe-num">{{ name }} · {{ rangeLabel }}</span>
+      <span v-if="glider" class="range-label oe-tnum">{{ name }} · {{ rangeLabel }}</span>
     </div>
 
     <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadError" />

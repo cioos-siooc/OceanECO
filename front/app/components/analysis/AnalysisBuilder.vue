@@ -7,7 +7,7 @@ class="analytics-sidebar p-2 flex flex-col"
       style="width:190px; min-width:190px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
 
       <div class="flex items-center justify-between mb-2">
-        <span class="ctrl-label" style="margin-bottom:0;">ANALYSIS</span>
+        <span class="ctrl-label" style="margin-bottom:0;">Analysis</span>
       </div>
 
       <div class="ctrl-label">Season</div>
@@ -31,7 +31,7 @@ class="flex items-center px-2 shrink-0"
         style="height:28px; border-bottom:1px solid rgba(255,255,255,0.06);">
         <span class="font-medium truncate">{{ chartTitle }}</span>
         <div class="grow" />
-        <UBadge size="xs" color="warning" variant="subtle" class="ml-1 shrink-0 rounded-full">{{ seasonLabel }}</UBadge>
+        <UBadge size="xs" color="neutral" variant="subtle" class="ml-1 shrink-0 rounded-full">{{ seasonLabel }}</UBadge>
       </div>
 
       <div class="grow" style="position:relative; min-height:0;">
@@ -643,11 +643,6 @@ async function runAnalysis() {
 }
 
 .ctrl-label {
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
   margin-bottom: 4px;
 }
 

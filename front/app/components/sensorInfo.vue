@@ -99,7 +99,7 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                     <span class="srow__name">{{ sensor.name }}</span>
                     <span class="srow__depth oe-num">{{ shortDepth(sensor) }}</span>
 
-                    <span class="srow__sub oe-num">
+                    <span class="srow__sub oe-tnum">
                         <span>{{ sensor.organization }}</span>
                         <span class="srow__vars">{{ shortVars(sensor) }}<template v-if="isProfiler(sensor)"> · profiler</template></span>
                         <span v-if="distanceOf(sensor)">{{ distanceOf(sensor) }}</span>
@@ -109,7 +109,7 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                     <!-- The selected sensor expands with what a name and depth can't say. -->
                     <div v-if="sensor.id === selectedSensor?.id" class="srow__detail" @click.stop>
                         <div class="srow__kv">
-                            <span>Coverage</span><span class="oe-num">{{ formatDataRange(sensor) }}</span>
+                            <span>Coverage</span><span class="oe-tnum">{{ formatDataRange(sensor) }}</span>
                             <span>Position</span><span class="oe-num">{{ coordTxt(sensor.latitude, sensor.longitude) }}</span>
                             <span>Depth</span><span>{{ depth2txt(sensor) }}<template v-if="sensor.members"> mean</template></span>
                             <template v-if="sensor.members">
@@ -154,14 +154,14 @@ class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'"
                     <span class="srow__depth oe-num" :title="mainStore.gliderClips ? 'Along-track distance inside the observation period, of the whole mission' : undefined">
                         <template v-if="mainStore.gliderClips?.[g.id]">{{ Math.round(mainStore.gliderClips[g.id]!.km) }} of </template>{{ Math.round(g.distanceKm) }} km
                     </span>
-                    <span class="srow__sub oe-num">
+                    <span class="srow__sub oe-tnum">
                         <span>{{ g.kind === 'argo' ? 'Argo' : 'C-PROOF' }}</span>
                         <span class="srow__vars">{{ g.variables.map(v => variableShort(v)).join(' ') }} · {{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
                         <span class="srow__age">{{ gliderAge(g.end) }}</span>
                     </span>
                     <div v-if="g.id === mainStore.selectedGliderId" class="srow__detail" @click.stop>
                         <div class="srow__kv">
-                            <span>{{ g.kind === 'argo' ? 'Profiles from' : 'Mission' }}</span><span class="oe-num">{{ gliderRange(g) }}</span>
+                            <span>{{ g.kind === 'argo' ? 'Profiles from' : 'Mission' }}</span><span class="oe-tnum">{{ gliderRange(g) }}</span>
                             <span>Profiles</span><span class="oe-num">{{ g.profiles }}</span>
                             <span>Platform</span><span>{{ g.platformType }}<template v-if="g.station"> · from {{ g.station }}</template></span>
                             <span>Data</span><span v-if="g.kind === 'argo'">Argo QC'd: good values, adjusted where available</span>
@@ -193,14 +193,14 @@ v-if="selectedCast" class="srow srow--on" role="button" tabindex="0"
                     <span class="srow__dot srow__dot--historic" />
                     <span class="srow__name">{{ selectedCast.mission || selectedCast.id }}</span>
                     <span class="srow__depth oe-num">{{ Math.round(selectedCast.maxDepth) }} m</span>
-                    <span class="srow__sub oe-num">
+                    <span class="srow__sub oe-tnum">
                         <span>DFO IOS</span>
                         <span class="srow__vars">{{ selectedCast.variables.map(v => mainStore.castVariables[v]?.short ?? v).join(' ') }} · {{ selectedCast.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
                         <span class="srow__age">{{ new Date(selectedCast.time).toLocaleDateString('en-CA') }}</span>
                     </span>
                     <div class="srow__detail" @click.stop>
                         <div class="srow__kv">
-                            <span>Time</span><span class="oe-num">{{ new Date(selectedCast.time).toLocaleString('en-CA') }}</span>
+                            <span>Time</span><span class="oe-tnum">{{ new Date(selectedCast.time).toLocaleString('en-CA') }}</span>
                             <span>Position</span><span class="oe-num">{{ coordTxt(selectedCast.lat, selectedCast.lon) }}</span>
                             <span v-if="selectedCast.area">Area</span><span v-if="selectedCast.area">{{ selectedCast.area }}</span>
                             <span>Profile</span><span class="oe-num">{{ selectedCast.id }}</span>

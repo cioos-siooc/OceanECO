@@ -52,13 +52,6 @@ Write one-off driver scripts as plain Node + `require('playwright')` (see
 
 ### Gotchas
 
-- **First-run dialog blocks everything.** `BetaDisclaimerDialog.vue` opens a
-  modal (`v-overlay__scrim`) on first load that intercepts all clicks until
-  dismissed. Scope the close button to the dialog:
-  `page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })`.
-  A bare `getByRole('button', { name: 'Close' })` also matches the Nuxt
-  devtools panel's close button and throws a Playwright strict-mode
-  violation (2 matches).
 - **Sensors panel starts collapsed.** `controlPanel.vue` initializes
   `panels = ref(['variables'])` — click the "Sensors"
   `v-expansion-panel-title` text to expand it before looking for

@@ -100,7 +100,7 @@ href="https://www.cioospacific.ca/" target="_blank" rel="noopener noreferrer"
                                         <col class="w-[8%]" >
                                         <col class="w-[30%]" >
                                     </colgroup>
-                                    <thead class="bg-accented/40 text-xs uppercase tracking-wide text-muted">
+                                    <thead class="bg-accented/40 text-xs text-muted">
                                         <tr>
                                             <th class="font-semibold px-4 py-3">Sensor</th>
                                             <th class="font-semibold px-4 py-3">Data Source</th>

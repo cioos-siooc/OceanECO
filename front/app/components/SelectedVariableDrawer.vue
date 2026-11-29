@@ -12,7 +12,7 @@ v-show="isOpen" class="p-2 absolute right-0 top-0 h-full w-[300px] overflow-y-au
         <div class="flex flex-wrap m-0 p-0 items-center" style="height: 38px;">
             <div class="drawer-header grow" style="min-width:0;">
                 <div class="title-text truncate">{{ title }}</div>
-                <div class="subtitle-text truncate oe-num">{{ timestamp }}</div>
+                <div class="subtitle-text truncate oe-tnum">{{ timestamp }}</div>
             </div>
             <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-close" class="shrink-0" aria-label="Close profile" @click="isOpen = false" />
         </div>
