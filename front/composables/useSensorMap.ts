@@ -12,6 +12,7 @@ import { addBuoyLayer, setBuoyLayerVisibility, setSelectedBuoy, setHoveredBuoy, 
 import { trackEvent } from './useAnalytics';
 import { haversineM } from '@/utils/sensorMerge';
 import { chart } from '@/config/palette';
+import { MARKER_LIVE } from '@/utils/mapMarkers';
 
 export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: string) {
     const mainStore = useMainStore();
@@ -183,7 +184,7 @@ export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     function openSpiderfy(sensors: MultiSensorCandidate[], screenX: number, screenY: number) {
         showSpiderfy(sensors.map(s => ({
             label: s.name,
-            dot: s.isRealtime ? '#5cc28a' : '#13161a',
+            dot: s.isRealtime ? MARKER_LIVE : chart.sensor,
             line: s.isRealtime ? 'rgba(92,194,138,0.7)' : 'rgba(125,134,143,0.7)',
             pick: () => clickSensor(s.id, s.depth),
         })), screenX, screenY);

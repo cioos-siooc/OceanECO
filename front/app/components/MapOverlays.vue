@@ -18,7 +18,9 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
       <span class="tb__cap">Layers</span>
       <UTooltip v-for="b in dataLayerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
         <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
-          <UIcon :name="b.icon!" class="size-[15px]" />
+          <!-- eslint-disable-next-line vue/no-v-html -- our own SVG from utils/mapMarkers -->
+          <span v-if="b.svg" class="tb__marker" v-html="b.svg" />
+          <UIcon v-else :name="b.icon!" class="size-[15px]" />
         </button>
       </UTooltip>
       <span class="tb__sep" aria-hidden="true" />
@@ -28,6 +30,17 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
           <UIcon v-else :name="b.icon!" class="size-[15px]" />
         </button>
       </UTooltip>
+      <span class="tb__sep" aria-hidden="true" />
+      <UPopover :content="{ side: 'bottom', align: 'start' }">
+        <UTooltip text="Map key" :content="{ side: 'bottom' }">
+          <button type="button" class="tb__btn" aria-label="Map key">
+            <UIcon name="i-mdi-help-circle-outline" class="size-[15px]" />
+          </button>
+        </UTooltip>
+        <template #content>
+          <MapKey />
+        </template>
+      </UPopover>
     </div>
 
     <div class="tb__row">
@@ -62,6 +75,7 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': showColorbarSettings }" a
 import { computed, resolveComponent, type Component } from "vue";
 
 import { useMainStore } from "../stores/main";
+import { castSvg, markerSvg } from "../utils/mapMarkers";
 
 const mainStore = useMainStore();
 
@@ -96,23 +110,24 @@ const autoRangeUnavailable = computed(() =>
   !selectedVariableName.value || selectedVariableName.value === "bathymetry" || mainStore.autoRangeDisabled
 );
 
-type ToolButton = { label: string; on: boolean; toggle: () => void; icon?: string; component?: Component | string };
+type ToolButton = { label: string; on: boolean; toggle: () => void; icon?: string; svg?: string; component?: Component | string };
 
 // Icons components are auto-imported globally (components/icons/*).
 const contourIcon = resolveComponent("IconsContour");
 const profileIcon = resolveComponent("IconsProfile");
 
-// Data on the map: the model raster and each observation kind. Argo and Casts
-// appear once they've loaded, as the left panel's tabs do.
+// Data on the map: the model raster and each observation kind, the latter
+// drawn as their own map markers. Argo and Casts appear once they've loaded,
+// as the left panel's tabs do.
 const dataLayerButtons = computed<ToolButton[]>(() => [
   { label: "Model layer", icon: "i-mdi-layers", on: showModelLayer.value, toggle: () => mainStore.setShowModelLayer(!showModelLayer.value) },
-  { label: "Stations", icon: "i-mdi-access-point", on: mainStore.showSensorLayer, toggle: () => mainStore.setShowSensorLayer(!mainStore.showSensorLayer) },
-  { label: "Gliders", icon: "i-mdi-triangle-outline", on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) },
+  { label: "Stations", svg: markerSvg("square", false), on: mainStore.showSensorLayer, toggle: () => mainStore.setShowSensorLayer(!mainStore.showSensorLayer) },
+  { label: "Gliders", svg: markerSvg("triangle", false), on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) },
   ...(mainStore.gliders.some(g => g.kind === "argo")
-    ? [{ label: "Argo floats", icon: "i-mdi-capsule", on: mainStore.showArgoLayer, toggle: () => mainStore.setShowArgoLayer(!mainStore.showArgoLayer) }]
+    ? [{ label: "Argo floats", svg: markerSvg("capsule", false), on: mainStore.showArgoLayer, toggle: () => mainStore.setShowArgoLayer(!mainStore.showArgoLayer) }]
     : []),
   ...(mainStore.castYears.length
-    ? [{ label: "Ship casts", icon: "i-mdi-ferry", on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
+    ? [{ label: "Ship casts", svg: castSvg("ctd"), on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
     : []),
 ]);
 
@@ -177,6 +192,22 @@ function autorange() {
   border-left: 1px solid var(--ui-border);
   color: var(--ui-text-muted);
   cursor: pointer;
+}
+
+/* Marker icons keep their map colours; off, they fade like the other icons. */
+.tb__marker {
+  display: grid;
+  opacity: 0.45;
+}
+
+.tb__btn .tb__marker :deep(svg) {
+  width: 18px;
+  height: 18px;
+}
+
+.tb__btn--on .tb__marker,
+.tb__btn:hover .tb__marker {
+  opacity: 1;
 }
 
 /* Custom SVG icons (contour, profile, autorange) size themselves. */

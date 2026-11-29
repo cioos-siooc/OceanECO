@@ -1,29 +1,12 @@
 import type { FeatureCollection, Geometry, GeoJsonProperties } from 'geojson';
 import useStationsInteraction from './useStationsInteraction';
 import { chart } from '@/config/palette';
+import { addSvgImage, markerSvg } from '@/utils/mapMarkers';
 
-// Marker sprites (v2 "Instrument"). Shape says what kind of sensor sits at a
-// location — square for fixed depth, diamond for a profiler — and a green dot
-// says its data is live, so colour never carries meaning alone. The body is the
-// sensor blue used in every chart, which stands apart from the warm rasters
-// and the grey basemap even in narrow passages.
-// Drawn at 2x and added with pixelRatio 2 so they stay crisp.
-const INK = '#d4d9de';
-const GROUND = '#13161a';
-const LIVE = '#5cc28a';
-const MUTED = '#7d868f';
+// Marker sprites: shape says what kind of sensor sits at a location (square
+// for fixed depth, diamond for a profiler), fill says live or historic; see
+// utils/mapMarkers.ts.
 const ACCENT = '#ffffff';
-
-function makeMarkerSvg(shape: 'square' | 'diamond', status: 'live' | 'historic' | 'inactive') {
-    // White keyline inside a dark halo: one of the two always contrasts with
-    // whatever is underneath.
-    const fill = status === 'inactive' ? MUTED : chart.sensor;
-    const rot = shape === 'diamond' ? ' transform="rotate(45 16 16)"' : '';
-    const halo = `<rect x="6" y="6" width="20" height="20"${rot} fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="4"/>`;
-    const body = `<rect x="8" y="8" width="16" height="16"${rot} fill="${fill}" stroke="${INK}" stroke-width="2"/>`;
-    const dot = status === 'live' ? `<circle cx="16" cy="16" r="4.2" fill="${LIVE}" stroke="${GROUND}" stroke-width="2"/>` : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}${dot}</svg>`;
-}
 
 // Selection: accent crosshair ticks around whichever marker holds the selected sensor.
 function makeSelectedSvg() {
@@ -64,41 +47,20 @@ export function setBuoyLayerVisibility(map: any, visible: boolean) {
 const IMG = {
     fixedLive: 'buoy-fixed-live',
     fixedHistoric: 'buoy-fixed-historic',
-    fixedInactive: 'buoy-fixed-inactive',
     profilerLive: 'buoy-profiler-live',
     profilerHistoric: 'buoy-profiler-historic',
-    profilerInactive: 'buoy-profiler-inactive',
     selected: 'buoy-selected',
 } as const;
 
 // A location with any profiler draws as a diamond; live wins over historic
-// when a location mixes the two.
+// when a location mixes the two. (Deactivated sensors never reach the map:
+// /sensors returns active ones only.)
 const MARKER_IMAGE = [
     'case',
-    ['!', ['get', 'active']],
-    ['case', ['get', 'isVariableDepth'], IMG.profilerInactive, IMG.fixedInactive],
     ['get', 'isRealtime'],
     ['case', ['get', 'isVariableDepth'], IMG.profilerLive, IMG.fixedLive],
     ['case', ['get', 'isVariableDepth'], IMG.profilerHistoric, IMG.fixedHistoric],
 ];
-
-async function loadImage(map: any, id: string, svg: string, size: number): Promise<void> {
-    if (map.hasImage(id)) map.removeImage(id);
-    const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    return new Promise<void>((resolve) => {
-        const img = new Image(size, size);
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = size;
-            canvas.height = size;
-            canvas.getContext('2d')!.drawImage(img, 0, 0);
-            map.addImage(id, canvas.getContext('2d')!.getImageData(0, 0, size, size), { pixelRatio: 2 });
-            resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = dataUrl;
-    });
-}
 
 /** Ring the marker holding `sensorId` (or clear the ring with null). */
 export function setSelectedBuoy(map: any, sensorId: string | null) {
@@ -141,13 +103,11 @@ export async function addBuoyLayer(
     onSpiderfyClick: (sensors: MultiSensorCandidate[], screenX: number, screenY: number) => void,
 ): Promise<() => void> {
     await Promise.all([
-        loadImage(map, IMG.fixedLive, makeMarkerSvg('square', 'live'), 32),
-        loadImage(map, IMG.fixedHistoric, makeMarkerSvg('square', 'historic'), 32),
-        loadImage(map, IMG.fixedInactive, makeMarkerSvg('square', 'inactive'), 32),
-        loadImage(map, IMG.profilerLive, makeMarkerSvg('diamond', 'live'), 32),
-        loadImage(map, IMG.profilerHistoric, makeMarkerSvg('diamond', 'historic'), 32),
-        loadImage(map, IMG.profilerInactive, makeMarkerSvg('diamond', 'inactive'), 32),
-        loadImage(map, IMG.selected, makeSelectedSvg(), 56),
+        addSvgImage(map, IMG.fixedLive, markerSvg('square', true), 32),
+        addSvgImage(map, IMG.fixedHistoric, markerSvg('square', false), 32),
+        addSvgImage(map, IMG.profilerLive, markerSvg('diamond', true), 32),
+        addSvgImage(map, IMG.profilerHistoric, markerSvg('diamond', false), 32),
+        addSvgImage(map, IMG.selected, makeSelectedSvg(), 56),
     ]);
 
     // Remove existing layers/source before re-adding

@@ -1,17 +1,15 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import { chart } from '@/config/palette';
+import { addSvgImage, MARKER_LIVE, markerSvg } from '@/utils/mapMarkers';
 import type { GliderClip, GliderDeployment } from '@/stores/main';
 
 // C-PROOF glider deployments and Argo floats: a marker at each one's latest
 // fix, cut to the observation period when one is set. Only the selected and
 // hovered ones draw their track: every track at once cluttered the map and
-// slowed panning and period changes. Sensor blue like every other observation;
-// a glider is a triangle and a float an upright capsule (fixed sensors are
-// squares, profilers diamonds), with the same green live dot.
+// slowed panning and period changes. A glider is a triangle and a float an
+// upright capsule, green while live and sensor blue after; see utils/mapMarkers.ts.
 const INK = '#d4d9de';
 const GROUND = '#13161a';
-const LIVE = '#5cc28a';
-const MUTED = '#7d868f';
 const ACCENT = '#ffffff';
 
 const SOURCE_TRACKS = 'glider-tracks';
@@ -37,27 +35,6 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 const IMG = { live: 'glider-live', historic: 'glider-historic', argoLive: 'argo-live', argoHistoric: 'argo-historic' } as const;
 const NONE = ['==', ['get', 'id'], '__none__'];
-
-function makeMarkerSvg(shape: string, live: boolean) {
-    const halo = shape.replace('/>', ' fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="4" stroke-linejoin="round"/>');
-    const body = shape.replace('/>', ` fill="${live ? chart.sensor : MUTED}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`);
-    const dot = live ? `<circle cx="16" cy="19" r="4" fill="${LIVE}" stroke="${GROUND}" stroke-width="2"/>` : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}${dot}</svg>`;
-}
-const TRIANGLE = '<polygon points="16,5 27,25 5,25"/>';
-const CAPSULE = '<rect x="9.5" y="4" width="13" height="24" rx="6.5"/>';
-
-async function loadImage(map: any, id: string, svg: string, size: number): Promise<void> {
-    if (map.hasImage(id)) return;
-    const img = new Image(size, size);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    await img.decode().catch(() => {});
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    canvas.getContext('2d')!.drawImage(img, 0, 0);
-    map.addImage(id, canvas.getContext('2d')!.getImageData(0, 0, size, size), { pixelRatio: 2 });
-}
 
 /**
  * Tracks and heads; with `clips` (the observation period is on), each track
@@ -127,10 +104,10 @@ export async function addGliderLayer(
     onClick: (id: string) => void,
 ): Promise<() => void> {
     await Promise.all([
-        loadImage(map, IMG.live, makeMarkerSvg(TRIANGLE, true), 32),
-        loadImage(map, IMG.historic, makeMarkerSvg(TRIANGLE, false), 32),
-        loadImage(map, IMG.argoLive, makeMarkerSvg(CAPSULE, true), 32),
-        loadImage(map, IMG.argoHistoric, makeMarkerSvg(CAPSULE, false), 32),
+        addSvgImage(map, IMG.live, markerSvg('triangle', true), 32),
+        addSvgImage(map, IMG.historic, markerSvg('triangle', false), 32),
+        addSvgImage(map, IMG.argoLive, markerSvg('capsule', true), 32),
+        addSvgImage(map, IMG.argoHistoric, markerSvg('capsule', false), 32),
     ]);
     const { tracks, heads } = buildGeoJSON(gliders, clips);
     allTracks = tracks.features;
@@ -153,7 +130,7 @@ export async function addGliderLayer(
             id: LAYER_TRACK, type: 'line', source: SOURCE_TRACKS,
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
-                'line-color': ['case', ['get', 'active'], chart.sensor, MUTED],
+                'line-color': ['case', ['get', 'active'], MARKER_LIVE, chart.sensor],
                 'line-width': 2,
                 'line-opacity': 1,
             },
