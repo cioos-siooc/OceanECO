@@ -3,23 +3,14 @@
         <div v-if="sensors.length === 0 && mainStore.gliders.length === 0" class="p-4 text-muted">No sensors found.</div>
         <template v-else>
             <!-- Tabs, search, filters and sort stay pinned; only the list scrolls.
-                 Each instrument kind gets a tab, and the eye beside the tabs is
-                 the only place its map layer is switched (LAYERS doesn't repeat
-                 it). The two dropdown filters live in a popover so the list starts
-                 higher, and the badge says a filter is on while it's shut. -->
+                 Each instrument kind gets a tab; its map layer is switched in the
+                 map toolbar's LAYERS row, not here. The two dropdown filters live
+                 in a popover so the list starts higher, and the badge says a
+                 filter is on while it's shut. -->
             <div class="sensors__head">
-                <div class="flex items-center gap-1">
-                    <SegmentedControl
-v-model="kind" :items="kindItems" size="xs" block class="grow sensors__kinds"
-                        aria-label="Instrument type" />
-                    <UButton
-size="xs" variant="ghost" color="neutral" class="shrink-0"
-                        :icon="kindLayerOn ? 'i-mdi-eye-outline' : 'i-mdi-eye-off-outline'"
-                        :aria-pressed="kindLayerOn"
-                        :aria-label="`${kindLayerOn ? 'Hide' : 'Show'} ${kindNoun} on the map`"
-                        :title="`${kindLayerOn ? 'Hide' : 'Show'} ${kindNoun} on the map`"
-                        @click="toggleKindLayer" />
-                </div>
+                <SegmentedControl
+v-model="kind" :items="kindItems" size="xs" block class="sensors__kinds"
+                    aria-label="Instrument type" />
                 <div v-if="kind !== 'casts'" class="flex items-center gap-1">
                     <UInput v-model="query" icon="i-mdi-magnify" :placeholder="`Search ${kindNoun}`" size="sm" class="grow" />
                     <USelect
@@ -409,26 +400,14 @@ function searchOtherKind() {
     query.value = q;
 }
 
-const layerOn = (k: Kind) => ({ stations: mainStore.showSensorLayer, gliders: mainStore.showGliderLayer, argo: mainStore.showArgoLayer, casts: mainStore.showCastLayer })[k];
-const kindLayerOn = computed(() => layerOn(kind.value));
-function toggleKindLayer() {
-    if (kind.value === 'stations') mainStore.setShowSensorLayer(!mainStore.showSensorLayer);
-    else if (kind.value === 'gliders') mainStore.setShowGliderLayer(!mainStore.showGliderLayer);
-    else if (kind.value === 'argo') mainStore.setShowArgoLayer(!mainStore.showArgoLayer);
-    else mainStore.setShowCastLayer(!mainStore.showCastLayer);
-}
-
 const kindLabel: Record<Kind, string> = { stations: 'Stations', gliders: 'Gliders', argo: 'Argo', casts: 'Casts' };
 const kindNoun = computed(() => (kind.value === 'argo' ? 'Argo floats' : kind.value));
-// A tab whose layer is off carries an eye-off, so the state shows from any tab.
 const kindItems = computed(() => (['stations', 'gliders', 'argo', 'casts'] as Kind[])
     .filter(k => (k !== 'casts' || mainStore.castYears.length) && (k !== 'argo' || mainStore.gliders.some(g => g.kind === 'argo')))
     .map(k => ({
         value: k,
         // Name over count: four tabs don't fit one line each.
         label: `${kindLabel[k]}\n${countOf(k).toLocaleString('en-CA')}`,
-        icon: layerOn(k) ? undefined : 'i-mdi-eye-off-outline',
-        title: layerOn(k) ? undefined : `${kindLabel[k]} (hidden on the map)`,
     })));
 
 /** live: reading within REALTIME_THRESHOLD_MS; historic: active, older data only; inactive. */

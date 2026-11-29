@@ -16,6 +16,12 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
 
     <div class="tb__row">
       <span class="tb__cap">Layers</span>
+      <UTooltip v-for="b in dataLayerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
+        <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
+          <UIcon :name="b.icon!" class="size-[15px]" />
+        </button>
+      </UTooltip>
+      <span class="tb__sep" aria-hidden="true" />
       <UTooltip v-for="b in layerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
         <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
           <component :is="b.component" v-if="b.component" />
@@ -96,8 +102,21 @@ type ToolButton = { label: string; on: boolean; toggle: () => void; icon?: strin
 const contourIcon = resolveComponent("IconsContour");
 const profileIcon = resolveComponent("IconsProfile");
 
-const layerButtons = computed<ToolButton[]>(() => [
+// Data on the map: the model raster and each observation kind. Argo and Casts
+// appear once they've loaded, as the left panel's tabs do.
+const dataLayerButtons = computed<ToolButton[]>(() => [
   { label: "Model layer", icon: "i-mdi-layers", on: showModelLayer.value, toggle: () => mainStore.setShowModelLayer(!showModelLayer.value) },
+  { label: "Stations", icon: "i-mdi-access-point", on: mainStore.showSensorLayer, toggle: () => mainStore.setShowSensorLayer(!mainStore.showSensorLayer) },
+  { label: "Gliders", icon: "i-mdi-triangle-outline", on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) },
+  ...(mainStore.gliders.some(g => g.kind === "argo")
+    ? [{ label: "Argo floats", icon: "i-mdi-capsule", on: mainStore.showArgoLayer, toggle: () => mainStore.setShowArgoLayer(!mainStore.showArgoLayer) }]
+    : []),
+  ...(mainStore.castYears.length
+    ? [{ label: "Ship casts", icon: "i-mdi-ferry", on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
+    : []),
+]);
+
+const layerButtons = computed<ToolButton[]>(() => [
   { label: "Bathymetry contours", component: contourIcon, on: showBathymetryContours.value, toggle: () => mainStore.setShowBathymetryContours(!showBathymetryContours.value) },
   { label: "Map labels", icon: "i-mdi-format-text", on: showMapLabels.value, toggle: () => mainStore.setShowMapLabels(!showMapLabels.value) },
   { label: "Satellite imagery", icon: "i-mdi-satellite-variant", on: showSatellite.value, toggle: () => mainStore.setShowSatellite(!showSatellite.value) },
@@ -141,6 +160,13 @@ function autorange() {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ui-text-muted);
+}
+
+/* Splits data layers from basemap layers; the next button's own border-left
+   completes the double rule. */
+.tb__sep {
+  width: 3px;
+  border-left: 1px solid var(--ui-border-accented);
 }
 
 .tb__btn {

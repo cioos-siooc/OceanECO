@@ -90,6 +90,11 @@ export interface SharedState {
         bc?: boolean   // bathymetry contours
         ml?: boolean   // map labels
         sat?: boolean  // satellite basemap
+        mo?: boolean   // model layer
+        st?: boolean   // stations layer
+        gll?: boolean  // gliders layer
+        arl?: boolean  // Argo layer
+        cal?: boolean  // ship-casts layer
         cc?: boolean   // cursor coords
         cv?: boolean   // cursor value
         vp?: boolean   // vertical profile drawer
@@ -191,6 +196,11 @@ export function captureShareState(): SharedState {
             bc: s.showBathymetryContours,
             ml: s.showMapLabels,
             sat: s.showSatellite || undefined,
+            mo: s.showModelLayer,
+            st: s.showSensorLayer,
+            gll: s.showGliderLayer,
+            arl: s.showArgoLayer,
+            cal: s.showCastLayer,
             cc: s.showCursorCoords,
             cv: s.showCursorValue,
             vp: s.isVerticalProfileOpen,
@@ -272,6 +282,11 @@ export function applyShareState(state: SharedState): void {
         if (ui.bc != null) s.setShowBathymetryContours(ui.bc)
         if (ui.ml != null) s.setShowMapLabels(ui.ml)
         if (ui.sat != null) s.setShowSatellite(ui.sat)
+        if (ui.mo != null) s.setShowModelLayer(ui.mo)
+        if (ui.st != null) s.setShowSensorLayer(ui.st)
+        if (ui.gll != null) s.setShowGliderLayer(ui.gll)
+        if (ui.arl != null) s.setShowArgoLayer(ui.arl)
+        if (ui.cal != null) s.setShowCastLayer(ui.cal)
         if (ui.cc != null) s.setShowCursorCoords(ui.cc)
         if (ui.cv != null) s.setShowCursorValue(ui.cv)
         if (ui.vp != null) s.setIsVerticalProfileOpen(ui.vp)

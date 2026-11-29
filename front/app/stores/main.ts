@@ -216,8 +216,8 @@ function createInitialState() {
         // null = the whole deployment. The map highlights that stretch of the
         // track and the curtain shows only it.
         gliderRange: null as [number, number] | null,
-        showGliderLayer: true,
-        showArgoLayer: true,
+        showGliderLayer: false,
+        showArgoLayer: false,
         // Bumped by GliderSection's 3D button: index.vue (which holds the map)
         // tilts onto the selected track, or flattens the map if already tilted.
         gliderTiltToken: 0,
@@ -240,7 +240,7 @@ function createInitialState() {
         // Sensor id -> YYYYMM months with data (`GET /sensors/coverage`), so a
         // sensor shows only when it has data in the period.
         sensorCoverage: {} as Record<string, number[]>,
-        showCastLayer: true,
+        showCastLayer: false,
 
         // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,
@@ -615,6 +615,9 @@ export const useMainStore = defineStore('main', {
             this.selectedGliderId = id;
             if (id) {
                 if (this.selectedCastId) this.selectedCastId = null;
+                // Picked from the list while its layer is off: show it, or the map flies to nothing.
+                if (this.gliders.find(g => g.id === id)?.kind === 'argo') this.showArgoLayer = true;
+                else this.showGliderLayer = true;
                 this.setExploreView('glider');
                 if (this.activeBottomTab !== 'explore') this.setActiveBottomTab('explore');
             }
@@ -717,6 +720,7 @@ export const useMainStore = defineStore('main', {
             // on Explore's timeseries, which is the map-synced answer to "what did
             // I just click"; opening a fullscreen workspace would cover the map the
             // user is still working with.
+            this.showSensorLayer = true;
             this.setSelectedSensor({ id: sensor_id, depth: depth });
         },
 
