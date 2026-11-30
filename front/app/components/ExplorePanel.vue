@@ -55,26 +55,10 @@
            Shared across all three sub-views — the depth sections' "MAP" marker
            and the map's own raster layer both read `selected_variable.dt`. -->
         <div class="time-controls-row mb-2">
-          <TimeControls hide-date-picker />
+          <TimeControls />
         </div>
 
         <div class="grow" />
-        <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="shrink-0" :disabled="!canPageBack || loading" @click="pageWindow(-1)" />
-        <UPopover v-model:open="dateMenuOpen" arrow :content="{ side: 'bottom' }" :disabled="loading">
-  <span class="range-label range-label--clickable" title="Jump to a date">{{
-                rangeLabel }}</span>
-  <template #content>
-    <div class="bg-elevated rounded-lg">
-                <UCalendar v-model="pickedCalendarDate" :min-value="minCalendarDate" :max-value="maxCalendarDate" />
-                <div class="flex items-center gap-2 px-2 py-2">
-                  <div class="grow" />
-                  <UButton variant="ghost" @click="dateMenuOpen = false">Cancel</UButton>
-                  <UButton variant="ghost" color="primary" @click="confirmDatePickAndUnpin">OK</UButton>
-                </div>
-              </div>
-  </template>
-</UPopover>
-        <UButton variant="ghost" size="xs" icon="i-mdi-chevron-right" class="shrink-0" :disabled="!canPageForward || loading" @click="pageWindow(1)" />
         <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
       </div>
 
@@ -103,7 +87,32 @@
         @update:open="outOfDomainDismissed = true"
       />
 
-      <ChartContextBar :items="contextItems" />
+      <ChartContextBar :items="contextItems">
+        <template #range>
+          <span class="flex items-center">
+            <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="-my-1" :disabled="!canPageBack || loading" aria-label="Earlier" @click="pageWindow(-1)" />
+            <UPopover v-model:open="dateMenuOpen" arrow :content="{ side: 'bottom' }" :disabled="loading">
+              <button type="button" class="ctx-edit" title="Jump to a date"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ rangeLabel }}</button>
+              <template #content>
+                <div class="bg-elevated rounded-lg">
+                  <UCalendar v-model="pickedCalendarDate" :min-value="minCalendarDate" :max-value="maxCalendarDate" />
+                  <div class="flex items-center gap-2 px-2 py-2">
+                    <div class="grow" />
+                    <UButton variant="ghost" @click="dateMenuOpen = false">Cancel</UButton>
+                    <UButton variant="ghost" color="primary" @click="confirmDatePickAndUnpin">OK</UButton>
+                  </div>
+                </div>
+              </template>
+            </UPopover>
+            <UButton variant="ghost" size="xs" icon="i-mdi-chevron-right" class="-my-1" :disabled="!canPageForward || loading" aria-label="Later" @click="pageWindow(1)" />
+          </span>
+        </template>
+        <template #point>
+          <CoordinateEntry :points="point ? [point] : null" @apply="goToPoint">
+            <button type="button" class="ctx-edit" title="Go to coordinates"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ pointLabel }}</button>
+          </CoordinateEntry>
+        </template>
+      </ChartContextBar>
 
       <div class="explore-body">
       <div class="chart-region">
@@ -168,6 +177,8 @@ import { useViewState } from '~~/composables/useViewState'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
 import DownloadButton from './ui/DownloadButton.vue'
+import CoordinateEntry from './ui/CoordinateEntry.vue'
+import type { LatLng } from '~/utils/coords'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import TimeDepthHeatmap from './depth/TimeDepthHeatmap.vue'
 import TimeseriesChart from './TimeseriesChart.vue'
@@ -203,6 +214,16 @@ const mainStore = useMainStore()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
 
 const point = computed(() => mainStore.lastClickedMapPoint)
+
+/** A typed coordinate is a map click without the map: same deselection (index.vue's onMapClick), then bring it into view. */
+const pointLabel = computed(() => point.value ? `${point.value.lat.toFixed(4)}, ${point.value.lng.toFixed(4)}` : '')
+function goToPoint([p]: LatLng[]) {
+  mainStore.setSelectedSensor(null)
+  mainStore.selectGlider(null)
+  mainStore.selectCast(null)
+  mainStore.setLastClickedMapPoint(p!)
+  mainStore.setMapCenter(p!)
+}
 const source = computed(() => mainStore.selected_variable.source)
 const varId = computed(() => mainStore.selected_variable.var)
 const varMeta = computed(() => mainStore.variables.find(v => v.source === source.value && v.var === varId.value) ?? null)
@@ -743,7 +764,7 @@ const contextItems = computed<ContextItem[]>(() => {
   }
 
   items.push({ label: 'Range', value: rangeLabel.value })
-  if (point.value) items.push({ label: 'Point', value: `${point.value.lat.toFixed(4)}, ${point.value.lng.toFixed(4)}` })
+  if (point.value) items.push({ label: 'Point', value: pointLabel.value })
 
   // Only worth saying when the answering cell is not effectively the point
   // clicked — otherwise every reading carries a distracting "0.1 km away".
@@ -1099,23 +1120,6 @@ onBeforeUnmount(() => {
   background: rgba(10, 14, 18, 0.4);
   border-radius: 6px;
   pointer-events: none;
-}
-
-.range-label {
-  min-width: 150px;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.6);
-  font-variant-numeric: tabular-nums;
-}
-
-.range-label--clickable {
-  cursor: pointer;
-  border-radius: 3px;
-}
-
-.range-label--clickable:hover {
-  color: #fff;
-  text-decoration: underline dotted;
 }
 
 .hm-slot {

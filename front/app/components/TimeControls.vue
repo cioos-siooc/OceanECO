@@ -1,26 +1,6 @@
 <template>
   <div class="flex flex-wrap -m-3 time-controls">
     <div class="grow" />
-    <template v-if="!hideDatePicker">
-      <UPopover v-model:open="datePickerOpen">
-  <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="'Jump to date'"><UIcon name="i-mdi-calendar" class="size-[14px]" /></UButton>
-  <template #content>
-    <div class="bg-elevated rounded-lg">
-              <UCalendar
-v-model="pickedCalendarDate" :min-value="minCalendarDate" :max-value="maxCalendarDate"
-                :is-date-disabled="isCalendarDateDisabled" />
-              <div class="flex items-center gap-2 px-2 py-2">
-                <div class="grow" />
-                <UButton variant="ghost" @click="cancelDatePicker">Cancel</UButton>
-                <UButton color="primary" @click="confirmDatePicker">OK</UButton>
-              </div>
-            </div>
-  </template>
-</UPopover>
-
-      <USeparator orientation="vertical" class="mx-2" style="height: 24px" />
-    </template>
-
     <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="`Back one ${unitLabel}`" @click="stepBackward"><UIcon name="i-mdi-skip-previous" class="size-[14px]" /></UButton>
     <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="playing ? 'Pause' : 'Play'" @click="togglePlay">
       <UIcon v-if="!playing" name="i-mdi-play" class="size-[14px]" />
@@ -52,32 +32,11 @@ import moment from 'moment';
 
 import { useMainStore } from '../stores/main'
 import { addBins, floorToBin } from '~~/composables/useTimeDepthWindow'
-import { toCalendarDate, fromCalendarDate } from '~~/composables/useCalendarDate'
 const mainStore = useMainStore();
 
 ////////////////////////////////////  PROPS & STATE  ///////////////////////////////////
 
-// ExplorePanel already has its own jump-to-date control (the clickable range
-// label next to the paging arrows) that also recentres its window on the
-// picked date — this icon would be a second, redundant way to do the same
-// thing there. Cross-Section has no such control of its own, so it keeps this
-// as its only way to jump to an arbitrary date.
-defineProps<{ hideDatePicker?: boolean }>()
-
 const playing = ref(false);
-const datePickerOpen = ref(false);
-const pickedDate = ref<Date | null>(null);
-
-// UCalendar speaks CalendarDate; the rest of this component keeps working in
-// Date. See composables/useCalendarDate.ts for why the boundary sits here.
-const pickedCalendarDate = computed({
-  get: () => toCalendarDate(pickedDate.value),
-  set: (v) => { pickedDate.value = fromCalendarDate(v) },
-});
-const minCalendarDate = computed(() => toCalendarDate(minDate.value) ?? undefined);
-const maxCalendarDate = computed(() => toCalendarDate(maxDate.value) ?? undefined);
-const isCalendarDateDisabled = (d: { year: number; month: number; day: number }) =>
-  !allowedDates(new Date(d.year, d.month - 1, d.day));
 
 const speeds = [0.5, 1, 2];
 const speed = ref(1);
@@ -104,30 +63,7 @@ const dts = computed(() => {
 const binMode = computed(() => mainStore.exploreBinMode);
 const unitLabel = computed(() => ({ hourly: 'hour', daily: 'day', monthly: 'month' }[binMode.value]));
 
-// Only hourly is bounded by a known timestamp list — daily/monthly reach back
-// far further (up to two decades) than that list covers, so the picker stays
-// unrestricted in those modes rather than falsely limiting it to the hourly
-// window.
-const minDate = computed(() => {
-  if (binMode.value !== 'hourly') return undefined;
-  if (!dts.value || dts.value.length === 0) return null;
-  return moment.utc(Math.min(...dts.value)).format('YYYY-MM-DD');
-});
-
-const maxDate = computed(() => {
-  if (binMode.value !== 'hourly') return undefined;
-  if (!dts.value || dts.value.length === 0) return null;
-  return moment.utc(Math.max(...dts.value)).format('YYYY-MM-DD');
-});
-
 ///////////////////////////////////  METHODS  ///////////////////////////////////
-
-function allowedDates(date: string) {
-  if (binMode.value !== 'hourly') return true;
-  if (!dts.value) return false;
-  const time = moment.utc(date).valueOf();
-  return dts.value.some(dt => Math.abs(dt - time) < 12 * 3600 * 1000); // allow if within 12 hours of any timestamp
-}
 
 function currentIndex() {
   const cur = selectedDatetime.value ? selectedDatetime.value.valueOf() : null;
@@ -136,17 +72,6 @@ function currentIndex() {
   let best = 0;
   for (let i = 0; i < dts.value.length; i++) {
     if (Math.abs(dts.value[i] - cur) < Math.abs(dts.value[best] - cur)) best = i;
-  }
-  return best;
-}
-
-function getIndexForDt(dt: moment.Moment | null) {
-  if (!dt) return -1;
-  const target = dt.valueOf();
-  // find nearest index
-  let best = 0;
-  for (let i = 0; i < dts.value.length; i++) {
-    if (Math.abs(dts.value[i] - target) < Math.abs(dts.value[best] - target)) best = i;
   }
   return best;
 }
@@ -208,31 +133,6 @@ function restartTimer() { startTimer(); }
 function togglePlay() {
   playing.value = !playing.value;
   if (playing.value) startTimer(); else stopTimer();
-}
-
-function confirmDatePicker() {
-  if (!pickedDate.value) return;
-  const picked = Array.isArray(pickedDate.value) ? pickedDate.value[0] : pickedDate.value;
-
-  if (binMode.value === 'hourly') {
-    // Find the closest available timestamp to the picked date and update selected variable
-    const idx = getIndexForDt(moment.utc(picked));
-    if (idx >= 0) mainStore.updateSelectedVariable({ dt: moment.utc(dts.value[idx]) });
-  } else {
-    // v-date-picker hands back a Date via its LOCAL Y/M/D getters — carry the
-    // calendar day across via UTC construction (not moment.utc(picked)
-    // directly, which would reinterpret the same instant at the browser's UTC
-    // offset and drift the day), matching useTimeDepthWindow's own picker.
-    const centreUTC = new Date(Date.UTC(picked.getFullYear(), picked.getMonth(), picked.getDate()));
-    mainStore.updateSelectedVariable({ dt: moment.utc(floorToBin(centreUTC, binMode.value)) });
-  }
-
-  datePickerOpen.value = false;
-}
-
-function cancelDatePicker() {
-  pickedDate.value = null;
-  datePickerOpen.value = false;
 }
 
 // Published so index.vue can hold back the map-layer spinner during playback.

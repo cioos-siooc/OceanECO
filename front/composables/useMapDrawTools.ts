@@ -229,18 +229,33 @@ export function useMapDrawTools(
      * mapbox-gl-draw's own store, which starts empty on a fresh load, so the
      * geometry has to be handed back to it explicitly.
      */
+    /**
+     * Make the drawn line match the store's. A no-op when the store got its
+     * line from the draw tool (draw.create/update); otherwise (typed vertices,
+     * a shared link) the store's line replaces whatever is drawn.
+     */
+    function syncDrawToStoreLine() {
+        const line = mainStore.crossSectionLine;
+        if (!crossSectionDraw || !line?.length) return;
+        const coords = line.map(p => [p.lng, p.lat]);
+        const drawn = crossSectionDraw.getAll().features
+            .find((f) => f.geometry?.type === 'LineString') as GeoJSON.Feature<GeoJSON.LineString> | undefined;
+        if (JSON.stringify(drawn?.geometry.coordinates) === JSON.stringify(coords)) return;
+        crossSectionDraw.deleteAll();
+        crossSectionDraw.add({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
+        // Typed mid-draw: leave drawing mode, as finishing a line on the map does.
+        crossSectionDraw.changeMode('simple_select');
+        updateCrossSectionVertexLabels();
+    }
+    watch(() => mainStore.crossSectionLine, syncDrawToStoreLine);
+
     let crossSectionRestored = false;
     function restoreSharedCrossSection() {
         if (!crossSectionDraw || crossSectionRestored) return;
         const line = mainStore.crossSectionLine;
         if (line?.length) {
             crossSectionRestored = true;
-            crossSectionDraw.add({
-                type: 'Feature',
-                properties: {},
-                geometry: { type: 'LineString', coordinates: line.map(p => [p.lng, p.lat]) },
-            } as GeoJSON.Feature<GeoJSON.LineString>);
-            updateCrossSectionVertexLabels();
+            syncDrawToStoreLine();
         } else if (!mainStore.shareRestorePending) {
             // No line to put back (and none still arriving). Arm drawing if the
             // app opened straight into this tab — the activeTab watcher only fires

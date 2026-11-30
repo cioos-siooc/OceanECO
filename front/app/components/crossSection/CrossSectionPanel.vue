@@ -7,6 +7,7 @@
         Draw a line on the map to see a depth section along it — click to add
         points, double-click (or press Enter) to finish.
       </div>
+      <CoordinateEntry :points="null" multi label="Enter coordinates" title="Enter the line's points as coordinates" class="mt-3" @apply="setLine" />
     </div>
 
     <template v-else>
@@ -28,7 +29,18 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
 
       <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2" :description="loadError" />
 
-      <ChartContextBar :items="contextItems" />
+      <ChartContextBar :items="contextItems">
+        <template #datetime="{ item }">
+          <DatetimePicker>
+            <button type="button" class="ctx-edit" title="Jump to a date"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ item.value }}</button>
+          </DatetimePicker>
+        </template>
+        <template #line="{ item }">
+          <CoordinateEntry :points="line" multi @apply="setLine">
+            <button type="button" class="ctx-edit" title="Edit the line's points as coordinates"><UIcon name="i-mdi-vector-polyline-edit" class="ctx-edit-icon" />{{ item.value }}</button>
+          </CoordinateEntry>
+        </template>
+      </ChartContextBar>
 
       <div class="chart-region grow">
         <div class="hm-slot">
@@ -82,6 +94,9 @@ import { BIN_CONFIG, nearestLevelIdx, type BinMode } from '~~/composables/useTim
 import { utc2pst } from '~~/composables/useUTC2PST'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
+import CoordinateEntry from '../ui/CoordinateEntry.vue'
+import DatetimePicker from '../ui/DatetimePicker.vue'
+import type { LatLng } from '~/utils/coords'
 import { coord, csvMeta, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
 import TimeControls from '../TimeControls.vue'
 import ChartContextBar from '../ChartContextBar.vue'
@@ -105,6 +120,13 @@ const mainStore = useMainStore()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
 
 const line = computed(() => mainStore.crossSectionLine)
+
+/** Typed vertices; useMapDrawTools puts the store's line onto the map. */
+function setLine(pts: LatLng[]) {
+  mainStore.setCrossSectionLine(pts)
+  const lats = pts.map(p => p.lat), lngs = pts.map(p => p.lng)
+  mainStore.setMapCenter({ lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 })
+}
 const source = computed(() => mainStore.selected_variable.source)
 const varId = computed(() => mainStore.selected_variable.var)
 const varMeta = computed(() => mainStore.variables.find(v => v.source === source.value && v.var === varId.value) ?? null)
