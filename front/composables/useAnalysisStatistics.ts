@@ -336,6 +336,33 @@ export function computeClimatologyBaseline(series: SeriesPoint[], windowDays = 5
     return climatology;
 }
 
+const MS_PER_YEAR = 365.2425 * 86_400_000;
+
+/**
+ * Removes the long-term linear trend: OLS fit to the deseasonalized daily anomalies (value minus
+ * the day-of-year mean), so partial years and uneven sampling don't bias the slope the way a fit
+ * to annual means would. Each value is shifted by slope × (t − mean t), so the record's mean
+ * level is kept and there are no steps at year boundaries. `slope` is per year.
+ */
+export function detrendSeries(series: SeriesPoint[], windowDays = 5): { series: SeriesPoint[]; slope: number } {
+    const climByDoy = new Map(computeClimatologyBaseline(series, windowDays).map(c => [c.doy, c]));
+    const pts: { x: number; y: number }[] = [];
+    for (const d of series) {
+        if (d.value == null) continue;
+        const clim = climatologyForDate(climByDoy, d.time);
+        if (!clim || Number.isNaN(clim.mean)) continue;
+        pts.push({ x: Date.parse(d.time) / MS_PER_YEAR, y: d.value - clim.mean });
+    }
+    if (pts.length < 2) return { series, slope: 0 };
+    const xMean = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+    const { slope } = linearRegression(pts.map(p => ({ x: p.x - xMean, y: p.y })));
+    return {
+        slope,
+        series: series.map(d => d.value == null ? d
+            : { ...d, value: d.value - slope * (Date.parse(d.time) / MS_PER_YEAR - xMean) }),
+    };
+}
+
 /**
  * Number of distinct calendar years represented in a series. computeClimatologyBaseline pools
  * its per-day-of-year window across every year present in the input — with fewer than ~2 years

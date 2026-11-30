@@ -3,10 +3,17 @@
     <div class="p-2 flex flex-col shrink-0" style="width:200px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
       <div class="ctrl-label">Baseline window (± days)</div>
       <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />
+      <USwitch v-model="detrend" label="Remove long-term trend" :disabled="isShortHistory" class="mb-1" />
+      <div v-if="detrendResult" class="text-gray-500 mb-3">
+        Trend removed: {{ formatDisplayValue(props.variable ?? '', detrendResult.slope * 10, { unit: true }) }} / decade
+      </div>
+      <div v-else class="mb-3" />
       <div class="text-gray-500">
         Each year's daily values are plotted as their deviation from a day-of-year climatological mean
         (pooled across all years, smoothed over the baseline window), so it's easy to see which years ran
-        warmer/cooler, more/less acidic, etc. relative to the long-term average for that calendar day.
+        warmer/cooler, more/less acidic, etc. relative to the long-term average for that calendar day. With the trend removed, the linear
+        trend in the deseasonalized daily anomalies is subtracted first, so each year is compared with
+        the normal for its own time rather than the whole-record average.
       </div>
 
       <UAlert
@@ -33,7 +40,7 @@ import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint } from '~~/composables/useAnalysisFetch'
 import {
   filterBySeason, groupByYear, breakDataGaps, computeClimatologyBaseline, climatologyForDate, yearColor,
-  distinctYearSpan, attachStickyLegendHighlight,
+  distinctYearSpan, attachStickyLegendHighlight, detrendSeries,
 } from '~~/composables/useAnalysisStatistics'
 import { csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { useViewState, useChartZoom } from '~~/composables/useViewState'
@@ -50,14 +57,19 @@ const zoom = useChartZoom(VIEW_SCOPE)
 const windowDays = field('windowDays', 5)
 // Which year the user isolated by clicking the legend (see attachStickyLegendHighlight).
 const stickyYear = field<string | null>('stickyYear', null)
-const climatology = computed(() => computeClimatologyBaseline(props.series, windowDays.value))
+const detrend = field('detrend', false)
 const yearSpan = computed(() => distinctYearSpan(props.series))
 const isShortHistory = computed(() => yearSpan.value < 2)
+// Fitted on the full record before the season filter, so a season view shares the whole-year trend.
+const detrendResult = computed(() =>
+  detrend.value && !isShortHistory.value ? detrendSeries(props.series, windowDays.value) : null)
+const baseSeries = computed(() => detrendResult.value?.series ?? props.series)
+const climatology = computed(() => computeClimatologyBaseline(baseSeries.value, windowDays.value))
 const shortHistoryWarning = computed(() =>
   `Only ${yearSpan.value} year${yearSpan.value === 1 ? '' : 's'} of data available. The "mean" here isn't a true `
   + `multi-year climatology — it's a local ±${windowDays.value}-day rolling average of this same record, so `
   + `anomalies reflect short-term swings rather than deviation from a stable long-term normal.`)
-const seasonalSeries = computed(() => filterBySeason(props.series, props.season))
+const seasonalSeries = computed(() => filterBySeason(baseSeries.value, props.season))
 
 // Same synthetic-year-axis trick as the basic tab's overlay chart, so partial years
 // and DJF's Dec->Jan->Feb ordering display correctly.
@@ -114,6 +126,10 @@ if (csv) csv.register((): CsvDataset[] => {
   const u = unit.value || null
   const meta = csvMeta(csv.context.value, [
     ['baseline_half_window_days', windowDays.value],
+    ['detrended', !!detrendResult.value],
+    ...(detrendResult.value
+      ? [['trend_removed_per_year', detrendResult.value.slope] as [string, unknown]]
+      : []),
     ...(isShortHistory.value
       ? [['caveat', `only ${yearSpan.value} year(s) of data — the baseline is a local rolling mean, not a stable climatology`] as [string, unknown]]
       : []),
@@ -125,7 +141,7 @@ if (csv) csv.register((): CsvDataset[] => {
       columns: [
         { header: 'time', accessorKey: 'time' },
         { header: 'year', accessorKey: 'year' },
-        { header: 'value', unit: u, accessorKey: 'value' },
+        { header: detrendResult.value ? 'value_detrended' : 'value', unit: u, accessorKey: 'value' },
         { header: 'climatology_mean', unit: u, accessorKey: 'climatology_mean' },
         { header: 'anomaly', unit: u, accessorKey: 'anomaly' },
       ],
