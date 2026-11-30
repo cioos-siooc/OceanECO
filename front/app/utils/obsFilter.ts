@@ -228,6 +228,31 @@ export function matchingIntervals(r: ResolvedObsFilter, t0: number, t1: number, 
 }
 
 /**
+ * A time axis that skips what a month or day-of-year filter leaves out: the
+ * kept stretches of `[t0, t1]` laid end to end. `to` puts a time on the axis
+ * (one outside every stretch goes to the next one's start), `from` reads it
+ * back, `seams` are where stretches meet. Null when nothing is left out.
+ */
+export function squeezedAxis(r: ResolvedObsFilter, t0: number, t1: number) {
+    if (!r.months && !r.doy) return null
+    const iv = matchingIntervals({ ...r, diel: 'all' }, t0, t1)
+    if (!iv.length) return null
+    const starts: number[] = []
+    let length = 0
+    for (const [a, b] of iv) { starts.push(length); length += b - a }
+    const to = (t: number) => {
+        const i = iv.findIndex(([, b]) => t < b)
+        return i < 0 ? length : starts[i]! + Math.max(0, t - iv[i]![0])
+    }
+    const from = (x: number) => {
+        let i = starts.length - 1
+        while (i > 0 && starts[i]! > x) i--
+        return iv[i]![0] + x - starts[i]!
+    }
+    return { to, from, seams: starts.slice(1), length }
+}
+
+/**
  * Longest step between track vertices that isn't a gap in the data (the API
  * keeps vertices that close; api/modules/gliders.py TRACK_MAX_STEP_S).
  */

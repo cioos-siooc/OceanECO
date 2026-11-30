@@ -99,7 +99,7 @@ import { useRuntimeConfig } from '#app'
 import { useMainStore, type ObsArea, type ObsAreaMarker } from '~/stores/main'
 import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
-import { describeObsFilter, isoDay } from '@/utils/obsFilter'
+import { describeObsFilter, isoDay, squeezedAxis } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { resolveColormap } from '~~/composables/useColormapResolver'
@@ -295,6 +295,15 @@ function binStart(ms: number, unit: Bin): number {
 }
 
 const BINS: Bin[] = ['hour', 'day', 'week', 'month', 'year']
+
+/** On a month, season or day-of-year filter, the time axis drops what's left out (whole years around the data). */
+const squeeze = computed(() => {
+  const t = data.value?.points.time
+  if (!t?.length) return null
+  const y0 = new Date(t[0]!).getUTCFullYear(), y1 = new Date(t[t.length - 1]!).getUTCFullYear()
+  return squeezedAxis(mainStore.obsResolved, Date.UTC(y0, 0, 1), Date.UTC(y1 + 1, 0, 1))
+})
+const xOf = (t: number) => squeeze.value?.to(t) ?? t
 const APPROX_MS: Record<Bin, number> = { hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_629_800_000, year: 31_557_600_000 }
 // Auto keeps the Mean line readable: bins widen until the span holds this many.
 const MAX_MEAN_BINS = 300
@@ -304,7 +313,7 @@ const meanUnit = computed<Bin>(() => {
   const d = data.value
   if (!d) return 'day'
   if (bin.value !== 'auto' || d.points.time.length < 2) return d.bin
-  const span = Date.parse(d.points.time[d.points.time.length - 1]!) - Date.parse(d.points.time[0]!)
+  const span = squeeze.value?.length ?? Date.parse(d.points.time[d.points.time.length - 1]!) - Date.parse(d.points.time[0]!)
   return BINS.slice(BINS.indexOf(d.bin)).find(u => span / APPROX_MS[u] <= MAX_MEAN_BINS) ?? 'year'
 })
 
@@ -421,7 +430,7 @@ function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
   const out: echarts.SeriesOption[] = []
   if (modelOn.value) {
     const rows: number[][] = []
-    d.points.model!.forEach((m, i) => { if (m != null) rows.push([Date.parse(d.points.time[i]!), show(v, m) ?? NaN, i]) })
+    d.points.model!.forEach((m, i) => { if (m != null) rows.push([xOf(Date.parse(d.points.time[i]!)), show(v, m) ?? NaN, i]) })
     out.push({
       name: MODEL_NAME, type: 'scatter', data: rows, symbol: 'diamond', symbolSize: 4, z: 1,
       large: rows.length > 5000, largeThreshold: 5000, itemStyle: { color: palette.model, opacity: 0.7 }, encode: { x: 0, y: 1 },
@@ -432,7 +441,7 @@ function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
     const pi = d.points.platform[i]!
     const type = d.platforms[pi]!.type
     const rows = byType.get(type) ?? []
-    rows.push([Date.parse(iso), show(v, d.points.value[i]!) ?? NaN, i])
+    rows.push([xOf(Date.parse(iso)), show(v, d.points.value[i]!) ?? NaN, i])
     byType.set(type, rows)
   })
   return [...out, ...TYPES.filter(t => byType.has(t)).map(t => ({
@@ -450,8 +459,10 @@ function gapped(rows: MeanBin[], value: (r: MeanBin, i: number) => (number | nul
   const out: (number | null)[][] = []
   rows.forEach((r, i) => {
     const prev = rows[i - 1]
-    if (prev && r.t - prev.t > gap) out.push([(prev.t + r.t) / 2, null, null])
-    out.push(value(r, i))
+    if (prev && r.t - prev.t > gap) out.push([xOf((prev.t + r.t) / 2), null, null])
+    const row = value(r, i)
+    row[0] = xOf(row[0]!)
+    out.push(row)
   })
   return out
 }
@@ -486,7 +497,7 @@ const depthColors = computed(() => {
 
 function depthSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
   // Index third so the Points tooltip reads it; the display value is the colour.
-  const rows = d.points.time.map((iso, i) => [Date.parse(iso), d.points.depth[i]!, i, show(v, d.points.value[i]!) ?? NaN])
+  const rows = d.points.time.map((iso, i) => [xOf(Date.parse(iso)), d.points.depth[i]!, i, show(v, d.points.value[i]!) ?? NaN])
   return [{ name: 'Observations', type: 'scatter', data: rows, symbolSize: 4, encode: { x: 0, y: 1 } }]
 }
 
@@ -510,6 +521,14 @@ function render() {
   if (!d) { chart.clear(); return }
   const depthView = view.value === 'depth' && d.points.time.length > 0
   const series = view.value === 'mean' ? meanSeries(v) : depthView ? depthSeries(d, v) : pointsSeries(d, v)
+  const sq = squeeze.value
+  if (sq && series[0]) {
+    series[0].markLine = {
+      silent: true, symbol: 'none', label: { show: false }, animation: false,
+      lineStyle: { type: 'dashed', color: palette.muted, opacity: 0.5, width: 1 },
+      data: sq.seams.map(x => ({ xAxis: x })),
+    }
+  }
   chart.setOption({
     animation: false,
     legend: { show: !depthView, top: 0, right: 4, itemWidth: 12, textStyle: { fontSize: 11 }, data: series.map(s => s.name as string).filter(n => !n.startsWith('_')) },
@@ -538,7 +557,10 @@ function render() {
           + `${isCast || pl.depth == null ? 'mean depth ' : ''}${d.points.depth[i]} m</span>`
       },
     },
-    xAxis: { type: 'time' },
+    xAxis: sq
+      ? { type: 'value', min: 0, max: sq.length, splitLine: { show: false },
+          axisLabel: { hideOverlap: true, formatter: (x: number) => moment.utc(sq.from(x)).tz(APP_TIMEZONE).format('MMM D[\n]YYYY') } }
+      : { type: 'time' },
     yAxis: depthView
       ? { type: 'value', inverse: true, min: 0, name: 'Depth (m)', nameLocation: 'middle', nameGap: 42 }
       : { type: 'value', scale: true, name: unit ? `${name} (${unit})` : name, nameLocation: 'middle', nameGap: 42 },
@@ -547,7 +569,7 @@ function render() {
   }, true)
 }
 
-watch([data, view, variable, showModel, depthColors, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
+watch([data, view, variable, showModel, depthColors, squeeze, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
 // The pane is v-show'd: measure again once it's on screen.
 watch(() => props.active, (on) => { if (on) nextTick(() => chart?.resize()) })
 watch(area, (a, old) => { if (a && !old) nextTick(() => { observe(); render() }) })
