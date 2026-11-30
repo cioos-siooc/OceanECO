@@ -4,8 +4,10 @@
 
 One flow run per backup; the script's output (rsync totals per table and for
 the images) is the run's log, and a non-zero exit marks the run Failed.
-Overlapping runs are cancelled (`CANCEL_NEW`): a second rsync of the same
-parts would only compete with the first. No retries — the next night is the
+Overlapping runs fail at once on the script's flock: a second rsync of the
+same parts would only compete with the first. Not a Prefect deployment
+concurrency limit: Prefect kills the run whenever the shared server loses its
+lease (410 Gone), and a multi-hour rsync outlives any server blip. No retries — the next night is the
 retry, and a run that dies leaves nothing behind (the script unfreezes on exit
 and again at its start).
 
@@ -39,7 +41,6 @@ def backup(dry_run: bool = False) -> None:
 if __name__ == '__main__':
     # Serve the flow as imported by module name, not `__main__`'s copy (see sensors/flows.py).
     from prefect import serve
-    from prefect.client.schemas.objects import ConcurrencyLimitConfig, ConcurrencyLimitStrategy
     from prefect.deployments.runner import EntrypointType
 
     import flows
@@ -50,6 +51,5 @@ if __name__ == '__main__':
         description='API machine ClickHouse + SSC tiles -> backup host (ocean-acidification-dashboard)',
         cron=os.environ.get('BACKUP_CRON', DEFAULT_CRON),
         paused=os.getenv('BACKUP_SCHEDULE_PAUSED', 'false').strip().lower() in ('1', 'true', 'yes', 'on'),
-        concurrency_limit=ConcurrencyLimitConfig(limit=1, collision_strategy=ConcurrencyLimitStrategy.CANCEL_NEW),
         entrypoint_type=EntrypointType.MODULE_PATH,
     ))
