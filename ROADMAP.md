@@ -54,6 +54,10 @@ for field users. Share links already carry the view.
 - **Argo on a schedule** — `argo_to_ch.py` is CLI-only; a weekly flow running `--since <last year>` would pick up new profiles and their delayed-mode revisions. The first full load (~2 h) has to run by hand.
 - **Per-deployment colours in a merged sensor's series** — a merge plots as one line today; colouring by member (the data is in `members`) would show where one deployment ends and the next begins.
 - **DFO MEDS buoys** — `catalog_dfo_meds.yml` is imported but every entry is `inactive`, so `/sensors` hides them; mark them `archive: true` instead to show their history without hourly polling.
+- **Shellfish harvest closures layer** — DFO Pacific's active prohibition orders, from the CSSP service (`egisp.dfo-mpo.gc.ca/arcgis/rest/services/CSSP/Data_Public/MapServer/3`, query by attribute `DFO_REGION=4` and clip to the map domain, since its spatial filter fails server-side; ~530 orders, ~1.2 MB). A dev prototype (removed before 2.0) showed two problems to solve first:
+  - **One red overstates it.** About 150 biotoxin orders close all bivalves across whole subareas, but about 55 leave oysters, mussels and littleneck/Manila clams open, so the Strait of Georgia looks closed for everything. Shade by what is closed, for example solid for all bivalves and a hatch for some species.
+  - **It must never be stale.** Closures change daily: it needs a daily flow serving the file, and the frontend should hide data more than about 24 h old and point to DFO's notices ("not for harvest decisions").
+- **Reference layers on a schedule** — protected areas and aquaculture sites are refreshed by hand with `fetch_map_layers.py`; a monthly run would keep them current. Washington aquaculture leases are not included yet.
 
 ## Parked
 

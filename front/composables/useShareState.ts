@@ -95,6 +95,8 @@ export interface SharedState {
         gll?: boolean  // gliders layer
         arl?: boolean  // Argo layer
         cal?: boolean  // ship-casts layer
+        pa?: boolean   // protected-areas layer
+        aq?: boolean   // aquaculture layer
         cc?: boolean   // cursor coords
         cv?: boolean   // cursor value
         vp?: boolean   // vertical profile drawer
@@ -201,6 +203,8 @@ export function captureShareState(): SharedState {
             gll: s.showGliderLayer,
             arl: s.showArgoLayer,
             cal: s.showCastLayer,
+            pa: s.showProtectedAreas || undefined,
+            aq: s.showAquaculture || undefined,
             cc: s.showCursorCoords,
             cv: s.showCursorValue,
             vp: s.isVerticalProfileOpen,
@@ -287,6 +291,8 @@ export function applyShareState(state: SharedState): void {
         if (ui.gll != null) s.setShowGliderLayer(ui.gll)
         if (ui.arl != null) s.setShowArgoLayer(ui.arl)
         if (ui.cal != null) s.setShowCastLayer(ui.cal)
+        if (ui.pa != null) s.setShowProtectedAreas(ui.pa)
+        if (ui.aq != null) s.setShowAquaculture(ui.aq)
         if (ui.cc != null) s.setShowCursorCoords(ui.cc)
         if (ui.cv != null) s.setShowCursorValue(ui.cv)
         if (ui.vp != null) s.setIsVerticalProfileOpen(ui.vp)

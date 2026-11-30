@@ -34,7 +34,7 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
       <UPopover :content="{ side: 'bottom', align: 'start' }">
         <UTooltip text="Map key" :content="{ side: 'bottom' }">
           <button type="button" class="tb__btn" aria-label="Map key">
-            <UIcon name="i-mdi-help-circle-outline" class="size-[15px]" />
+            <UIcon name="i-mdi-help" class="size-[15px]" />
           </button>
         </UTooltip>
         <template #content>
@@ -75,7 +75,7 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': showColorbarSettings }" a
 import { computed, resolveComponent, type Component } from "vue";
 
 import { useMainStore } from "../stores/main";
-import { castSvg, markerSvg } from "../utils/mapMarkers";
+import { areaSvg, castSvg, fieldSvg, markerSvg, siteSvg } from "../utils/mapMarkers";
 
 const mainStore = useMainStore();
 
@@ -120,7 +120,7 @@ const profileIcon = resolveComponent("IconsProfile");
 // drawn as their own map markers. Argo and Casts appear once they've loaded,
 // as the left panel's tabs do.
 const dataLayerButtons = computed<ToolButton[]>(() => [
-  { label: "Model layer", icon: "i-mdi-layers", on: showModelLayer.value, toggle: () => mainStore.setShowModelLayer(!showModelLayer.value) },
+  { label: "Model layer", svg: fieldSvg(), on: showModelLayer.value, toggle: () => mainStore.setShowModelLayer(!showModelLayer.value) },
   { label: "Stations", svg: markerSvg("square", false), on: mainStore.showSensorLayer, toggle: () => mainStore.setShowSensorLayer(!mainStore.showSensorLayer) },
   { label: "Gliders", svg: markerSvg("triangle", false), on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) },
   ...(mainStore.gliders.some(g => g.kind === "argo")
@@ -129,6 +129,8 @@ const dataLayerButtons = computed<ToolButton[]>(() => [
   ...(mainStore.castYears.length
     ? [{ label: "Ship casts", svg: castSvg("ctd"), on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
     : []),
+  { label: "Protected areas", svg: areaSvg(), on: mainStore.showProtectedAreas, toggle: () => mainStore.setShowProtectedAreas(!mainStore.showProtectedAreas) },
+  { label: "Aquaculture sites", svg: siteSvg("shellfish"), on: mainStore.showAquaculture, toggle: () => mainStore.setShowAquaculture(!mainStore.showAquaculture) },
 ]);
 
 const layerButtons = computed<ToolButton[]>(() => [

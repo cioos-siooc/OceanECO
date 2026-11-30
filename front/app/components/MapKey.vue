@@ -1,9 +1,9 @@
 <template>
-  <!-- What each observation marker means, for the layers that are on. Opened
+  <!-- What each marker and area means, for the layers that are on. Opened
        from the toolbar's Layers row (MapOverlays.vue). -->
   <div class="key">
     <span class="oe-label">Map key</span>
-    <p v-if="!rows.length" class="text-xs text-muted">Turn on an observation layer to see its markers.</p>
+    <p v-if="!rows.length" class="text-xs text-muted">Turn on a data layer to see its markers.</p>
     <ul v-else class="key__list">
       <li v-for="r in rows" :key="r.label" class="key__row">
         <!-- eslint-disable-next-line vue/no-v-html -- our own SVG from utils/mapMarkers -->
@@ -26,7 +26,7 @@ import { computed } from "vue";
 
 import { chart } from "../config/palette";
 import { useMainStore } from "../stores/main";
-import { castSvg, MARKER_LIVE, markerSvg } from "../utils/mapMarkers";
+import { areaSvg, castSvg, MARKER_LIVE, markerSvg, siteSvg } from "../utils/mapMarkers";
 
 const mainStore = useMainStore();
 
@@ -45,6 +45,11 @@ const rows = computed(() => [
     { svg: castSvg("ctd"), label: "CTD cast" },
     { svg: castSvg("bottle"), label: "Bottle samples" },
     { svg: CLUSTER_SVG, label: "Several casts: zoom in to split" },
+  ] : []),
+  ...(mainStore.showProtectedAreas ? [{ svg: areaSvg(), label: "Marine protected or conserved area (hover for its name)" }] : []),
+  ...(mainStore.showAquaculture ? [
+    { svg: siteSvg("shellfish"), label: "Shellfish farm" },
+    { svg: siteSvg("finfish"), label: "Finfish farm (net pens)" },
   ] : []),
 ]);
 

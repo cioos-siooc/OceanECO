@@ -241,6 +241,9 @@ function createInitialState() {
         // sensor shows only when it has data in the period.
         sensorCoverage: {} as Record<string, number[]>,
         showCastLayer: false,
+        // Reference layers (static GeoJSON from scripts/fetch_map_layers.py).
+        showProtectedAreas: false,
+        showAquaculture: false,
 
         // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,
@@ -586,6 +589,12 @@ export const useMainStore = defineStore('main', {
         },
         setShowCastLayer(value: boolean) {
             this.showCastLayer = value;
+        },
+        setShowProtectedAreas(value: boolean) {
+            this.showProtectedAreas = value;
+        },
+        setShowAquaculture(value: boolean) {
+            this.showAquaculture = value;
         },
         /**
          * Select a ship cast (or clear with null). Its profiles take over the

@@ -32,6 +32,35 @@ export function castSvg(kind: 'ctd' | 'bottle'): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${dot}</svg>`;
 }
 
+// Protected-area outlines: warm off-white, apart from sensor blue, the live
+// green and the rasters' hues.
+export const PROTECTED_INK = '#e8e3d0';
+
+/** Protected-area swatch: a dashed outline over a faint fill, as the map draws them. */
+export function areaSvg(): string {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M6 9 L20 5 L27 14 L24 26 L9 25 Z" fill="${PROTECTED_INK}" fill-opacity="0.18" stroke="${PROTECTED_INK}" stroke-width="2.2" stroke-dasharray="4 2.5" stroke-linejoin="round"/></svg>`;
+}
+
+/** Model layer: a sea patch shaded like the map's field (cmocean thermal). */
+export function fieldSvg(): string {
+    const stops = ['#2c3395', '#8a4d93', '#e0705e', '#fbb43d', '#e8fa5b']
+        .map((c, i, a) => `<stop offset="${i / (a.length - 1)}" stop-color="${c}"/>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><defs><linearGradient id="oe-field" x1="0" y1="1" x2="1" y2="0">${stops}</linearGradient></defs><path d="M6 9 L20 5 L27 14 L24 26 L9 25 Z" fill="url(#oe-field)" stroke="rgba(0,0,0,0.6)" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+}
+
+// Aquaculture sites: ochre, apart from the observation colours.
+export const AQUA_INK = '#e3c46b';
+
+/** Aquaculture site: a shellfish farm is a dot, a finfish farm (net pens) a hexagon. */
+export function siteSvg(kind: 'shellfish' | 'finfish'): string {
+    const s = kind === 'finfish'
+        ? '<polygon points="16,8 23,12 23,20 16,24 9,20 9,12"/>'
+        : '<circle cx="16" cy="16" r="7"/>';
+    const halo = s.replace('/>', ' fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="5" stroke-linejoin="round"/>');
+    const body = s.replace('/>', ` fill="${AQUA_INK}" stroke="#13161a" stroke-width="1.5" stroke-linejoin="round"/>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}</svg>`;
+}
+
 /** Rasterise an SVG and add it as a map image at pixelRatio 2, so it stays crisp. */
 export async function addSvgImage(map: any, id: string, svg: string, size: number): Promise<void> {
     if (map.hasImage(id)) map.removeImage(id);

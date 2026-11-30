@@ -134,10 +134,14 @@
 
       <!-- Cursor readout (coordinates and/or model value), follows the mouse over the map -->
       <div
-        v-if="mouseCoords.visible && (mainStore.showCursorCoords || cursorValueText)"
+        v-if="mouseCoords.visible && (mainStore.showCursorCoords || cursorValueText || hoveredRef)"
         class="cursor-coord-label"
         :style="{ left: mouseCoords.x + 'px', top: mouseCoords.y + 'px' }"
       >
+        <div v-if="hoveredRef" class="cursor-area">
+          <div>{{ hoveredRef.name }}</div>
+          <div v-for="l in hoveredRef.lines" :key="l" class="cursor-area__meta">{{ l }}</div>
+        </div>
         <div v-if="cursorValueText" class="cursor-value">{{ cursorValueText }}</div>
         <div v-if="mainStore.showCursorCoords">{{ mouseCoords.lat?.toFixed(5) }}, {{ mouseCoords.lng?.toFixed(5) }}</div>
       </div>
@@ -224,6 +228,7 @@ import { useModelRasterLayer } from '~~/composables/useModelRasterLayer'
 import { useSensorMap } from '~~/composables/useSensorMap'
 import { useGliderMap } from '~~/composables/useGliderMap'
 import { useCastMap } from '~~/composables/useCastMap'
+import { useReferenceLayers } from '~~/composables/useReferenceLayers'
 import { useMapDrawTools } from '~~/composables/useMapDrawTools'
 
 const mainStore = useMainStore();
@@ -398,7 +403,10 @@ onMounted(async () => {
         maxZoom: MAP_MAX_ZOOM,
         antialias: true,
         preserveDrawingBuffer: true, // needed for exporting canvas
+        // Added compact below: the reference layers' credits made the full line run under the colour bar.
+        attributionControl: false,
     });
+    map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
     console.log(map);
 
     // Zoom in/out plus a compass that resets bearing and pitch to north-up.
@@ -409,6 +417,7 @@ onMounted(async () => {
         styleLoaded = true;
         applyBasemapPaint(map);
         addSatelliteLayer(map);
+        addReferenceLayers();
         // Every other layer added below/elsewhere on this page (PNG overlay,
         // bathymetry, stations, analysis box, cross-section...) can land
         // above the style's built-in "water names" labels depending on add
@@ -670,6 +679,7 @@ const { sensorPicker, spiderfy, addSensors, clickSensor, openCastSpiderfy } = us
 const { addGliders, updateGliderSeafloor, areaBbox } = useGliderMap(getMap, apiBaseUrl);
 const { attachDrawTools, detachDrawTools } = useMapDrawTools(getMap, trigger_mapClick, () => mapLoaded.value);
 const { addCasts, detach: detachCasts } = useCastMap(getMap, apiBaseUrl, openCastSpiderfy);
+const { addReferenceLayers, hoveredRef } = useReferenceLayers(getMap);
 
 // A click on the map (not on a sensor, glider or cast, which handle their own)
 // picks that point; registered by the model layer (useModelRasterLayer).
@@ -873,6 +883,19 @@ async function autorange() {
   color: var(--ui-text);
   font-weight: 500;
 }
+
+/* Names are text, not numbers: sans, wrapped. */
+.cursor-area {
+  width: max-content;
+  max-width: 300px;
+  white-space: normal;
+  font-family: var(--font-sans);
+  color: var(--ui-text);
+}
+
+.cursor-area__meta {
+  color: var(--ui-text-muted);
+}
 </style>
 
 /* Shrink Mapbox bottom-left controls (logo + attribution) to reduce visual footprint */
@@ -885,6 +908,13 @@ async function autorange() {
 /* Zoom/compass control: dark to match the map toolbar, slides left with the drawer. */
 .mapboxgl-ctrl-top-right {
   right: var(--nav-ctrl-right, 0);
+  transition: right 0.3s ease;
+}
+
+/* Attribution (i): beside the drawer like the zoom control, above the colour legend. */
+.mapboxgl-ctrl-bottom-right {
+  right: var(--nav-ctrl-right, 0);
+  bottom: 48px;
   transition: right 0.3s ease;
 }
 
