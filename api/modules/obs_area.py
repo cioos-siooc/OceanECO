@@ -17,6 +17,15 @@ monthly cast).
 Depth: a fixed-depth sensor's rows are stored at depth 0, so its catalog depth
 is what the depth range tests; a profiler's (depth -1) and a glider's or
 cast's rows carry their own.
+
+Model at the observations: when SalishSeaCast models the variable and has
+cells in the circle, each point also carries `model`, the model sampled where
+and when that point's observations were taken, not over the whole box. Rows
+are read per model depth level and (for a bin wider than a day) per day, each
+matched to the nearest grid cell's value at that level and hour (else that
+day's mean), then averaged with the observation counts as weights. A point
+with no model match (outside the domain or its time, below the seafloor) has
+null.
 """
 from __future__ import annotations
 
@@ -25,7 +34,13 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import numpy as np
+
+import shared.grid_lookup as grid_lookup
+from clickhouse_connect.driver.external import ExternalData
+
 from modules.clickhouse_helpers import get_ch_client
+from modules.extractTimeseries import ALLOWED_VARIABLES, _get_depth_levels
 from modules.gliders import argo_profiles_sql, is_argo
 from modules.ship_casts import _iso, cast_filter_sql, daylight_sql, variable_meta
 
@@ -38,6 +53,15 @@ HOURLY_SPAN = timedelta(days=21)
 MAX_CASTS = 5_000
 # Glider fixes per deployment returned for the Area tab's 3D view.
 GLIDER_SAMPLES = 400
+# An observation farther than this (lon/lat degrees, ~1 km) from every grid
+# cell centre has no model match; the grid spacing is ~0.005°.
+MODEL_MAX_DEG = 0.012
+# Per sampling unit: the model table, its value column and its time as a bin
+# start (hourly values sit at :30).
+_MODEL = {
+    "hour": ("SalishSeaCast_hourly", "{v}", "toStartOfHour(time)", "DateTime"),
+    "day": ("SalishSeaCast_daily", "{v}_mean", "time", "Date"),
+}
 
 BINS = ("hour", "day", "week", "month", "year")
 # Week, month and year starts are Dates in ClickHouse; toDateTime keeps every
@@ -51,8 +75,10 @@ _BIN_SQL = {
 }
 
 
-def _bin_start(dt: datetime, unit: str) -> datetime:
-    """Start of `dt`'s bin, matching _BIN_SQL."""
+def _bin_start(dt: datetime, unit: Optional[str]) -> datetime:
+    """Start of `dt`'s bin, matching _BIN_SQL; None leaves it as is."""
+    if unit is None:
+        return dt
     if unit == "hour":
         return dt.replace(minute=0, second=0, microsecond=0)
     day = dt.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -65,21 +91,24 @@ def _bin_start(dt: datetime, unit: str) -> datetime:
     return day.replace(month=1, day=1)
 
 
-def _rebin(rows: list[tuple], unit: str) -> list[tuple]:
-    """Re-aggregate (platform, bin, mean, min, max, n, depth) rows into wider bins."""
+def _rebin(rows: list[tuple], unit: Optional[str]) -> list[tuple]:
+    """Re-aggregate (platform, bin, mean, min, max, n, depth, model) rows into
+    wider bins (None: merge rows of the same bin). The model is weighted by the
+    counts of the rows that have one."""
     acc: dict[tuple, list] = {}
-    for p, b, mean, lo, hi, n, depth in rows:
+    for p, b, mean, lo, hi, n, depth, model in rows:
         k = (p, _bin_start(b, unit))
-        a = acc.get(k)
-        if a is None:
-            acc[k] = [mean * n, lo, hi, n, depth * n]
-        else:
-            a[0] += mean * n
-            a[1] = min(a[1], lo)
-            a[2] = max(a[2], hi)
-            a[3] += n
-            a[4] += depth * n
-    return [(p, b, s / n, lo, hi, n, d / n) for (p, b), (s, lo, hi, n, d) in acc.items()]
+        a = acc.setdefault(k, [0.0, lo, hi, 0, 0.0, 0.0, 0])
+        a[0] += mean * n
+        a[1] = min(a[1], lo)
+        a[2] = max(a[2], hi)
+        a[3] += n
+        a[4] += depth * n
+        if model is not None:
+            a[5] += model * n
+            a[6] += n
+    return [(p, b, s / n, lo, hi, n, d / n, ms / mn if mn else None)
+            for (p, b), (s, lo, hi, n, d, ms, mn) in acc.items()]
 
 
 def _is_uuid(value: str) -> bool:
@@ -99,6 +128,12 @@ def _period_sql(column: str, period: dict) -> tuple[str, dict]:
                            period.get("doy"), period.get("half"), column=column)
 
 
+def _level_sql(depth: str) -> str:
+    """The model depth level nearest `depth`, or NULL when there's no model."""
+    lv = "{lv:Array(Float32)}"
+    return f"if(empty({lv}), NULL, arrayReduce('argMin', {lv}, arrayMap(l -> abs(l - toFloat32({depth})), {lv})))"
+
+
 def _diel_sql(diel: str, time: str, lat: str, lon: str) -> str:
     if diel == "day":
         return f" AND {daylight_sql(time, lat, lon)}"
@@ -108,7 +143,8 @@ def _diel_sql(diel: str, time: str, lat: str, lon: str) -> str:
 
 
 def _sensor_rows(client, ids: list[str], base: dict, period: dict, diel: str, unit: str):
-    """(platforms, rows) for the listed sensors inside the circle."""
+    """(platforms, rows) for the listed sensors inside the circle; rows are
+    (platform, bin, mean, min, max, n, depth, lat, lon, model level)."""
     if not ids:
         return [], []
     found = client.query(
@@ -131,14 +167,16 @@ def _sensor_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
     period_where, period_params = _period_sql("time", period)
     rows = client.query(
         f"SELECT toString(sensor_id), {_BIN_SQL[unit].format(t='time')} AS b, "
-        f"avg(value), min(value), max(value), count(), avg({depth_e}) "
+        f"avg(value), min(value), max(value), count(), avg({depth_e}), {_level_sql(depth_e)} AS lv "
         "FROM sensor_timeseries FINAL "
         "WHERE sensor_id IN {sidu:Array(UUID)} AND variable = {v:String} AND NOT isNaN(value) "
         f"AND {depth_e} BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {period_where}"
         f"{_diel_sql(diel, 'time', lat_e, lon_e)} "
-        "GROUP BY sensor_id, b",
+        "GROUP BY sensor_id, b, lv",
         parameters={**base, **period_params, "sid": sid, "sidu": sid, "slat": lats, "slon": lons, "sdep": depths},
     ).result_rows
+    pos = {r[0]: (float(r[2]), float(r[3])) for r in found}
+    rows = [tuple(r[:7]) + pos[r[0]] + (r[7],) for r in rows]
     present = {r[0] for r in rows}
     platforms = [{
         "id": r[0], "type": "sensor", "name": r[1], "lat": float(r[2]), "lon": float(r[3]),
@@ -162,7 +200,7 @@ def _moving_tables(ids: list[str]) -> list[tuple[str, str]]:
 
 def _glider_rows(client, ids: list[str], base: dict, period: dict, diel: str, unit: str):
     """(platforms, rows) for the listed glider deployments' and Argo floats'
-    fixes inside the circle."""
+    fixes inside the circle; rows as _sensor_rows'."""
     if not ids:
         return [], []
     # Deployments whose bounding box can reach the circle; the rows' own fixes
@@ -184,12 +222,13 @@ def _glider_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
     for table, kind in _moving_tables(near):
         found = client.query(
             f"SELECT deployment_id, {_BIN_SQL[unit].format(t='time')} AS b, "
-            "avg(value), min(value), max(value), count(), avg(depth) "
+            "avg(value), min(value), max(value), count(), avg(depth), avg(latitude), avg(longitude), "
+            f"{_level_sql('depth')} AS lv "
             f"FROM {table} "
             "WHERE deployment_id IN {g:Array(String)} AND variable = {v:String} AND NOT isNaN(value) "
             f"AND depth BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {_circle_sql('latitude', 'longitude')} "
             f"AND {period_where}{_diel_sql(diel, 'time', 'latitude', 'longitude')} "
-            "GROUP BY deployment_id, b",
+            "GROUP BY deployment_id, b, lv",
             parameters={**base, **period_params, "g": [i for i in near if is_argo(i) == (kind == "argo")]},
         ).result_rows
         present = {r[0] for r in found}
@@ -221,8 +260,9 @@ def _glider_samples(client, platforms: list[dict], base: dict, period: dict, die
 
 
 def _cast_points(client, base: dict, period: dict, diel: str):
-    """(platforms, rows, truncated, total) for casts inside the circle: one
-    row per cast, its values in the depth range averaged."""
+    """(platforms, rows, truncated, total) for casts inside the circle: rows
+    as _sensor_rows', one per cast and model level, its values in the depth
+    range averaged."""
     period_where, period_params = _period_sql("time", period)
     where = (f"{_circle_sql('latitude', 'longitude')} AND has(variables, {{v:String}}) AND {period_where}"
              f"{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
@@ -241,22 +281,81 @@ def _cast_points(client, base: dict, period: dict, diel: str):
         return [], [], False, 0
     by_id = {c[0]: c for c in casts}
     rows = client.query(
-        "SELECT cast_id, avg(value), min(value), max(value), count(), avg(depth) FROM ship_cast_values "
+        f"SELECT cast_id, avg(value), min(value), max(value), count(), avg(depth), {_level_sql('depth')} AS lv "
+        "FROM ship_cast_values "
         "WHERE cast_id IN {ids:Array(String)} AND variable = {v:String} AND NOT isNaN(value) "
-        "AND depth BETWEEN {d0:Float64} AND {d1:Float64} GROUP BY cast_id",
+        "AND depth BETWEEN {d0:Float64} AND {d1:Float64} GROUP BY cast_id, lv",
         parameters={**base, "ids": list(by_id)},
     ).result_rows
-    platforms = []
     out = []
-    for cid, mean, lo, hi, n, depth in rows:
+    for cid, mean, lo, hi, n, depth, lv in rows:
         c = by_id[cid]
-        platforms.append({
-            "id": cid, "type": c[1], "name": c[5] or cid, "lat": float(c[3]), "lon": float(c[4]),
-            "distanceKm": round(float(c[6]) / 1000, 2),
-        })
-        out.append((cid, c[2], mean, lo, hi, n, depth))
+        out.append((cid, c[2], mean, lo, hi, n, depth, float(c[3]), float(c[4]), lv))
+    present = {r[0] for r in out}
+    platforms = [{
+        "id": c[0], "type": c[1], "name": c[5] or c[0], "lat": float(c[3]), "lon": float(c[4]),
+        "distanceKm": round(float(c[6]) / 1000, 2),
+    } for c in casts if c[0] in present]
     # Untruncated, count only casts with a value in the depth range.
-    return platforms, out, truncated, int(total) if truncated else len(out)
+    return platforms, out, truncated, int(total) if truncated else len(platforms)
+
+
+def _model_levels(client, variable: str, base: dict) -> list[float]:
+    """The model's depth levels when it models `variable` and has cells in
+    the circle; else empty, and no model is sampled."""
+    if variable not in ALLOWED_VARIABLES:
+        return []
+    tree, _, _ = grid_lookup._build_kdtree()
+    dist, _ = tree.query([base["lon"], base["lat"]])
+    # In longitude degrees, the wider: a superset of the circle.
+    reach = base["r"] / 111_320 / max(math.cos(math.radians(base["lat"])), 0.01)
+    if dist > reach + MODEL_MAX_DEG:
+        return []
+    return _get_depth_levels(client, "SalishSeaCast_daily")
+
+
+def _model_values(client, variable: str, unit: str, rows: list[tuple]) -> list[Optional[float]]:
+    """The model at each (platform, bin, …, lat, lon, level) row: the nearest
+    cell's value at that level, for the row's hour when `unit` is hour and the
+    hourly table has it, else for its day."""
+    out: list[Optional[float]] = [None] * len(rows)
+    keep = [i for i, r in enumerate(rows) if r[9] is not None]
+    if not keep:
+        return out
+    tree, gx, gy = grid_lookup._build_kdtree()
+    dist, idx = tree.query(np.array([(rows[i][8], rows[i][7]) for i in keep]))
+    cells = {i: (int(gx[j]), int(gy[j])) for i, d, j in zip(keep, dist, idx) if d <= MODEL_MAX_DEG}
+    for u in ("hour", "day") if unit == "hour" else ("day",):
+        table, col, t_sql, t_type = _MODEL[u]
+        col = col.format(v=variable)
+        want: dict[tuple, list[int]] = {}
+        for i, (x, y) in cells.items():
+            if out[i] is None:
+                t = _bin_start(rows[i][1], u)
+                want.setdefault((x, y, float(rows[i][9]), t if u == "hour" else t.date()), []).append(i)
+        if not want:
+            continue
+        times = [k[3] for k in want]
+        # The keys go as an external table: a decade of a mooring's days is too
+        # long for a query parameter.
+        keys = ExternalData(
+            file_name="keys", fmt="TabSeparated",
+            structure=["x UInt16", "y UInt16", "d Float32", f"t {t_type}"],
+            data="".join(f"{x}\t{y}\t{d!r}\t{t:%Y-%m-%d %H:%M:%S}\n" if u == "hour" else f"{x}\t{y}\t{d!r}\t{t}\n"
+                         for x, y, d, t in want).encode(),
+        )
+        found = client.query(
+            f"SELECT gridX, gridY, depth, {t_sql} AS t, avg({col}) FROM {table} "
+            "WHERE gridX IN (SELECT x FROM keys) AND gridY IN (SELECT y FROM keys) "
+            f"AND time BETWEEN {{t0:{t_type}}} AND {{t1:{t_type}}} + {3600 if u == 'hour' else 1} "
+            "AND (gridX, gridY, depth, t) IN (SELECT x, y, d, t FROM keys) "
+            f"AND NOT isNaN({col}) GROUP BY gridX, gridY, depth, t",
+            parameters={"t0": min(times), "t1": max(times)}, external_data=keys,
+        ).result_rows
+        for x, y, d, t, value in found:
+            for i in want.get((int(x), int(y), float(d), t), []):
+                out[i] = float(value)
+    return out
 
 
 def obs_area(variable: str, lat: float, lon: float, radius_km: float,
@@ -287,9 +386,14 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
     unit = "day" if bin == "auto" else bin
     client = get_ch_client()
     try:
+        levels = _model_levels(client, variable, base) if sensor_ids or glider_ids or casts else []
+        base["lv"] = levels
+
         def binned(u: str):
-            s = _sensor_rows(client, sensor_ids or [], base, period, diel, u)
-            g = _glider_rows(client, glider_ids or [], base, period, diel, u)
+            # With a model, wider bins are read daily so it's sampled on the days observed.
+            q = "day" if levels and u not in ("hour", "day") else u
+            s = _sensor_rows(client, sensor_ids or [], base, period, diel, q)
+            g = _glider_rows(client, glider_ids or [], base, period, diel, q)
             return s, g
 
         (sp, sr), (gp, gr) = binned(unit)
@@ -301,10 +405,14 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
         _glider_samples(client, gp, base, period, diel)
         cp, cr, casts_truncated, casts_total = (_cast_points(client, base, period, diel)
                                                  if casts else ([], [], False, 0))
+        fine = sr + gr + cr
+        model = _model_values(client, variable, unit, fine) if levels else [None] * len(fine)
     finally:
         client.close()
 
-    rows = sr + gr
+    fine = [r[:7] + (m,) for r, m in zip(fine, model)]
+    rows = _rebin(fine[:len(sr) + len(gr)], unit)
+    cr = _rebin(fine[len(sr) + len(gr):], None)
     if bin == "auto":
         for wider in BINS[BINS.index(unit) + 1:]:
             if len(rows) + len(cr) <= MAX_POINTS:
@@ -326,6 +434,7 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
             "max": [float(r[4]) for r in points],
             "n": [int(r[5]) for r in points],
             "depth": [round(float(r[6]), 1) for r in points],
+            "model": [r[7] for r in points] if levels else None,
         },
         "castsTruncated": casts_truncated,
         "castsTotal": casts_total,

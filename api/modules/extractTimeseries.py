@@ -137,7 +137,9 @@ _CACHED_DEPTHS: dict[str, list[float]] = {}
 
 def _get_depth_levels(client, table: str) -> list[float]:
     if table not in _CACHED_DEPTHS:
-        result = client.query(f"SELECT DISTINCT depth FROM {table} ORDER BY depth")
+        # One time step holds every level; the full table took ~9 s.
+        result = client.query(
+            f"SELECT DISTINCT depth FROM {table} WHERE time = (SELECT max(time) FROM {table}) ORDER BY depth")
         _CACHED_DEPTHS[table] = [float(r[0]) for r in result.result_rows]
     return _CACHED_DEPTHS[table]
 

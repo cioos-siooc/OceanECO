@@ -18,9 +18,9 @@ class FakeClient:
         self.tables = tables
         self.queries = []
 
-    def query(self, query, parameters=None):
+    def query(self, query, parameters=None, external_data=None):
         q = " ".join(query.lower().split())
-        self.queries.append((q, parameters))
+        self.queries.append((q, parameters, external_data))
         for key, rows in self.tables.items():
             if key in q:
                 return FakeResult(rows)
@@ -33,13 +33,22 @@ class FakeClient:
 SENSOR = "7ec78034-b369-43c5-9261-e275eab566c4"
 
 
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    """No model unless a test asks: its grid lookup needs the real database."""
+    monkeypatch.setattr(obs_area, "_model_levels", lambda *a: [])
+
+
 def test_rebin_weights_means_by_count():
-    rows = [("a", datetime(2024, 1, 1), 10.0, 9.0, 11.0, 3, 50.0),
-            ("a", datetime(2024, 1, 20), 20.0, 19.0, 21.0, 1, 54.0)]
-    [(p, b, mean, lo, hi, n, depth)] = obs_area._rebin(rows, "month")
-    assert (p, b, n, lo, hi) == ("a", datetime(2024, 1, 1), 4, 9.0, 21.0)
-    assert mean == pytest.approx(12.5)
-    assert depth == pytest.approx(51.0)
+    rows = [("a", datetime(2024, 1, 1), 10.0, 9.0, 11.0, 3, 50.0, 11.0),
+            ("a", datetime(2024, 1, 20), 20.0, 19.0, 21.0, 1, 54.0, None),
+            ("a", datetime(2024, 1, 21), 20.0, 19.0, 21.0, 1, 54.0, 15.0)]
+    [(p, b, mean, lo, hi, n, depth, model)] = obs_area._rebin(rows, "month")
+    assert (p, b, n, lo, hi) == ("a", datetime(2024, 1, 1), 5, 9.0, 21.0)
+    assert mean == pytest.approx(14.0)
+    assert depth == pytest.approx(51.6)
+    # Weighted by the counts of the rows that have a model.
+    assert model == pytest.approx(12.0)
 
 
 def test_week_bins_start_on_monday():
@@ -57,14 +66,14 @@ def test_only_listed_sources_are_read(monkeypatch):
 def test_sensor_depth_uses_catalog_depth_for_fixed_sensors(monkeypatch):
     client = FakeClient({
         "from sensors final": [(SENSOR, "IOS SOGS 150 m", 49.03, -123.42, 150.0, "DFO IOS", 1200.0)],
-        "from sensor_timeseries": [(SENSOR, datetime(2008, 10, 22), 9.1, 9.0, 9.2, 24, 150.0)],
+        "from sensor_timeseries": [(SENSOR, datetime(2008, 10, 22), 9.1, 9.0, 9.2, 24, 150.0, None)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 100, 200, sensor_ids=[SENSOR, "not-a-uuid"])
-    series_q, params = next(q for q in client.queries if "from sensor_timeseries" in q[0])
+    series_q, params, _ = next(q for q in client.queries if "from sensor_timeseries" in q[0])
     # Fixed-depth rows are stored at depth 0: the depth range must test the catalog depth.
     assert "if(transform(" in series_q and params["sdep"] == [150.0]
-    assert next(p for q, p in client.queries if "from sensors final" in q)["ids"] == [SENSOR]
+    assert next(p for q, p, _ in client.queries if "from sensors final" in q)["ids"] == [SENSOR]
     assert out["platforms"][0]["distanceKm"] == 1.2
     assert out["points"]["value"] == [9.1] and out["points"]["platform"] == [0]
 
@@ -72,14 +81,14 @@ def test_sensor_depth_uses_catalog_depth_for_fixed_sensors(monkeypatch):
 def test_casts_are_averaged_over_the_depth_range(monkeypatch):
     client = FakeClient({
         "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
-        "from ship_cast_values": [("c1", 9.5, 9.0, 10.0, 12, 60.0)],
+        "from ship_cast_values": [("c1", 9.5, 9.0, 10.0, 12, 60.0, None)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 49.0, -123.4, 5, 0, 120, casts=True, diel="night")
     assert out["platforms"][0]["type"] == "ctd"
     assert out["points"]["time"] == ["2020-05-01T12:00:00Z"]
     assert out["castsTotal"] == 1 and not out["castsTruncated"]
-    casts_q = next(q for q, _ in client.queries if "from ship_casts final" in q)
+    casts_q = next(q for q, _, _ in client.queries if "from ship_casts final" in q)
     assert "and not (sin(radians(latitude))" in casts_q
 
 
@@ -105,7 +114,7 @@ def test_gliders_carry_sampled_fixes(monkeypatch):
     client = FakeClient({
         "grouparraysample": [("g1", [(-134.2, 49.2, 50.0), (-134.21, 49.21, 120.0)])],
         "from glider_deployments final": [("g1",)],
-        "from glider_profiles": [("g1", datetime(2021, 2, 1), 7.1, 6.9, 7.3, 40, 80.0)],
+        "from glider_profiles": [("g1", datetime(2021, 2, 1), 7.1, 6.9, 7.3, 40, 80.0, 49.2, -134.2, None)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 49.2, -134.2, 30, 0, 500, glider_ids=["g1"], bin="day")
@@ -115,10 +124,42 @@ def test_gliders_carry_sampled_fixes(monkeypatch):
 def test_argo_floats_read_their_own_tables_and_skip_the_glider_bbox(monkeypatch):
     client = FakeClient({
         "grouparraysample": [("argo-4902585", [(-134.5, 53.0, 10.0)])],
-        "from argo_profile_values": [("argo-4902585", datetime(2024, 3, 1), 7.1, 6.9, 7.3, 12, 40.0)],
+        "from argo_profile_values": [("argo-4902585", datetime(2024, 3, 1), 7.1, 6.9, 7.3, 12, 40.0, 53.0, -134.5, None)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 53.0, -134.5, 100, 0, 100, glider_ids=["argo-4902585"], bin="day")
     assert [(p["id"], p["type"]) for p in out["platforms"]] == [("argo-4902585", "argo")]
-    assert not any("glider_deployments" in q or "from glider_profiles" in q for q, _ in client.queries)
-    assert all(p["g"] == ["argo-4902585"] for q, p in client.queries if "argo_profile_values" in q)
+    assert not any("glider_deployments" in q or "from glider_profiles" in q for q, _, _ in client.queries)
+    assert all(p["g"] == ["argo-4902585"] for q, p, _ in client.queries if "argo_profile_values" in q)
+
+
+def test_model_is_sampled_per_level_where_observed_and_count_weighted(monkeypatch):
+    from scipy.spatial import cKDTree
+    import numpy as np
+    monkeypatch.setattr(obs_area, "_model_levels", lambda *a: [0.5, 10.0])
+    monkeypatch.setattr(obs_area.grid_lookup, "_build_kdtree",
+                        lambda: (cKDTree([[-123.42, 49.03]]), np.array([200]), np.array([400])))
+    day = datetime(2024, 5, 1)
+    client = FakeClient({
+        "from sensors final": [(SENSOR, "Profiler", 49.03, -123.42, -1.0, "ONC", 0.0)],
+        # One day's bin, split over two model levels: 3 obs near 0.5 m, 1 near 10 m.
+        "from sensor_timeseries": [(SENSOR, day, 10.0, 9.0, 11.0, 3, 1.0, 0.5),
+                                   (SENSOR, day, 8.0, 8.0, 8.0, 1, 9.0, 10.0)],
+        "from salishseacast_daily": [(200, 400, 0.5, day.date(), 11.0), (200, 400, 10.0, day.date(), 7.0)],
+    })
+    monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
+    out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 0, 20, sensor_ids=[SENSOR], bin="day")
+    assert out["points"]["value"] == [pytest.approx(9.5)]
+    assert out["points"]["model"] == [pytest.approx(10.0)]
+    ext = next(q[2] for q in client.queries if "from salishseacast_daily" in q[0])
+    assert ext.files[0].data == b"200\t400\t0.5\t2024-05-01\n200\t400\t10.0\t2024-05-01\n"
+
+
+def test_points_have_no_model_without_one(monkeypatch):
+    client = FakeClient({
+        "from sensors final": [(SENSOR, "S", 49.03, -123.42, 5.0, "X", 0.0)],
+        "from sensor_timeseries": [(SENSOR, datetime(2024, 5, 1), 9.0, 9.0, 9.0, 1, 5.0, None)],
+    })
+    monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
+    out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 0, 20, sensor_ids=[SENSOR])
+    assert out["points"]["model"] is None

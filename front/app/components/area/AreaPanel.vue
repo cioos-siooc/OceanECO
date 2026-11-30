@@ -33,6 +33,10 @@
         </label>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <USelect v-model="bin" :items="binItems" size="xs" class="w-28" aria-label="Time bin" />
+        <UButton
+v-if="hasModel" size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
+          title="SalishSeaCast sampled where, when and at the depths each observation was taken"
+          @click="showModel = !showModel">Model</UButton>
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
         <UButton
@@ -77,6 +81,11 @@ variant="subtle" size="xs" leading-icon="i-mdi-circle-outline"
  * platform once (all casts of a kind in a bin count as one), so an hourly
  * mooring doesn't outweigh a monthly cast; the band spans the platforms'
  * means and the tooltip says how many went in.
+ *
+ * "Model" overlays SalishSeaCast sampled at the observations (the API's
+ * `points.model`), not averaged over the whole box, so the two differ by
+ * model error rather than by where the platforms happened to sample. Its Mean
+ * line averages the same way, over the points that have a model match.
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import axios from 'axios'
@@ -105,7 +114,7 @@ interface AreaResponse {
   variable: string
   bin: Bin
   platforms: Platform[]
-  points: { platform: number[], time: string[], value: number[], min: number[], max: number[], n: number[], depth: number[] }
+  points: { platform: number[], time: string[], value: number[], min: number[], max: number[], n: number[], depth: number[], model: (number | null)[] | null }
   castsTruncated: boolean
   castsTotal: number
 }
@@ -138,6 +147,7 @@ const viewItems = [
   { value: 'mean' as const, label: 'Mean', title: 'Mean across platforms per time bin, each platform counted once' },
 ]
 const bin = ref<'auto' | Bin>('auto')
+const showModel = ref(true)
 const binItems = [
   { value: 'auto', label: 'Auto bin' },
   { value: 'hour', label: 'Hourly' },
@@ -292,20 +302,19 @@ const meanUnit = computed<Bin>(() => {
 })
 
 interface MeanBin { t: number, mean: number, lo: number, hi: number, platforms: number }
-/** Mean across platforms per bin: each sensor or glider once, all casts of a kind once. */
-const meanBins = computed<MeanBin[]>(() => {
-  const d = data.value
-  if (!d) return []
-  const unit = meanUnit.value
+/** Mean of `values` across platforms per bin: each sensor or glider once, all casts of a kind once; nulls skipped. */
+function meanBinsOf(d: AreaResponse, values: (number | null)[], unit: Bin): MeanBin[] {
   const bins = new Map<number, Map<string, { sum: number, n: number }>>()
   d.points.time.forEach((iso, i) => {
+    const value = values[i]
+    if (value == null) return
     const p = d.platforms[d.points.platform[i]!]!
     const t = binStart(Date.parse(iso), unit)
     const group = p.type === 'ctd' || p.type === 'bottle' ? p.type : p.id
     let groups = bins.get(t)
     if (!groups) bins.set(t, (groups = new Map()))
     const g = groups.get(group) ?? { sum: 0, n: 0 }
-    g.sum += d.points.value[i]!
+    g.sum += value
     g.n += 1
     groups.set(group, g)
   })
@@ -317,6 +326,16 @@ const meanBins = computed<MeanBin[]>(() => {
       lo: Math.min(...means), hi: Math.max(...means),
     }
   })
+}
+const meanBins = computed(() => (data.value ? meanBinsOf(data.value, data.value.points.value, meanUnit.value) : []))
+
+// ── Model at the observations ───────────────────────────────────────────────
+const modelMatched = computed(() => data.value?.points.model?.filter(m => m != null).length ?? 0)
+const hasModel = computed(() => modelMatched.value > 0)
+const modelOn = computed(() => hasModel.value && showModel.value)
+const modelBins = computed(() => {
+  const d = data.value
+  return d?.points.model && hasModel.value ? meanBinsOf(d, d.points.model, meanUnit.value) : []
 })
 
 // ── Labels ──────────────────────────────────────────────────────────────────
@@ -353,6 +372,13 @@ const contextItems = computed<ContextItem[]>(() => {
   ]
   if (hiddenLayers.value.length) items.push({ label: 'Hidden', value: hiddenLayers.value.join(', '), tone: 'muted', title: 'Layers switched off on the map are left out' })
   if (data.value) items.push({ label: 'Bin', value: BIN_LABEL[view.value === 'mean' ? meanUnit.value : data.value.bin] })
+  if (data.value?.points.model) {
+    const total = data.value.points.time.length
+    items.push(hasModel.value
+      ? { label: 'Model', value: `SalishSeaCast at ${modelMatched.value === total ? 'every' : `${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')}`} point${total === 1 ? '' : 's'}`,
+          title: 'Sampled at each observation\'s nearest grid cell, depth and hour (else day), not averaged over the box. Points outside the model\'s domain, time or water column have none.' }
+      : { label: 'Model', value: 'no match', tone: 'muted', title: 'No observation here falls inside SalishSeaCast\'s domain, time and water column' })
+  }
   if (data.value?.castsTruncated) {
     items.push({ label: 'Casts', value: `latest ${counts.value.ctd + counts.value.bottle} of ${data.value.castsTotal.toLocaleString('en-CA')}`, tone: 'muted', title: 'Narrow the circle or the observation period for the rest' })
   }
@@ -382,7 +408,18 @@ function platformLabel(p: Platform): string {
   return p.name
 }
 
+const MODEL_NAME = 'Model at observations'
+
 function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
+  const out: echarts.SeriesOption[] = []
+  if (modelOn.value) {
+    const rows: number[][] = []
+    d.points.model!.forEach((m, i) => { if (m != null) rows.push([Date.parse(d.points.time[i]!), show(v, m) ?? NaN, i]) })
+    out.push({
+      name: MODEL_NAME, type: 'scatter', data: rows, symbol: 'diamond', symbolSize: 4, z: 1,
+      large: rows.length > 5000, largeThreshold: 5000, itemStyle: { color: palette.model, opacity: 0.7 }, encode: { x: 0, y: 1 },
+    })
+  }
   const byType = new Map<PlatformType, number[][]>()
   d.points.time.forEach((iso, i) => {
     const pi = d.points.platform[i]!
@@ -391,32 +428,38 @@ function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
     rows.push([Date.parse(iso), show(v, d.points.value[i]!) ?? NaN, i])
     byType.set(type, rows)
   })
-  return TYPES.filter(t => byType.has(t)).map(t => ({
-    name: TYPE_LABEL[t], type: 'scatter', data: byType.get(t)!,
-    symbolSize: t === 'ctd' || t === 'bottle' ? 5 : 3.5,
+  return [...out, ...TYPES.filter(t => byType.has(t)).map(t => ({
+    name: TYPE_LABEL[t], type: 'scatter' as const, data: byType.get(t)!,
+    symbolSize: t === 'ctd' || t === 'bottle' ? 5 : 3.5, z: 2,
     large: byType.get(t)!.length > 5000, largeThreshold: 5000,
     itemStyle: { color: TYPE_COLOR[t], opacity: 0.8 },
     encode: { x: 0, y: 1 },
-  }))
+  }))]
+}
+
+/** A bin series' points, a null between bins more than 1.5 bins apart so the line breaks there. */
+function gapped(rows: MeanBin[], value: (r: MeanBin, i: number) => (number | null)[]): (number | null)[][] {
+  const gap = 1.5 * APPROX_MS[meanUnit.value]
+  const out: (number | null)[][] = []
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1]
+    if (prev && r.t - prev.t > gap) out.push([(prev.t + r.t) / 2, null, null])
+    out.push(value(r, i))
+  })
+  return out
 }
 
 function meanSeries(v: string): echarts.SeriesOption[] {
   const rows = meanBins.value
   // A run of empty bins breaks the line rather than bridging it.
-  const gap = 1.5 * APPROX_MS[meanUnit.value]
-  const lo: (number | null)[][] = []
-  const span: (number | null)[][] = []
-  const mean: (number | null)[][] = []
-  rows.forEach((r, i) => {
-    const prev = rows[i - 1]
-    if (prev && r.t - prev.t > gap) {
-      const mid = (prev.t + r.t) / 2
-      lo.push([mid, null]); span.push([mid, null]); mean.push([mid, null, null])
-    }
-    lo.push([r.t, show(v, r.lo)])
-    span.push([r.t, (show(v, r.hi) ?? 0) - (show(v, r.lo) ?? 0)])
-    mean.push([r.t, show(v, r.mean), i])
-  })
+  const lo = gapped(rows, r => [r.t, show(v, r.lo)])
+  const span = gapped(rows, r => [r.t, (show(v, r.hi) ?? 0) - (show(v, r.lo) ?? 0)])
+  const mean = gapped(rows, (r, i) => [r.t, show(v, r.mean), i])
+  const model: echarts.SeriesOption[] = modelOn.value
+    ? [{ name: MODEL_NAME, type: 'line', data: gapped(modelBins.value, (r, i) => [r.t, show(v, r.mean), i]),
+        showSymbol: modelBins.value.length < 400, symbolSize: 4, lineStyle: { width: 1.5, color: palette.model },
+        itemStyle: { color: palette.model }, connectNulls: false }]
+    : []
   return [
     { name: '_lo', type: 'line', data: lo, stack: 'band', symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false } },
     { name: 'Platform range', type: 'line', data: span, stack: 'band', symbol: 'none', lineStyle: { opacity: 0 },
@@ -424,6 +467,7 @@ function meanSeries(v: string): echarts.SeriesOption[] {
     { name: 'Mean', type: 'line', data: mean, showSymbol: rows.length < 400, symbolSize: 4,
       lineStyle: { width: 1.5, color: palette.sensor }, itemStyle: { color: palette.sensor },
       connectNulls: false },
+    ...model,
   ]
 }
 
@@ -444,18 +488,21 @@ function render() {
       trigger: 'item',
       formatter: (p: unknown) => {
         const { seriesName, value } = p as { seriesName: string, value: number[] }
-        if (seriesName === 'Mean') {
-          const r = meanBins.value[value[2]!]!
-          return `${timeFmt(r.t, meanUnit.value)} · mean of ${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
-            + `${name}: ${fmt(v, show(v, r.mean))}`
+        if (view.value === 'mean') {
+          const isModel = seriesName === MODEL_NAME
+          const r = (isModel ? modelBins.value : meanBins.value)[value[2]!]!
+          return `${timeFmt(r.t, meanUnit.value)} · ${isModel ? 'model at ' : 'mean of '}${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
+            + `${isModel ? 'Model' : name}: ${fmt(v, show(v, r.mean))}`
             + (r.platforms > 1 ? `<br/><span style="opacity:.7">range ${fmt(v, show(v, r.lo), { unit: false })} – ${fmt(v, show(v, r.hi))}</span>` : '')
         }
         const i = value[2]!
         const pl = d.platforms[d.points.platform[i]!]!
         const isCast = pl.type === 'ctd' || pl.type === 'bottle'
         const n = d.points.n[i]!
-        const when = isCast ? moment.utc(d.points.time[i]).tz(APP_TIMEZONE).format('YYYY-MM-DD HH:mm z') : timeFmt(value[0]!, d.bin)
-        return `${platformLabel(pl)}<br/>${when}<br/>${name}: ${fmt(v, value[1])}`
+        const model = d.points.model?.[i]
+        const when = isCast ? moment.utc(d.points.time[i]).tz(APP_TIMEZONE).format('YYYY-MM-DD HH:mm z') : timeFmt(Date.parse(d.points.time[i]!), d.bin)
+        return `${platformLabel(pl)}<br/>${when}<br/>${name}: ${fmt(v, show(v, d.points.value[i]!))}`
+          + (model != null && modelOn.value ? `<br/>Model: ${fmt(v, show(v, model))}` : '')
           + `<br/><span style="opacity:.7">${n > 1 ? `mean of ${n}, ${fmt(v, show(v, d.points.min[i]!), { unit: false })} – ${fmt(v, show(v, d.points.max[i]!))} · ` : ''}`
           + `${isCast || pl.depth == null ? 'mean depth ' : ''}${d.points.depth[i]} m</span>`
       },
@@ -467,7 +514,7 @@ function render() {
   }, true)
 }
 
-watch([data, view, variable, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
+watch([data, view, variable, showModel, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
 // The pane is v-show'd: measure again once it's on screen.
 watch(() => props.active, (on) => { if (on) nextTick(() => chart?.resize()) })
 watch(area, (a, old) => { if (a && !old) nextTick(() => { observe(); render() }) })
@@ -518,6 +565,7 @@ csvExport.register((): CsvDataset[] => {
   if (!ctx || !d || !a) return []
   const v = variable.value
   const u = unitOf(v) || null
+  const modelByT = new Map(modelBins.value.map(r => [r.t, r.mean]))
   const meta = csvMeta(ctx, [
     ['radius_km', a.radiusKm], ['depth_range_m', `${a.depthMin}-${a.depthMax}`],
     ['observation_period', periodLabel.value],
@@ -532,6 +580,7 @@ csvExport.register((): CsvDataset[] => {
         { header: 'time', accessorKey: 'time' }, { header: 'depth', accessorKey: 'depth', unit: 'm' },
         { header: 'value', accessorKey: 'value', unit: u }, { header: 'min', accessorKey: 'min', unit: u },
         { header: 'max', accessorKey: 'max', unit: u }, { header: 'n', accessorKey: 'n' },
+        ...(d.points.model ? [{ header: 'model', accessorKey: 'model', unit: u }] : []),
       ],
       rows: d.points.time.map((t, i) => {
         const p = d.platforms[d.points.platform[i]!]!
@@ -539,9 +588,11 @@ csvExport.register((): CsvDataset[] => {
           type: p.type, platform: p.type === 'sensor' || p.type === 'glider' || p.type === 'argo' ? p.name : p.id,
           lat: p.lat, lon: p.lon, time: csvTimestamp(t), depth: d.points.depth[i],
           value: show(v, d.points.value[i]!), min: show(v, d.points.min[i]!), max: show(v, d.points.max[i]!), n: d.points.n[i],
+          model: d.points.model?.[i] != null ? show(v, d.points.model[i]!) : null,
         }
       }),
-      meta: [...meta, ['bin', BIN_LABEL[d.bin]]],
+      meta: [...meta, ['bin', BIN_LABEL[d.bin]],
+        ...(d.points.model ? [['model', 'SalishSeaCast at each point\'s nearest grid cell, depth levels and hour (else day)'] as [string, string]] : [])],
     },
     {
       label: 'Mean across platforms', slug: 'area-mean',
@@ -549,10 +600,13 @@ csvExport.register((): CsvDataset[] => {
         { header: 'time', accessorKey: 'time' }, { header: 'mean', accessorKey: 'mean', unit: u },
         { header: 'platform_min', accessorKey: 'lo', unit: u }, { header: 'platform_max', accessorKey: 'hi', unit: u },
         { header: 'platforms', accessorKey: 'platforms' },
+        ...(d.points.model ? [{ header: 'model_mean', accessorKey: 'model', unit: u }] : []),
       ],
-      rows: meanBins.value.map(r => ({
-        time: csvTimestamp(r.t), mean: show(v, r.mean), lo: show(v, r.lo), hi: show(v, r.hi), platforms: r.platforms,
-      })),
+      rows: meanBins.value.map((r) => {
+        const m = modelByT.get(r.t)
+        return { time: csvTimestamp(r.t), mean: show(v, r.mean), lo: show(v, r.lo), hi: show(v, r.hi), platforms: r.platforms,
+          model: m != null ? show(v, m) : null }
+      }),
       meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one']],
     },
   ]
