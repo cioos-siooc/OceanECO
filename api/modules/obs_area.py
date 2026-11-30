@@ -51,6 +51,10 @@ MAX_POINTS = 20_000
 HOURLY_SPAN = timedelta(days=21)
 # Casts beyond this many keep the latest.
 MAX_CASTS = 5_000
+# The Depth view's depth bins (m): rows are grouped at the nearest, finer near
+# the surface; each point still sits at its rows' mean depth.
+DEPTH_BINS = [*range(0, 10), *range(10, 30, 2), *range(30, 100, 5), *range(100, 300, 10),
+              *range(300, 1000, 50), *range(1000, 6001, 250)]
 # Glider fixes per deployment returned for the Area tab's 3D view.
 GLIDER_SAMPLES = 400
 # An observation farther than this (lon/lat degrees, ~1 km) from every grid
@@ -92,12 +96,13 @@ def _bin_start(dt: datetime, unit: Optional[str]) -> datetime:
 
 
 def _rebin(rows: list[tuple], unit: Optional[str]) -> list[tuple]:
-    """Re-aggregate (platform, bin, mean, min, max, n, depth, model) rows into
-    wider bins (None: merge rows of the same bin). The model is weighted by the
+    """Re-aggregate (platform, bin, mean, min, max, n, depth, model[, level])
+    rows into wider bins (None: merge rows of the same bin); a row's optional
+    level keeps it apart from its other levels'. The model is weighted by the
     counts of the rows that have one."""
     acc: dict[tuple, list] = {}
-    for p, b, mean, lo, hi, n, depth, model in rows:
-        k = (p, _bin_start(b, unit))
+    for p, b, mean, lo, hi, n, depth, model, *level in rows:
+        k = (p, _bin_start(b, unit), *level)
         a = acc.setdefault(k, [0.0, lo, hi, 0, 0.0, 0.0, 0])
         a[0] += mean * n
         a[1] = min(a[1], lo)
@@ -108,7 +113,7 @@ def _rebin(rows: list[tuple], unit: Optional[str]) -> list[tuple]:
             a[5] += model * n
             a[6] += n
     return [(p, b, s / n, lo, hi, n, d / n, ms / mn if mn else None)
-            for (p, b), (s, lo, hi, n, d, ms, mn) in acc.items()]
+            for (p, b, *_), (s, lo, hi, n, d, ms, mn) in acc.items()]
 
 
 def _is_uuid(value: str) -> bool:
@@ -362,9 +367,11 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
              depth_min: float, depth_max: float, period: Optional[dict] = None,
              diel: str = "all", sensor_ids: Optional[list[str]] = None,
              glider_ids: Optional[list[str]] = None, casts: bool = False,
-             bin: str = "auto") -> dict:
+             bin: str = "auto", by_depth: bool = False) -> dict:
     """Points of `variable` in the box from the listed sources; see the module
-    docstring. `period` holds the obsFilter's resolved from/to/months/doy/half."""
+    docstring. `period` holds the obsFilter's resolved from/to/months/doy/half.
+    `by_depth` keeps each platform's depths apart (DEPTH_BINS), for plotting
+    against depth, and samples no model."""
     if variable not in variable_meta():
         raise ValueError(f"Unknown variable {variable!r}")
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -386,8 +393,8 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
     unit = "day" if bin == "auto" else bin
     client = get_ch_client()
     try:
-        levels = _model_levels(client, variable, base) if sensor_ids or glider_ids or casts else []
-        base["lv"] = levels
+        levels = _model_levels(client, variable, base) if (sensor_ids or glider_ids or casts) and not by_depth else []
+        base["lv"] = [float(d) for d in DEPTH_BINS] if by_depth else levels
 
         def binned(u: str):
             # With a model, wider bins are read daily so it's sampled on the days observed.
@@ -410,12 +417,13 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
     finally:
         client.close()
 
-    fine = [r[:7] + (m,) for r, m in zip(fine, model)]
+    fine = [r[:7] + (m,) + ((r[9],) if by_depth else ()) for r, m in zip(fine, model)]
     rows = _rebin(fine[:len(sr) + len(gr)], unit)
     cr = _rebin(fine[len(sr) + len(gr):], None)
     if bin == "auto":
         for wider in BINS[BINS.index(unit) + 1:]:
-            if len(rows) + len(cr) <= MAX_POINTS:
+            # Casts can't widen: binned rows keep at least half the budget.
+            if len(rows) <= max(MAX_POINTS - len(cr), MAX_POINTS // 2):
                 break
             rows, unit = _rebin(rows, wider), wider
 

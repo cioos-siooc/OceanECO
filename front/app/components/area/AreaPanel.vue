@@ -82,6 +82,10 @@ variant="subtle" size="xs" leading-icon="i-mdi-circle-outline"
  * mooring doesn't outweigh a monthly cast; the band spans the platforms'
  * means and the tooltip says how many went in.
  *
+ * "Depth" plots each platform's values per depth (the API's `byDepth`) against
+ * time and depth, coloured by value, so nothing is averaged across platforms or
+ * over the depth range.
+ *
  * "Model" overlays SalishSeaCast sampled at the observations (the API's
  * `points.model`), not averaged over the whole box, so the two differ by
  * model error rather than by where the platforms happened to sample. Its Mean
@@ -98,6 +102,7 @@ import { chart as palette } from '@/config/palette'
 import { describeObsFilter, isoDay } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
 import { useObsVariable } from '~~/composables/useObsVariable'
+import { resolveColormap } from '~~/composables/useColormapResolver'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
@@ -141,10 +146,11 @@ const variable = computed({
   set: (v: string) => mainStore.setObsAreaVariable(v),
 })
 
-const view = ref<'points' | 'mean'>('points')
+const view = ref<'points' | 'mean' | 'depth'>('points')
 const viewItems = [
   { value: 'points' as const, label: 'Points', title: 'Every platform\'s values, as recorded (binned per platform)' },
   { value: 'mean' as const, label: 'Mean', title: 'Mean across platforms per time bin, each platform counted once' },
+  { value: 'depth' as const, label: 'Depth', title: 'Every platform\'s values against time and depth, coloured by value' },
 ]
 const bin = ref<'auto' | Bin>('auto')
 const showModel = ref(true)
@@ -193,6 +199,7 @@ const requestBody = computed(() => {
     diel: p.diel,
     ...sources.value,
     bin: bin.value,
+    byDepth: view.value === 'depth',
   }
 })
 const requestKey = computed(() => JSON.stringify(requestBody.value))
@@ -471,6 +478,28 @@ function meanSeries(v: string): echarts.SeriesOption[] {
   ]
 }
 
+/** The variable's map colormap, else a plain sequential ramp. */
+const depthColors = computed(() => {
+  const name = mainStore.variables.find(v => v.var === variable.value)?.colormap
+  return resolveColormap(mainStore.colormaps, name)?.stops.map(s => s[1]) ?? ['#0d366b', '#3987e5', '#cde2fb']
+})
+
+function depthSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
+  // Index third so the Points tooltip reads it; the display value is the colour.
+  const rows = d.points.time.map((iso, i) => [Date.parse(iso), d.points.depth[i]!, i, show(v, d.points.value[i]!) ?? NaN])
+  return [{ name: 'Observations', type: 'scatter', data: rows, symbolSize: 4, encode: { x: 0, y: 1 } }]
+}
+
+function depthVisualMap(d: AreaResponse, v: string) {
+  const vals = d.points.value.map(x => show(v, x)).filter((x): x is number => x != null && Number.isFinite(x))
+  const min = Math.min(...vals), max = Math.max(...vals)
+  return {
+    type: 'continuous', dimension: 3, min, max: max > min ? max : min + 1, calculable: true, precision: 2,
+    right: 4, top: 'middle', itemHeight: 160, itemWidth: 10, textStyle: { fontSize: 10 },
+    inRange: { color: depthColors.value },
+  }
+}
+
 function render() {
   if (!chartEl.value) return
   if (!chart) chart = echarts.init(chartEl.value, 'dark', { renderer: 'canvas' })
@@ -479,11 +508,13 @@ function render() {
   const unit = unitOf(v)
   const name = nameOf(v)
   if (!d) { chart.clear(); return }
-  const series = view.value === 'mean' ? meanSeries(v) : pointsSeries(d, v)
+  const depthView = view.value === 'depth' && d.points.time.length > 0
+  const series = view.value === 'mean' ? meanSeries(v) : depthView ? depthSeries(d, v) : pointsSeries(d, v)
   chart.setOption({
     animation: false,
-    legend: { top: 0, right: 4, itemWidth: 12, textStyle: { fontSize: 11 }, data: series.map(s => s.name as string).filter(n => !n.startsWith('_')) },
-    grid: { left: 56, right: 18, top: 24, bottom: 46 },
+    legend: { show: !depthView, top: 0, right: 4, itemWidth: 12, textStyle: { fontSize: 11 }, data: series.map(s => s.name as string).filter(n => !n.startsWith('_')) },
+    grid: { left: 56, right: depthView ? 64 : 18, top: 24, bottom: 46 },
+    ...(depthView ? { visualMap: depthVisualMap(d, v) } : {}),
     tooltip: {
       trigger: 'item',
       formatter: (p: unknown) => {
@@ -508,13 +539,15 @@ function render() {
       },
     },
     xAxis: { type: 'time' },
-    yAxis: { type: 'value', scale: true, name: unit ? `${name} (${unit})` : name, nameLocation: 'middle', nameGap: 42 },
+    yAxis: depthView
+      ? { type: 'value', inverse: true, min: 0, name: 'Depth (m)', nameLocation: 'middle', nameGap: 42 }
+      : { type: 'value', scale: true, name: unit ? `${name} (${unit})` : name, nameLocation: 'middle', nameGap: 42 },
     dataZoom: [{ type: 'inside', filterMode: 'none' }, { type: 'slider', height: 14, bottom: 6, filterMode: 'none' }],
     series,
   }, true)
 }
 
-watch([data, view, variable, showModel, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
+watch([data, view, variable, showModel, depthColors, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
 // The pane is v-show'd: measure again once it's on screen.
 watch(() => props.active, (on) => { if (on) nextTick(() => chart?.resize()) })
 watch(area, (a, old) => { if (a && !old) nextTick(() => { observe(); render() }) })

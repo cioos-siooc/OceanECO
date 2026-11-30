@@ -391,6 +391,7 @@ class obsAreaRequest(BaseModel):
     gliderIds: list[str] = []
     casts: bool = False
     bin: str = "auto"
+    byDepth: bool = False
 
 
 @app.post("/obsArea")
@@ -402,7 +403,8 @@ async def get_obs_area(request: obsAreaRequest, http: Request):
         result = await asyncio.wait_for(
             run_in_threadpool(obs_area, request.variable, request.lat, request.lon, request.radiusKm,
                               request.depthMin, request.depthMax, period, request.diel,
-                              request.sensorIds, request.gliderIds, request.casts, request.bin),
+                              request.sensorIds, request.gliderIds, request.casts, request.bin,
+                              request.byDepth),
             timeout=THREADPOOL_TIMEOUT,
         )
         return _gzip_json(http, result)
