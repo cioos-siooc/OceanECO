@@ -26,7 +26,7 @@ export const material = {
  */
 export const chart = {
     text: '#a7afb7',      // axis labels
-    muted: '#7d868f',     // secondary labels, climatology, "Now"
+    muted: '#7d868f',     // secondary labels, "Now"
     axis: '#3a4048',      // axis lines
     grid: '#1e2227',      // split lines
     tooltipBg: 'rgba(19,22,26,0.96)',
@@ -35,8 +35,10 @@ export const chart = {
     // UI marks drawn into charts and the map (map-time line, brushes, drawn areas): neutral, never a data colour.
     accent: '#e8ebee',
     sensor: '#5fb3d6',
-    clim: '#7d868f',
-    night: 'rgba(255,255,255,0.025)',
+    // Climatology is model-derived, so a darker, muted shade of the model red.
+    clim: '#b5615f',
+    // Daytime stretches on hourly charts (v1's warm tint).
+    day: 'rgba(255,255,0,0.05)',
     // Laid over a chart's stretches outside the observation period, dimming the data there.
     outsidePeriod: 'rgba(19,22,26,0.62)',
     // One per instrument when a sensor's instruments are compared; the first
