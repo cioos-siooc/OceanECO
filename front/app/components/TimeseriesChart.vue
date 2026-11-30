@@ -535,9 +535,9 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
             }
             return out;
         };
-        seriesArr.push({ name: '_stats_min_base', type: 'line', data: fmt(climate_ts, min), lineStyle: { opacity: 0 }, stack: 'minmax', symbol: 'none', endLabel: statsEndLabel('Min') });
-        seriesArr.push({ name: '_stats_max_range', type: 'line', data: fmt(climate_ts, maxDiff), lineStyle: { opacity: 0 }, areaStyle: { color: mainStore.colors.stats, opacity: 0.15 }, stack: 'minmax', symbol: 'none' });
-        seriesArr.push({ name: '_stats_max_label', type: 'line', data: fmt(climate_ts, climateData.map((row: any) => row.max)), lineStyle: { opacity: 0 }, symbol: 'none', silent: true, tooltip: { show: false }, endLabel: statsEndLabel('Max') });
+        seriesArr.push({ name: '_stats_min_base', type: 'line', data: fmt(climate_ts, min), lineStyle: { opacity: 0 }, stack: 'minmax', smooth: true, symbol: 'none', endLabel: statsEndLabel('Min') });
+        seriesArr.push({ name: '_stats_max_range', type: 'line', data: fmt(climate_ts, maxDiff), lineStyle: { opacity: 0 }, areaStyle: { color: mainStore.colors.stats, opacity: 0.15 }, stack: 'minmax', smooth: true, symbol: 'none' });
+        seriesArr.push({ name: '_stats_max_label', type: 'line', data: fmt(climate_ts, climateData.map((row: any) => row.max)), lineStyle: { opacity: 0 }, smooth: true, symbol: 'none', silent: true, tooltip: { show: false }, endLabel: statsEndLabel('Max') });
         seriesArr.push({ name: '_stats_mean', type: 'line', data: fmt(climate_ts, mean), smooth: true, lineStyle: { color: mainStore.colors.stats, opacity: 0.7, width: 1, type: [4, 3] }, symbol: 'none', endLabel: statsEndLabel('Mean') });
         seriesArr.push({ name: 'Climatology', type: 'line', data: [], showSymbol: false, lineStyle: { color: mainStore.colors.stats, opacity: 0 }, itemStyle: { color: mainStore.colors.stats } });
     }
