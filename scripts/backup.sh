@@ -39,9 +39,10 @@ DATA_DIR=$(val DATA_DIR);       DATA_DIR=${DATA_DIR:-/opt/OceanECO/DATA}
 IMG=$(val SSC_IMAGE_DIR);       IMG=${IMG:-/opt/data/SSC/images}
 [[ $IMG == /opt/data/* ]] || { echo "SSC_IMAGE_DIR ($IMG) must be under /opt/data" >&2; exit 1; }
 IMG_HOST=$DATA_DIR${IMG#/opt/data}   # container path → host path (DATA_DIR is mounted at /opt/data)
-# One run at a time (scheduler or by hand: DATA_DIR is the same host path in both), taken before
-# the leftover-unfreeze below so a second run can't drop the first one's hardlinks.
-exec 9>"$DATA_DIR/.backup.lock"
+# One run at a time, taken before the leftover-unfreeze below so a second run can't drop the first
+# one's hardlinks. In /tmp because the scheduler's mounts are read-only, so it guards runs within
+# one place (the scheduler container, or the host), not a scheduled run against a run by hand.
+exec 9>/tmp/oceaneco-backup.lock
 flock -n 9 || { echo "another backup is running" >&2; exit 1; }
 # Totals per rsync; a dry run gets the full stats (files to create / delete).
 RS=(rsync -a --delete --mkpath --info=stats${DRY:+2} ${DRY:+--dry-run})
