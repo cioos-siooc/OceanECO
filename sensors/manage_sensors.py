@@ -359,6 +359,7 @@ CREATE TABLE IF NOT EXISTS default.ship_casts
     latitude         Float64,
     longitude        Float64,
     geographic_area  String,
+    min_depth        Float32,
     max_depth        Float32,
     variables        Array(LowCardinality(String)),
     updated_at       DateTime DEFAULT now()
@@ -427,11 +428,32 @@ def cmd_setup(ch_client, _args):
     print("  default.ship_cast_values")
     print("  default.argo_profiles")
     print("  default.argo_profile_values")
+    add_cast_min_depth(ch_client)
     key = ch_client.query(
         "SELECT sorting_key FROM system.tables WHERE database = 'default' AND name = 'sensor_timeseries'"
     ).result_rows[0][0]
     if "source" not in key:
         print("sensor_timeseries predates the per-instrument key — run `migrate-source-key`.")
+
+
+def add_cast_min_depth(ch_client):
+    """ship_casts gained min_depth after its first import: add the column and
+    re-insert every cast with its shallowest value (newer updated_at wins)."""
+    has = ch_client.query(
+        "SELECT count() FROM system.columns WHERE database = 'default' AND table = 'ship_casts' AND name = 'min_depth'"
+    ).first_row[0]
+    if has:
+        return
+    ch_client.command("ALTER TABLE default.ship_casts ADD COLUMN min_depth Float32 AFTER geographic_area")
+    ch_client.command("""
+        INSERT INTO default.ship_casts (cast_id, dataset, kind, mission_id, time, latitude, longitude,
+                                        geographic_area, min_depth, max_depth, variables)
+        SELECT c.cast_id, c.dataset, c.kind, c.mission_id, c.time, c.latitude, c.longitude,
+               c.geographic_area, v.d, c.max_depth, c.variables
+        FROM (SELECT * FROM default.ship_casts FINAL) AS c
+        INNER JOIN (SELECT cast_id, min(depth) AS d FROM default.ship_cast_values GROUP BY cast_id) AS v
+        USING cast_id""")
+    print("ship_casts: added min_depth and backfilled it from ship_cast_values.")
 
 
 def cmd_migrate_source_key(ch_client, _args):

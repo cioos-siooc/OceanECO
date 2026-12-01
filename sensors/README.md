@@ -235,7 +235,7 @@ uv run python erddap_to_ch.py      # harvests archive sensors that hold no data 
 
 Deployments are never merged in storage; the frontend joins a site's redeployments under a user-set distance/depth tolerance.
 
-Ship casts (CTD and rosette bottles, back to 1930) go to their own tables, `ship_casts` + `ship_cast_values` (`manage_sensors.py setup` creates them), through a CLI with no Prefect flow yet:
+Ship casts (CTD and rosette bottles, back to 1930) go to their own tables, `ship_casts` + `ship_cast_values` (`manage_sensors.py setup` creates them, and adds and backfills `ship_casts.min_depth` on a table that predates it), through a CLI with no Prefect flow yet:
 
 ```bash
 uv run python ios_casts_to_ch.py --year 2024                  # both datasets, one year

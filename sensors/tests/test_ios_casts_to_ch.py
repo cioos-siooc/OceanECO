@@ -34,7 +34,7 @@ def test_cast_metadata_is_utc_and_summarises_values():
     c = casts[0]
     assert c["time"] == datetime(2024, 1, 25, 0, 21, 56, tzinfo=timezone.utc)
     assert c["cast_id"] == "ctd/2024-002-0001"
-    assert c["kind"] == "ctd" and c["max_depth"] == 40.0 and c["variables"] == ["salinity"]
+    assert c["kind"] == "ctd" and c["min_depth"] == 1.0 and c["max_depth"] == 40.0 and c["variables"] == ["salinity"]
     assert c["geographic_area"] == "Juan de Fuca"
 
 

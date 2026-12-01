@@ -182,6 +182,7 @@ def parse_rows(rows: list[dict], dataset: str, candidates: dict[str, list[tuple[
         vals = values.get(cast_id)
         if not vals:
             continue
+        m["min_depth"] = min(v[2] for v in vals)
         m["max_depth"] = max(v[2] for v in vals)
         m["variables"] = sorted({v[1] for v in vals})
         casts.append(m)
@@ -192,7 +193,7 @@ def parse_rows(rows: list[dict], dataset: str, candidates: dict[str, list[tuple[
 # ── ClickHouse ────────────────────────────────────────────────────────────────
 
 CAST_COLS = ["cast_id", "dataset", "kind", "mission_id", "time", "latitude", "longitude",
-             "geographic_area", "max_depth", "variables"]
+             "geographic_area", "min_depth", "max_depth", "variables"]
 VALUE_COLS = ["cast_id", "variable", "depth", "value"]
 
 

@@ -51,7 +51,7 @@ import DownloadButton from '../ui/DownloadButton.vue'
  */
 interface Profile { depth: number[], value: number[] }
 interface CastProfileResponse {
-  cast: { id: string, dataset: string, kind: 'ctd' | 'bottle', mission: string, time: string, lat: number, lon: number, area: string, maxDepth: number }
+  cast: { id: string, dataset: string, kind: 'ctd' | 'bottle', mission: string, time: string, lat: number, lon: number, area: string, maxDepth: number, minDepth: number }
   profiles: Record<string, Profile>
   model: (Profile & { source: string, binMode: 'hourly' | 'daily' }) | null
   modelError: { code: string, message: string } | null
@@ -145,7 +145,7 @@ const contextItems = computed<ContextItem[]>(() => {
   if (!c) return []
   const items: ContextItem[] = [
     { label: 'Point', value: coordLabel.value, title: `IOS profile ${c.id}${c.area ? ` · ${c.area}` : ''}` },
-    { label: 'Range', value: `0–${Math.round(c.maxDepth)} m` },
+    { label: 'Range', value: `${Math.round(c.minDepth)}–${Math.round(c.maxDepth)} m` },
   ]
   if (!modelled.value) items.push({ label: 'Model', value: 'not modelled', tone: 'muted' })
   else if (model.value) items.push({ label: 'Model', value: modelLabel.value })

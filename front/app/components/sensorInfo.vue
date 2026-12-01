@@ -11,7 +11,7 @@
                 <SegmentedControl
 v-model="kind" :items="kindItems" size="xs" block class="sensors__kinds"
                     aria-label="Instrument type" />
-                <div v-if="kind !== 'casts'" class="flex items-center gap-1">
+                <div class="flex items-center gap-1">
                     <UInput v-model="query" icon="i-mdi-magnify" :placeholder="`Search ${kindNoun}`" size="sm" class="grow" />
                     <USelect
 v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
@@ -171,34 +171,43 @@ v-else size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
                 </div>
             </div>
 
-            <!-- DFO IOS ship casts: too many to list (124k since 1930), so the
-                 tab counts those in the observation period and details the
-                 selected cast; casts are picked on the map. -->
+            <!-- DFO IOS ship casts: 124k since 1930, so the list renders a page
+                 at a time; the selected cast expands in place, like a station. -->
             <div v-else class="sensors__list">
                 <div v-if="mainStore.castsTruncated" class="cast-period text-xs text-muted">
                     Showing the latest {{ mainStore.casts.length.toLocaleString('en-CA') }} of {{ mainStore.castsTotal.toLocaleString('en-CA') }}; narrow the observation period for the rest.
                 </div>
                 <div
-v-if="selectedCast" class="srow srow--on" role="button" tabindex="0"
-                    @click="mainStore.setIsVerticalProfileOpen(true)" @keydown.enter="mainStore.setIsVerticalProfileOpen(true)">
+v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
+                    role="button" tabindex="0" class="srow" :class="{ 'srow--on': c.id === mainStore.selectedCastId }"
+                    @click="selectCastRow(c)" @keydown.enter="selectCastRow(c)">
                     <span class="srow__dot srow__dot--historic" />
-                    <span class="srow__name">{{ selectedCast.mission || selectedCast.id }}</span>
-                    <span class="srow__depth oe-num">{{ Math.round(selectedCast.maxDepth) }} m</span>
+                    <span class="srow__name">{{ c.mission || c.id }}</span>
+                    <span class="srow__depth oe-num" title="Depths sampled">{{ castDepthRange(c) }}</span>
                     <span class="srow__sub oe-tnum">
-                        <span>DFO IOS</span>
-                        <span class="srow__vars">{{ selectedCast.variables.map(v => mainStore.castVariables[v]?.short ?? v).join(' ') }} · {{ selectedCast.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
-                        <span class="srow__age">{{ new Date(selectedCast.time).toLocaleDateString('en-CA') }}</span>
+                        <span>{{ c.area || 'DFO IOS' }}</span>
+                        <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId">{{ c.variables.map(v => mainStore.castVariables[v]?.short ?? v).join(' ') }} · </template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
+                        <span v-if="castKmTxt(c)">{{ castKmTxt(c) }}</span>
+                        <span class="srow__age">{{ new Date(c.time).toLocaleDateString('en-CA') }}</span>
                     </span>
-                    <div class="srow__detail" @click.stop>
+                    <div v-if="c.id === mainStore.selectedCastId" class="srow__detail" @click.stop>
                         <div class="srow__kv">
-                            <span>Time</span><span class="oe-tnum">{{ new Date(selectedCast.time).toLocaleString('en-CA') }}</span>
-                            <span>Position</span><span class="oe-num">{{ coordTxt(selectedCast.lat, selectedCast.lon) }}</span>
-                            <span v-if="selectedCast.area">Area</span><span v-if="selectedCast.area">{{ selectedCast.area }}</span>
-                            <span>Profile</span><span class="oe-num">{{ selectedCast.id }}</span>
+                            <span>Time</span><span class="oe-tnum">{{ new Date(c.time).toLocaleString('en-CA') }}</span>
+                            <span>Position</span><span class="oe-num">{{ coordTxt(c.lat, c.lon) }}</span>
+                            <span>Profile</span><span class="oe-num">{{ c.id }}</span>
+                        </div>
+                        <div class="srow__acts">
+                            <UButton
+size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
+                                :to="castSourceUrl(c)" target="_blank">CIOOS ERDDAP record</UButton>
                         </div>
                     </div>
                 </div>
-                <div v-else class="text-center text-muted text-sm p-4">Click a cast on the map to see its profile.</div>
+                <div v-if="!sortedCasts.length" class="text-center text-muted text-sm p-4">No casts match.</div>
+                <!-- Scrolling this into view renders the next page. -->
+                <div v-if="sortedCasts.length > castLimit" :ref="castSentinel" class="text-center text-xs text-muted p-2">
+                    {{ (sortedCasts.length - castLimit).toLocaleString('en-CA') }} more…
+                </div>
             </div>
         </template>
     </div>
@@ -210,7 +219,7 @@ v-if="selectedCast" class="srow srow--on" role="button" tabindex="0"
 </template>
 
 <script setup lang="ts">
-import { useMainStore, sensorMatches, type GliderDeployment } from '@/stores/main';
+import { useMainStore, sensorMatches, type GliderDeployment, type ShipCast } from '@/stores/main';
 import { storeToRefs } from 'pinia';
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue';
 import { sensorIsRealtime } from '~~/composables/useSensorStatus';
@@ -274,7 +283,6 @@ function clearFilters() {
     variableFilter.value = [];
 }
 
-const selectedCast = computed(() => mainStore.casts.find(c => c.id === mainStore.selectedCastId) ?? null);
 
 const mergeDistance = computed({
     get: () => mainStore.sensorMerge.distanceM,
@@ -312,7 +320,7 @@ const filteredSensors = computed(() =>
 type SortMode = 'status' | 'distance' | 'name';
 const sortMode = ref<SortMode>('status');
 const sortItems = computed(() => [
-    { label: 'Live first', value: 'status' },
+    { label: kind.value === 'casts' ? 'Latest' : 'Live first', value: 'status' },
     { label: 'Nearest', value: 'distance', disabled: !mainStore.lastClickedMapPoint },
     { label: 'A–Z', value: 'name' },
 ]);
@@ -368,6 +376,54 @@ const sortedGliders = computed(() => {
     return list.sort((a, b) => Number(b.active) - Number(a.active) || b.end.localeCompare(a.end));
 });
 
+// Casts arrive latest first; up to 20k of them, so rows render a page at a time as the list scrolls.
+const CAST_PAGE = 100;
+const castLimit = ref(CAST_PAGE);
+const castKm = (c: ShipCast) => kmFromClick(c.lat, c.lon);
+const sortedCasts = computed(() => {
+    const q = gliderQuery.value.trim().toLowerCase();
+    const list = mainStore.casts.filter(c => c.id === mainStore.selectedCastId
+        || (!q || [c.id, c.mission, c.area].some(f => f?.toLowerCase().includes(q))));
+    if (sortMode.value === 'name') return list.sort((a, b) => (a.mission || a.id).localeCompare(b.mission || b.id));
+    if (sortMode.value === 'distance' && mainStore.lastClickedMapPoint) {
+        return list.sort((a, b) => (castKm(a) ?? Infinity) - (castKm(b) ?? Infinity));
+    }
+    return list;
+});
+const shownCasts = computed(() => sortedCasts.value.slice(0, castLimit.value));
+watch([gliderQuery, sortMode, () => mainStore.casts], () => { castLimit.value = CAST_PAGE; });
+let castObserver: IntersectionObserver | null = null;
+function castSentinel(el: Element | ComponentPublicInstance | null) {
+    castObserver?.disconnect();
+    if (!(el instanceof Element)) return;
+    castObserver = new IntersectionObserver(([e]) => { if (e?.isIntersecting) castLimit.value += CAST_PAGE; });
+    castObserver.observe(el);
+}
+
+function castDepthRange(c: ShipCast): string {
+    return `${Math.round(c.minDepth)}–${Math.round(c.maxDepth)} m`;
+}
+
+/** The cast's rows in its source dataset; ids are `<kind>/<ERDDAP profile>`. */
+function castSourceUrl(c: ShipCast): string {
+    const dataset = c.kind === 'bottle' ? 'IOS_BOT_Profiles' : 'IOS_CTD_Profiles';
+    const profile = c.id.slice(c.id.indexOf('/') + 1);
+    return `https://data.cioospacific.ca/erddap/tabledap/${dataset}.htmlTable?&profile=${encodeURIComponent(`"${profile}"`)}`;
+}
+
+function castKmTxt(c: ShipCast): string {
+    if (sortMode.value !== 'distance') return '';
+    const d = castKm(c);
+    if (d == null) return '';
+    return d < 0.5 ? 'here' : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`;
+}
+
+function selectCastRow(c: ShipCast) {
+    if (c.id === mainStore.selectedCastId) return mainStore.setIsVerticalProfileOpen(true);
+    mainStore.selectCast(c.id);
+    mainStore.setMapCenter({ lat: c.lat, lng: c.lon });
+}
+
 ///////////////////////////////////  INSTRUMENT TABS  ///////////////////////////////////
 
 // One tab per instrument kind; the map always shows every kind whose layer is
@@ -375,7 +431,7 @@ const sortedGliders = computed(() => {
 type Kind = 'stations' | 'gliders' | 'argo' | 'casts';
 const kindOfGlider = (id: string): Kind => (mainStore.gliders.find(g => g.id === id)?.kind === 'argo' || id.startsWith('argo-') ? 'argo' : 'gliders');
 const kind = ref<Kind>(mainStore.selectedGliderId ? kindOfGlider(mainStore.selectedGliderId) : mainStore.selectedCastId ? 'casts' : 'stations');
-// Search hops only between stations and gliders; casts have no search.
+// Search hops only between stations and gliders; casts share the gliders' query.
 const otherKind = computed<Kind>(() => (kind.value === 'stations' ? 'gliders' : 'stations'));
 const countOf = (k: Kind) => (k === 'stations' ? filteredSensors.value.length
     : k === 'casts' ? mainStore.castsTotal
@@ -495,7 +551,12 @@ watch(() => mainStore.selectedGliderId, (id) => {
     scrollToRow(`glider:${id}`);
 });
 watch(() => mainStore.selectedCastId, (id) => {
-    if (id) kind.value = 'casts';
+    if (!id) return;
+    kind.value = 'casts';
+    // A cast picked on the map may sit past the rendered pages: render up to it.
+    const i = sortedCasts.value.findIndex(c => c.id === id);
+    if (i >= castLimit.value) castLimit.value = Math.ceil((i + 1) / CAST_PAGE) * CAST_PAGE;
+    scrollToRow(`cast:${id}`);
 });
 
 ///////////////////////////////// METHODS  ///////////////////////////////////

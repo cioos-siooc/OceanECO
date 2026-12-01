@@ -47,6 +47,8 @@ export interface ShipCast {
     mission: string
     area: string
     maxDepth: number
+    /** Shallowest sample. */
+    minDepth: number
     variables: string[]
 }
 
@@ -606,7 +608,10 @@ export const useMainStore = defineStore('main', {
             if (id) {
                 if (this.selectedSensor?.id) this.selectedSensor = null;
                 if (this.selectedGliderId) this.selectGlider(null);
+                // Picked from the list while its layer is off: show it, as selectGlider does.
+                this.showCastLayer = true;
                 this.isVerticalProfileOpen = true;
+                if (this.activeBottomTab !== 'explore') this.setActiveBottomTab('explore');
             }
         },
         setGliders(gliders: GliderDeployment[]) {

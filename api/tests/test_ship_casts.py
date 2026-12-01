@@ -31,7 +31,7 @@ class FakeClient:
 
 
 META = [("2024-002-0001", "IOS_CTD_Profiles", "ctd", "2024-002", datetime(2024, 1, 25, 0, 21, 56),
-         48.659, -123.5, "Juan de Fuca", 120.0)]
+         48.659, -123.5, "Juan de Fuca", 120.0, 1.0)]
 VALUES = [("salinity", 1.0, 31.0), ("salinity", 2.0, 31.2), ("temperature", 1.0, 8.5)]
 
 
@@ -40,6 +40,7 @@ def test_profile_groups_values_by_variable(monkeypatch):
     out = ship_casts.cast_profile("2024-002-0001")
     assert out["cast"]["time"] == "2024-01-25T00:21:56Z"
     assert out["profiles"]["salinity"] == {"depth": [1.0, 2.0], "value": [31.0, 31.2]}
+    assert out["cast"]["minDepth"] == 1.0
     assert out["model"] is None and out["modelError"] is None
 
 
@@ -83,11 +84,12 @@ def test_unmodelled_variable_skips_the_model(monkeypatch):
 
 
 def test_listing_truncates_and_labels_observed_variables(monkeypatch):
-    row = ("c", "bottle", datetime(2024, 1, 1), 48.0, -123.0, "m", "a", 50.0, ["nitrate"])
+    row = ("c", "bottle", datetime(2024, 1, 1), 48.0, -123.0, "m", "a", 50.0, ["nitrate"], 2.04)
     monkeypatch.setattr(ship_casts, "MAX_CASTS", 2)
     monkeypatch.setattr(ship_casts, "get_ch_client", lambda: FakeClient(listing=[row] * 3))
     out = ship_casts.list_casts("2024-01-01", "2025-01-01")
     assert out["truncated"] and len(out["casts"]) == 2 and out["total"] == 3
+    assert out["casts"][0]["minDepth"] == 2.0
     assert out["variables"]["nitrate"]["modelled"] is False
     assert out["variables"]["temperature"]["modelled"] is True
 
