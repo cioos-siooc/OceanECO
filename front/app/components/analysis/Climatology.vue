@@ -1,20 +1,28 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
     <div class="p-2 flex flex-col shrink-0" style="width:200px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
-      <div class="ctrl-label">Baseline window (± days)</div>
+      <div class="flex items-center justify-between">
+        <div class="ctrl-label">Baseline window (± days)</div>
+        <UPopover>
+          <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" aria-label="How anomalies are computed" class="-mt-1" />
+          <template #content>
+            <div class="p-3 text-sm" style="max-width:280px;">
+              Each year's daily values are plotted as their deviation from a day-of-year climatological mean
+              (pooled across all years, smoothed over the baseline window), so it's easy to see which years ran
+              warmer/cooler, more/less acidic, etc. relative to the long-term average for that calendar day.
+              <p class="mt-2">With the trend removed, the linear trend in the deseasonalized daily anomalies is
+              subtracted first, so each year is compared with the normal for its own time rather than the
+              whole-record average.</p>
+            </div>
+          </template>
+        </UPopover>
+      </div>
       <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />
       <USwitch v-model="detrend" label="Remove long-term trend" :disabled="isShortHistory" class="mb-1" />
       <div v-if="detrendResult" class="text-gray-500 mb-3">
         Trend removed: {{ formatDisplayValue(props.variable ?? '', detrendResult.slope * 10, { unit: true }) }} / decade
       </div>
       <div v-else class="mb-3" />
-      <div class="text-gray-500">
-        Each year's daily values are plotted as their deviation from a day-of-year climatological mean
-        (pooled across all years, smoothed over the baseline window), so it's easy to see which years ran
-        warmer/cooler, more/less acidic, etc. relative to the long-term average for that calendar day. With the trend removed, the linear
-        trend in the deseasonalized daily anomalies is subtracted first, so each year is compared with
-        the normal for its own time rather than the whole-record average.
-      </div>
 
       <UAlert
         v-if="isShortHistory"

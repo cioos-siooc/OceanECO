@@ -248,7 +248,8 @@ export function applyShareState(state: SharedState): void {
     if (state.ev && (state.ev as string) !== 'cast') s.exploreView = state.ev
     if (state.bin) s.exploreBinMode = state.bin
     if (state.as) s.analysisSource = state.as
-    if (state.at) s.analysisTab = state.at
+    // Compound Stress became Extremes' added conditions.
+    if (state.at) s.analysisTab = state.at === 'compound' ? 'extremes' : state.at
     if (state.ase) s.analysisSeason = state.ase
     if (state.ct) s.comparisonTab = state.ct
     if (state.cse) s.comparisonSeason = state.cse

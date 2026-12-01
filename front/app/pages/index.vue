@@ -160,6 +160,11 @@
         @pointerdown="startFooterResize"
       >
         <div class="footer-resize-grip"/>
+        <UButton
+          class="footer-max-btn" size="xs" variant="ghost" color="neutral"
+          :icon="footerMaximized ? 'i-mdi-chevron-down' : 'i-mdi-chevron-up'"
+          :title="footerMaximized ? 'Restore panel height' : 'Maximize panel'"
+          @pointerdown.stop @click="toggleFooterMax" />
       </div>
       <div class="flex footer-content" style="width: 100%">
         <!-- Content area. Both panes stay mounted (like the fullscreen
@@ -182,6 +187,11 @@
           <div v-show="activeTab === 'area'" style="height: 100%">
             <AreaPanel :active="activeTab === 'area'" />
           </div>
+          <!-- Analysis tab: statistics over the clicked point's or sensor's
+               multi-year series; a new map pick retargets it in place. -->
+          <div v-show="activeTab === 'analysis'" style="height: 100%">
+            <AnalysisPanel :active="activeTab === 'analysis'" />
+          </div>
         </div>
         <!-- Model, depth and field controls with every variable at the point;
              permanent and shared by both panes. -->
@@ -191,7 +201,6 @@
 
     <!-- Fullscreen workspaces. Kept mounted so closing and reopening one
              doesn't refetch everything it had already loaded. -->
-    <AnalysisWorkspace v-model="analysisOpen" />
     <ComparisonWorkspace v-model="comparisonOpen" />
     <!-- <div class="footer-chart" style="height: 260px; border-top: 1px solid rgba(0,0,0,0.12);">
             <div ref="globalChartContainer" class="w-full h-full"></div>
@@ -201,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue';
 import { useRuntimeConfig } from '#app';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -209,7 +218,7 @@ import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import axios from 'axios'
 import moment from 'moment-timezone'
 import SelectedVariableDrawer from '../components/SelectedVariableDrawer.vue'
-import AnalysisWorkspace from '../components/AnalysisWorkspace.vue'
+import AnalysisPanel from '../components/analysis/AnalysisPanel.vue'
 import ExplorePanel from '../components/ExplorePanel.vue'
 import ComparisonWorkspace from '../components/ComparisonWorkspace.vue'
 import CrossSectionPanel from '../components/crossSection/CrossSectionPanel.vue'
@@ -260,10 +269,6 @@ const activeTab = computed({
 // Navigation between panes and workspaces lives in the header (AppNav.vue);
 // Explore's own sub-views are picked from ExplorePanel's toolbar.
 
-const analysisOpen = computed({
-    get: () => activeTab.value === 'analysis',
-    set: (open: boolean) => { if (!open) activeTab.value = 'explore'; },
-});
 const comparisonOpen = computed({
     get: () => activeTab.value === 'comparison',
     set: (open: boolean) => { if (!open) activeTab.value = 'explore'; },
@@ -318,6 +323,15 @@ function startFooterResize(e: PointerEvent) {
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+}
+
+// Maximize leaves a strip of map so a new pick still retargets the panes.
+const footerMaximized = computed(() => import.meta.client && footerHeightPx.value >= maxFooterPx());
+let footerRestorePx = 440;
+function toggleFooterMax() {
+    if (footerMaximized.value) footerHeightPx.value = footerRestorePx;
+    else { footerRestorePx = footerHeightPx.value; footerHeightPx.value = maxFooterPx(); }
+    nextTick(() => map?.resize());
 }
 
 // [-126.4002914428711, 46.85966491699218, -121.31835174560548, 51.10480117797852]
@@ -836,6 +850,17 @@ async function autorange() {
 .footer-snap {
   flex: 0 0 340px;
   height: 100%;
+}
+
+.footer-max-btn {
+  position: absolute;
+  top: -1px;
+  right: 6px;
+  z-index: 2;
+  padding: 0 6px;
+  height: 14px;
+  border-radius: 0 0 4px 4px;
+  background: var(--ui-bg-muted);
 }
 
 .footer-resize-handle:hover,

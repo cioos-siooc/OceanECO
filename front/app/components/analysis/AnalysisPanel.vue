@@ -1,103 +1,85 @@
 <template>
-  <UModal v-model:open="isOpen" fullscreen :overlay="false">
-    <template #content>
-    <div class="flex flex-col bg-default" style="height:100vh;">
-      <div class="flex items-center gap-2 px-3 h-12 bg-elevated shrink-0">
-        <div class="font-medium truncate">
-          Analysis — {{ varName }}
-          <UBadge v-if="contextLabel" size="xs" color="neutral" variant="subtle" class="ml-2 rounded-full oe-num">{{ contextLabel }}</UBadge>
-        </div>
-        <div class="grow" />
-        <ShareButton />
-        <DownloadButton :datasets="csvDatasets" class="shrink-0" />
-        <UButton variant="ghost" icon="i-mdi-close" class="shrink-0" title="Close (Esc)" @click="isOpen = false" />
+  <div class="flex flex-col h-full p-3" style="overflow:hidden;">
+    <div class="flex items-center mb-2 shrink-0" style="gap:8px; flex-wrap:wrap;">
+      <!-- The target follows the map: a sensor pick switches to it, a water
+           click back to the model point. The toggle reads the model at a
+           sensor's selection instead. -->
+      <SegmentedControl v-model="sourceModel" :items="sourceItems" size="xs" aria-label="Analysis source" />
+      <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Analysis" />
+      <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
+      <UBadge v-if="contextLabel" size="xs" color="neutral" variant="subtle" class="rounded-full oe-num">{{ contextLabel }}</UBadge>
+      <div class="grow" />
+      <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
+    </div>
+
+    <div class="grow" style="min-height:0; overflow:hidden;">
+      <!-- Overview keeps its own fetch and chart; the deep-dive tabs share one
+           series fetched here. v-show so switching tabs never refetches. -->
+      <div v-show="activeTab === 'builder'" style="height:100%;">
+        <AnalysisBuilder :active="active && activeTab === 'builder'" :source="source" :season="selectedSeason" />
       </div>
 
-      <UTabs v-model="activeTab" :items="tabItems" :content="false" class="shrink-0" />
+      <div v-if="activeTab !== 'builder'" class="h-full flex flex-col" style="overflow:hidden;">
+        <UAlert v-if="primaryError" color="error" variant="subtle" class="m-4" :description="primaryError" />
 
-      <div class="grow" style="min-height:0; overflow:hidden;">
-        <!-- Overview keeps its own fetch and chart; the deep-dive tabs share one
-             series fetched here. v-show so switching tabs never refetches. -->
-        <div v-show="activeTab === 'builder'" style="height:100%;">
-          <AnalysisBuilder :active="isOpen && activeTab === 'builder'" :source="source" />
+        <div
+v-else-if="!location || !variable || depth == null"
+          class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
+          <UIcon name="i-mdi-poll" class="size-[56px] text-gray-500" />
+          <div class="text-gray-500 mt-2">
+            {{ source === 'sensor' ? 'Select a sensor and a depth first.' : 'Click a point on the map, or select a sensor.' }}
+          </div>
         </div>
 
-        <div v-if="activeTab !== 'builder'" class="h-full flex flex-col" style="overflow:hidden;">
-          <div class="flex items-center px-4 pt-3 pb-1 shrink-0" style="gap:10px;">
-            <span class="ctrl-label">Season</span>
-            <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
-          </div>
-
-          <UAlert v-if="primaryError" color="error" variant="subtle" class="m-4" :description="primaryError" />
-
-          <div
-v-else-if="!location || !variable || depth == null"
-            class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
-            <UIcon name="i-mdi-poll" class="size-[56px] text-gray-500" />
-            <div class="text-gray-500 mt-2">
-              {{ source === 'sensor' ? 'Select a sensor and a depth first.' : 'Select a point, variable and depth first.' }}
-            </div>
-          </div>
-
-          <div
+        <div
 v-else-if="primaryLoading && !primarySeries.length"
-            class="grow flex items-center justify-center" style="min-height:0;">
-            <UIcon name="i-mdi-loading" class="animate-spin size-[48px] text-warning" />
-          </div>
+          class="grow flex items-center justify-center" style="min-height:0;">
+          <UIcon name="i-mdi-loading" class="animate-spin size-[48px] text-warning" />
+        </div>
 
-          <div v-else class="grow" style="min-height:0;">
-            <ExtremeEvents v-if="activeTab === 'extremes'" :series="primarySeries" :season="selectedSeason" :variable="variable" />
-            <CompoundStress
-v-else-if="activeTab === 'compound'"
-              :primary-series="primarySeries" :primary-variable="variable" :season="selectedSeason"
-              :depth="depth" :location="location" :year-range="yearRange" :fetch-series="fetchSeriesFor" />
-            <Trend v-else-if="activeTab === 'trend'" :series="primarySeries" :season="selectedSeason" :variable="variable" />
-            <Climatology v-else-if="activeTab === 'climatology'" :series="primarySeries" :season="selectedSeason" :variable="variable" />
-            <Correlation
+        <div v-else class="grow" style="min-height:0;">
+          <ExtremeEvents
+v-if="activeTab === 'extremes'" :series="primarySeries" :season="selectedSeason" :variable="variable"
+            :depth="depth" :location="location" :fetch-series="fetchSeriesFor" :variables="variableChoices" />
+          <Trend v-else-if="activeTab === 'trend'" :series="primarySeries" :season="selectedSeason" :variable="variable" />
+          <Climatology v-else-if="activeTab === 'climatology'" :series="primarySeries" :season="selectedSeason" :variable="variable" />
+          <Correlation
 v-else-if="activeTab === 'correlation'"
-              :primary-series="primarySeries" :primary-variable="variable" :season="selectedSeason"
-              :depth="depth" :location="location" :year-range="yearRange" :fetch-series="fetchSeriesFor" />
-          </div>
+            :primary-series="primarySeries" :primary-variable="variable" :season="selectedSeason"
+            :depth="depth" :location="location" :year-range="yearRange" :fetch-series="fetchSeriesFor"
+            :variables="variableChoices" />
         </div>
       </div>
     </div>
-    </template>
-  </UModal>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { useMainStore } from '../stores/main'
+import { useMainStore } from '../../stores/main'
 import { fetchAnalysisSeries, type SeriesPoint, type AnalysisLocation } from '~~/composables/useAnalysisFetch'
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
-import DownloadButton from './ui/DownloadButton.vue'
-import ShareButton from './ShareButton.vue'
-import AnalysisBuilder from './analysis/AnalysisBuilder.vue'
-import ExtremeEvents from './analysis/ExtremeEvents.vue'
-import CompoundStress from './analysis/CompoundStress.vue'
-import Trend from './analysis/Trend.vue'
-import Climatology from './analysis/Climatology.vue'
-import Correlation from './analysis/Correlation.vue'
-import SegmentedControl from './ui/SegmentedControl.vue'
+import DownloadButton from '../ui/DownloadButton.vue'
+import AnalysisBuilder from './AnalysisBuilder.vue'
+import ExtremeEvents from './ExtremeEvents.vue'
+import Trend from './Trend.vue'
+import Climatology from './Climatology.vue'
+import Correlation from './Correlation.vue'
+import SegmentedControl from '../ui/SegmentedControl.vue'
 const seasonItems = [{ value: 'full_year', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
-const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', label: 'Extreme Events' }, { value: 'compound', label: 'Compound Stress' }, { value: 'trend', label: 'Trend' }, { value: 'climatology', label: 'Climatology Anomaly' }, { value: 'correlation', label: 'Correlation' }]
+const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', label: 'Extremes', title: 'Extreme and compound events' }, { value: 'trend', label: 'Trend' }, { value: 'climatology', label: 'Anomaly', title: 'Climatology anomaly' }, { value: 'correlation', label: 'Correlation' }]
 
 /**
- * Analysis workspace — fullscreen, because nothing in it is tied to the map.
- * It takes a coordinate (or a sensor) as input and then works on that record
- * alone, so a map behind it is dead space and a footer strip is the worst place
- * to read statistics.
- *
- * This replaces the old compact pane + "Advanced Analysis" dialog pair: with the
- * whole surface already fullscreen, a second fullscreen dialog on top of it had
- * nothing left to offer. The former advanced views are now simply tabs.
+ * Analysis pane — a footer pane beside the map, so picking another point or
+ * sensor retargets it in place (it used to be a fullscreen modal that had to be
+ * closed for every new pick). Its tabs are lenses over one series.
  */
 
-const isOpen = defineModel<boolean>()
+const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
 
@@ -105,11 +87,28 @@ const source = computed(() => mainStore.analysisSource)
 const hasSensor = computed(() => !!mainStore.selectedSensor?.id)
 const sensorInfo = computed(() => mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id) ?? null)
 
-// Deselecting the sensor would strand the workspace on an empty source.
-watch(hasSensor, (has) => { if (!has && source.value === 'sensor') mainStore.setAnalysisSource('model') })
+// A map pick replaces the target: selecting a sensor analyses it, a water
+// click (which clears the sensor) the model point. Direct write, not
+// setAnalysisSource: auto-firing paths aren't tracked.
+watch(() => mainStore.selectedSensor?.id, (id) => { mainStore.analysisSource = id ? 'sensor' : 'model' })
+const sourceItems = computed(() => [
+  { value: 'model', label: 'Model' },
+  { value: 'sensor', label: 'Sensor', disabled: !hasSensor.value, title: hasSensor.value ? 'Sensor' : 'Select a sensor first' },
+])
+const sourceModel = computed<string>({
+  get: () => source.value,
+  set: (v) => mainStore.setAnalysisSource(v as 'model' | 'sensor'),
+})
 
 const variable = computed(() => mainStore.selected_variable.var)
 const varName = computed(() => availableVariables.find(v => v.id === variable.value)?.name || variable.value || 'Variable')
+
+// What can be added or compared: the sensor's own variables when analysing a
+// sensor, every model variable otherwise.
+const { variableLabel, modelVariablesOf, displayUnit } = useVariableRegistry()
+const variableChoices = computed(() => source.value === 'sensor' && sensorInfo.value
+  ? modelVariablesOf(sensorInfo.value.variables).map(id => ({ id, name: variableLabel(id) }))
+  : availableVariables)
 
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
 const depth = computed(() => {
@@ -140,7 +139,7 @@ const yearRange = computed<[number, number]>(() => {
 // Tab and season live on the store rather than in local refs so a share link
 // can restore which analysis the sender was looking at — same reasoning that
 // moved `exploreView`/`exploreBinMode` out of ExplorePanel.
-type AnalysisTab = 'builder' | 'extremes' | 'compound' | 'trend' | 'climatology' | 'correlation'
+type AnalysisTab = 'builder' | 'extremes' | 'trend' | 'climatology' | 'correlation'
 const activeTab = computed<AnalysisTab>({
   get: () => mainStore.analysisTab as AnalysisTab,
   set: (t) => mainStore.setAnalysisTab(t),
@@ -154,7 +153,6 @@ const selectedSeason = computed<string>({
 // The workspace owns the query (point/sensor, variable, depth, window) so it
 // provides the context; each deep-dive tab registers the files it can produce
 // and the single header button offers whatever the active tab registered.
-const { displayUnit } = useVariableRegistry()
 
 /** '49.283N 123.121W' — hemisphere letters keep the sign out of filenames. */
 function formatLatLon(lat: number, lon: number) {
@@ -226,8 +224,8 @@ async function fetchPrimary() {
 // is included so toggling the display unit re-fetches (a cheap cache hit — see
 // useAnalysisFetch.ts/useSensorAnalysisFetch.ts) rather than every deep-dive tab
 // showing stale numbers under the old unit.
-watch([isOpen, activeTab, location, variable, depth, () => mainStore.unitPreference[variable.value]], () => {
-  if (isOpen.value && activeTab.value !== 'builder') fetchPrimary()
+watch([() => props.active, activeTab, location, variable, depth, () => mainStore.unitPreference[variable.value]], () => {
+  if (props.active && activeTab.value !== 'builder') fetchPrimary()
 })
 
 // The series every deep-dive tab charts, offered from all of them — each tab
@@ -248,7 +246,7 @@ csvExport.register((): CsvDataset[] => {
   }]
 })
 
-// Secondary variables (Compound Stress / Correlation) call fetchSeriesFor
+// Secondary variables (Extremes' added conditions / Correlation) call fetchSeriesFor
 // directly — fetchAnalysisSeries/fetchSensorAnalysisSeries already dedupe and
 // cache underneath (see composables/useRequestCache.ts), so no component-local
 // cache is needed here.

@@ -420,6 +420,8 @@ export function fixedThresholdLookup(value: number): ThresholdLookup {
  * either a percentile climatology or a fixed threshold via `thresholdLookup`.
  * `direction: 'above'` flags days exceeding the threshold (e.g. temperature highs);
  * `'below'` flags days under it (e.g. pH/omega/oxygen lows).
+ * `alsoFlagged` makes it a compound detector: a day counts only when it holds too
+ * (e.g. other variables past their own thresholds). Peaks stay this series'.
  */
 export function detectExtremeEvents(
     series: SeriesPoint[],
@@ -427,6 +429,7 @@ export function detectExtremeEvents(
     direction: 'above' | 'below',
     minDurationDays = 5,
     maxGapDays = 2,
+    alsoFlagged?: (iso: string) => boolean,
 ): ExtremeEvent[] {
     type FlaggedDay = { time: string; value: number; threshold: number; baseline: number; isFlagged: boolean };
     const flagged: FlaggedDay[] = [];
@@ -434,7 +437,8 @@ export function detectExtremeEvents(
         if (d.value == null) continue;
         const t = thresholdLookup(d.time);
         if (!t) continue;
-        const isFlagged = direction === 'above' ? d.value > t.threshold : d.value < t.threshold;
+        const isFlagged = (direction === 'above' ? d.value > t.threshold : d.value < t.threshold)
+            && (!alsoFlagged || alsoFlagged(d.time));
         flagged.push({ time: d.time, value: d.value, threshold: t.threshold, baseline: t.baseline, isFlagged });
     }
 

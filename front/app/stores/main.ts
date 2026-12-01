@@ -300,11 +300,8 @@ function createInitialState() {
 
         isVerticalProfileOpen: true,
 
-        // 'explore' and 'crossSection' are the footer panes that read the map's
-        // own state (coordinate/clock, and a drawn line, respectively).
-        // 'analysis'/'comparison' are fullscreen workspaces: they take a
-        // coordinate as input and then have nothing more to say to the map, so
-        // showing the map behind them is wasted space.
+        // Footer panes beside the map, except 'comparison' (fullscreen until it
+        // folds into the footer too).
         activeBottomTab: 'explore' as BottomTab,
 
         // The polyline drawn on the map for the Cross-Section tab, in vertex
@@ -349,8 +346,8 @@ function createInitialState() {
         // writer. Epoch ms; null until the panel has published one.
         exploreWindowEnd: null as number | null,
 
-        // Which sub-tab/season each fullscreen workspace is on. Promoted out of
-        // AnalysisWorkspace/ComparisonWorkspace local refs for the same reason
+        // Which sub-tab/season Analysis and Comparison are on. Promoted out of
+        // their components' local refs for the same reason
         // `exploreView` was promoted out of ExplorePanel: something outside the
         // component (here, the share link) has to read and restore them.
         analysisTab: 'builder' as string,

@@ -1,17 +1,24 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
     <div class="p-2 flex flex-col shrink-0" style="width:220px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
-      <div class="ctrl-label">Variables (2-4)</div>
+      <div class="flex items-center justify-between">
+        <div class="ctrl-label">Variables (2-4)</div>
+        <UPopover>
+          <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" aria-label="How correlation is computed" class="-mt-1" />
+          <template #content>
+            <div class="p-3 text-sm" style="max-width:280px;">
+              Pearson correlation across the date-aligned overlap of each variable pair, at the selected point/depth.
+              Click a matrix cell to see the underlying scatter.
+            </div>
+          </template>
+        </UPopover>
+      </div>
       <USelectMenu v-model="selectedVariables" :items="selectableVariables" label-key="name" value-key="id" class="mb-3 w-full" :return-object="false" multiple @update:model-value="onSelectionChange" />
 
       <template v-for="id in selectedVariables" :key="id">
         <UAlert v-if="errorByVar[id]" color="error" variant="subtle" class="mb-2" :description="`${varName(id)}: ${errorByVar[id]}`" />
       </template>
 
-      <div class="text-gray-500 mt-2">
-        Pearson correlation across the date-aligned overlap of each variable pair, at the selected point/depth.
-        Click a matrix cell to see the underlying scatter.
-      </div>
     </div>
 
     <div class="grow flex" style="min-width:0;">
@@ -40,13 +47,13 @@ v-if="anyLoading" class="flex items-center justify-center"
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint, AnalysisLocation } from '~~/composables/useAnalysisFetch'
-import { availableVariables, filterBySeason, pearsonCorrelation, joinSeriesByDate, linearRegression } from '~~/composables/useAnalysisStatistics'
+import { filterBySeason, pearsonCorrelation, joinSeriesByDate, linearRegression } from '~~/composables/useAnalysisStatistics'
 import { csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { useViewState } from '~~/composables/useViewState'
 
@@ -58,13 +65,15 @@ const props = defineProps<{
   location: AnalysisLocation
   yearRange: [number, number]
   fetchSeries: (variableId: string, depth: number, location: AnalysisLocation) => Promise<SeriesPoint[]>
+  /** What can be compared: the selected source's variables. */
+  variables: { id: string, name: string }[]
 }>()
 
-function varName(id: string) { return availableVariables.find(v => v.id === id)?.name || id }
-const { displayUnit, formatDisplayValue } = useVariableRegistry()
+const { displayUnit, formatDisplayValue, variableLabel } = useVariableRegistry()
+const varName = (id: string) => variableLabel(id)
 function axisName(id: string) { const u = displayUnit(id); return u ? `${varName(id)} (${u})` : varName(id) }
 
-const selectableVariables = availableVariables
+const selectableVariables = computed(() => props.variables)
 const MAX_VARS = 4
 // Store-backed so a shared link restores the chosen variables and the picked
 // matrix cell rather than reopening on the empty scatter placeholder.
@@ -76,31 +85,46 @@ function onSelectionChange(vals: string[]) {
   if (!vals.includes(props.primaryVariable) && vals.length === 0) selectedVariables.value = [props.primaryVariable]
 }
 
-const seriesByVar = reactive<Record<string, SeriesPoint[]>>({ [props.primaryVariable]: props.primarySeries })
-const loadingByVar = reactive<Record<string, boolean>>({})
-const errorByVar = reactive<Record<string, string | null>>({})
+// Secondary series only; the primary always comes from props so it follows the panel.
+const seriesByVar = ref<Record<string, SeriesPoint[]>>({})
+const loadingByVar = ref<Record<string, boolean>>({})
+const errorByVar = ref<Record<string, string | null>>({})
+let target = ''
+// Which target each variable's in-flight request is for, so a retarget doesn't wait on a stale one.
+const inflight = new Map<string, string>()
 
 async function ensureLoaded(id: string) {
-  if (id === props.primaryVariable || seriesByVar[id] || loadingByVar[id]) return
-  loadingByVar[id] = true
-  errorByVar[id] = null
+  if (id === props.primaryVariable || seriesByVar.value[id] || inflight.get(id) === target) return
+  const forTarget = target
+  inflight.set(id, forTarget)
+  loadingByVar.value = { ...loadingByVar.value, [id]: true }
+  errorByVar.value = { ...errorByVar.value, [id]: null }
   try {
-    seriesByVar[id] = await props.fetchSeries(id, props.depth, props.location)
+    const data = await props.fetchSeries(id, props.depth, props.location)
+    if (forTarget === target) seriesByVar.value = { ...seriesByVar.value, [id]: data }
   } catch (err: any) {
-    errorByVar[id] = err?.response?.data?.detail || err?.message || 'Failed to load.'
+    if (forTarget === target) errorByVar.value = { ...errorByVar.value, [id]: err?.response?.data?.detail || err?.message || 'Failed to load.' }
   } finally {
-    loadingByVar[id] = false
+    if (inflight.get(id) === forTarget) { inflight.delete(id); loadingByVar.value = { ...loadingByVar.value, [id]: false } }
   }
 }
 
-watch(selectedVariables, (vals) => { for (const id of vals) ensureLoaded(id) }, { immediate: true })
+// A map pick or depth change retargets the tab in place, so drop the old point's series.
+watch(() => JSON.stringify([props.location, props.depth]), (key) => {
+  target = key
+  seriesByVar.value = {}
+  errorByVar.value = {}
+  for (const id of selectedVariables.value) ensureLoaded(id)
+}, { immediate: true })
+watch(selectedVariables, (vals) => { for (const id of vals) ensureLoaded(id) })
 
-const anyLoading = computed(() => selectedVariables.value.some(id => loadingByVar[id]))
+const anyLoading = computed(() => selectedVariables.value.some(id => loadingByVar.value[id]))
 
 const seasonalByVar = computed(() => {
   const out: Record<string, SeriesPoint[]> = {}
   for (const id of selectedVariables.value) {
-    if (seriesByVar[id]) out[id] = filterBySeason(seriesByVar[id], props.season)
+    const series = id === props.primaryVariable ? props.primarySeries : seriesByVar.value[id]
+    if (series) out[id] = filterBySeason(series, props.season)
   }
   return out
 })

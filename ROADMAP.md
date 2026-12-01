@@ -33,7 +33,7 @@ Points (each source kept distinct) is fine; the Mean mixes platforms and can be 
 ### Threshold alerts + "current conditions" panel
 Surface where sensors or model regions are corrosive/hypoxic *now* (latest data or forecast), with
 optional per-site email/RSS subscriptions.
-- Reuse: Extreme Events / Compound Stress logic in `AnalysisWorkspace`.
+- Reuse: Extreme Events (incl. compound conditions) logic in `analysis/AnalysisPanel.vue`.
 
 ### Map animation export (MP4/GIF)
 Render the time animation of a variable over a window as a clip, for outreach and case studies.

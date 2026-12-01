@@ -1,28 +1,6 @@
 <template>
   <div class="analytics-panel flex h-full" style="overflow:hidden;">
 
-    <!-- LEFT: Controls -->
-    <div
-class="analytics-sidebar p-2 flex flex-col"
-      style="width:190px; min-width:190px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
-
-      <div class="flex items-center justify-between mb-2">
-        <span class="ctrl-label" style="margin-bottom:0;">Analysis</span>
-      </div>
-
-      <div class="ctrl-label">Season</div>
-      <SegmentedControl
-v-model="selectedSeason" :items="seasonItems" size="xs" block
-        item-class="px-1 min-w-0" class="mb-3" aria-label="Season" />
-
-      <div class="ctrl-label">Statistic</div>
-      <SegmentedControl
-v-model="primaryStat" :items="statItems" size="sm" block variant="outline"
-        class="mb-3" aria-label="Statistic" />
-
-      <div class="grow" />
-    </div>
-
     <!-- CENTER: Chart -->
     <div class="grow flex flex-col" style="min-width:0; overflow:hidden;">
 
@@ -31,7 +9,18 @@ class="flex items-center px-2 shrink-0"
         style="height:28px; border-bottom:1px solid rgba(255,255,255,0.06);">
         <span class="font-medium truncate">{{ chartTitle }}</span>
         <div class="grow" />
-        <UBadge size="xs" color="neutral" variant="subtle" class="ml-1 shrink-0 rounded-full">{{ seasonLabel }}</UBadge>
+        <template v-if="extremeRecords">
+          <span class="records shrink-0" :title="`All-time high, ${seasonLabel}`">
+            <UIcon name="i-mdi-arrow-up-bold" class="size-[12px] text-red-300" />
+            <span class="font-medium oe-num">{{ formatDisplayValue(variable ?? '', extremeRecords.max.value as number) }}</span>
+            <span class="text-gray-500">{{ String(extremeRecords.max.time).slice(0, 10) }}</span>
+          </span>
+          <span class="records shrink-0 ml-3" :title="`All-time low, ${seasonLabel}`">
+            <UIcon name="i-mdi-arrow-down-bold" class="size-[12px] text-blue-300" />
+            <span class="font-medium oe-num">{{ formatDisplayValue(variable ?? '', extremeRecords.min.value as number) }}</span>
+            <span class="text-gray-500">{{ String(extremeRecords.min.time).slice(0, 10) }}</span>
+          </span>
+        </template>
       </div>
 
       <div class="grow" style="position:relative; min-height:0;">
@@ -67,31 +56,6 @@ v-else-if="!hasActivePlot && !isGenerating && !plotErrorMessage"
       </div>
     </div>
 
-    <!-- RIGHT: Stats panel -->
-    <div
-class="analytics-stats p-2 flex flex-col"
-      style="width:215px; min-width:215px; overflow:hidden; border-left:1px solid rgba(255,255,255,0.08);">
-
-      <template v-if="extremeRecords">
-        <div class="ctrl-label">All-time Records</div>
-        <div class="flex items-center mb-1">
-          <UIcon name="i-mdi-arrow-up-bold" class="size-[13px] text-red-300" />
-          <span class="font-medium ml-1">{{ Number(extremeRecords.max.value).toFixed(3) }}</span>
-          <span class="text-gray-500 ml-auto" style="font-size:0.63rem;">{{ String(extremeRecords.max.time).slice(0,
-            10) }}</span>
-        </div>
-        <div class="flex items-center mb-3">
-          <UIcon name="i-mdi-arrow-down-bold" class="size-[13px] text-blue-300" />
-          <span class="font-medium ml-1">{{ Number(extremeRecords.min.value).toFixed(3) }}</span>
-          <span class="text-gray-500 ml-auto" style="font-size:0.63rem;">{{ String(extremeRecords.min.time).slice(0,
-            10) }}</span>
-        </div>
-      </template>
-      <div v-else class="text-gray-500 text-center mt-6">
-        Records appear once analysis loads
-      </div>
-    </div>
-
   </div>
 
 </template>
@@ -105,18 +69,15 @@ import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useMainStore } from '../../stores/main'
 import { fetchAnalysisSeries, type SeriesPoint } from '~~/composables/useAnalysisFetch'
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
-import SegmentedControl from '../ui/SegmentedControl.vue'
 import {
 
   availableVariables, filterBySeason, groupByYear, breakDataGaps, yearColor, computeYearBandStats,
 } from '~~/composables/useAnalysisStatistics'
 import { csvMeta, useCsvExport, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
-import { useViewState, useChartZoom } from '~~/composables/useViewState'
+import { useChartZoom } from '~~/composables/useViewState'
 
-const seasonItems = [{ value: 'full_year', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
-const statItems = [{ value: 'min', label: 'Min' }, { value: 'mean', label: 'Mean' }, { value: 'max', label: 'Max' }]
 
-const props = defineProps<{ active?: boolean; source?: 'model' | 'sensor' }>()
+const props = defineProps<{ active?: boolean; source?: 'model' | 'sensor'; season: string }>()
 const analysisSource = computed(() => props.source ?? 'model')
 const isSensor = computed(() => analysisSource.value === 'sensor')
 
@@ -156,14 +117,12 @@ const maxYear = computed(() => !isSensor.value ? MODEL_MAX_YEAR
   : (sensorInfo.value?.latest_data_at ? parseInt(sensorInfo.value.latest_data_at.slice(0, 4), 10) : currentYear))
 
 // --- REACTIVE STATE ---
-// Store-backed so a shared link reopens Overview with the sender's season and
-// statistic — see composables/useViewState.ts.
+// Store-backed so a shared link reopens Overview with the sender's zoom — see
+// composables/useViewState.ts. Season is the workspace's, shared with the other lenses.
 const VIEW_SCOPE = 'analysis.builder'
-const field = useViewState(VIEW_SCOPE)
 const zoom = useChartZoom(VIEW_SCOPE)
 
-const selectedSeason = field('selectedSeason', 'full_year')
-const primaryStat = field('primaryStat', 'mean')
+const selectedSeason = computed(() => props.season)
 
 const isGenerating = ref(false)
 const hasActivePlot = ref(false)
@@ -209,7 +168,7 @@ const seasonLabel = computed(() => {
 const chartTitle = computed(() => {
   // A profiler's depth is not implied by the sensor, so name it.
   const depthSuffix = isSensor.value && isVariableDepth.value && depth.value != null ? ` @ ${depth.value}m` : ''
-  return `Historical Range — ${varName.value}${depthSuffix} (${primaryStat.value.toUpperCase()})`
+  return `Historical Range — ${varName.value}${depthSuffix} `
 })
 
 const extremeRecords = computed(() => {
@@ -295,7 +254,7 @@ if (csv) csv.register((): CsvDataset[] => {
   const u = varUnit.value || null
   const meta = csvMeta(csv.context.value, [
     ['season', seasonLabel.value],
-    ['statistic', primaryStat.value],
+    ['statistic', 'daily mean'],
     ['time_range', `${minYear.value}-01-01 .. ${maxYear.value}-12-31`],
     // Not a location line — the coordinates are already their own rows; this
     // says whether the series is one grid cell or an area mean.
@@ -481,7 +440,7 @@ function renderOverlayChart(series: { year: number; data: SeriesPoint[] }[]) {
     },
     yAxis: {
       type: 'value',
-      name: `${varName.value} (${primaryStat.value})${varUnit.value ? ` [${varUnit.value}]` : ''}`,
+      name: `${varName.value}${varUnit.value ? ` [${varUnit.value}]` : ''}`,
       nameLocation: 'middle', nameGap: 50, axisLabel: { fontSize: 10, color: '#ccc' }, scale: true,
     },
     dataZoom: [{ type: 'inside', ...zoom.current() }, { type: 'slider', bottom: 4, height: 16, ...zoom.current() }],
@@ -512,7 +471,7 @@ watch(selectedSeason, () => {
 // mainStore.unitPreference is included so toggling the display unit re-fetches
 // (a cheap cache hit — see useAnalysisFetch.ts/useSensorAnalysisFetch.ts)
 // rather than the chart showing stale numbers under the old unit.
-watch([lastClicked, variable, depth, queryMode, primaryStat, analysisSource, selectedSensor, () => mainStore.unitPreference[variable.value]], scheduleAutoRun)
+watch([lastClicked, variable, depth, queryMode, analysisSource, selectedSensor, () => mainStore.unitPreference[variable.value]], scheduleAutoRun)
 
 // Switching into this tab fetches fresh data for whatever changed while it was hidden.
 // immediate: true also covers first mount — the dialog only creates this component once
@@ -552,7 +511,7 @@ async function fetchRegionTimeseries(): Promise<SeriesPoint[]> {
     const from = `${minYear.value}-01-01T000000`
     const to = `${maxYear.value}-12-31T235959`
     return fetchSensorAnalysisSeries(
-      sensorInfo.value.id, variable.value, primaryStat.value as 'min' | 'mean' | 'max', depth.value, from, to,
+      sensorInfo.value.id, variable.value, 'mean', depth.value, from, to,
       isVariableDepth.value ? mainStore.selected_variable.source : null,
     )
   }
@@ -566,7 +525,7 @@ async function fetchRegionTimeseries(): Promise<SeriesPoint[]> {
   // cancellation — fetchAnalysisSeries's cache can be shared across callers,
   // so aborting it here would cancel other callers waiting on the same request.
   return fetchAnalysisSeries(
-    { variable: variable.value, stat: primaryStat.value as 'min' | 'mean' | 'max', depth: depth.value, location, yearRange: [minYear.value, maxYear.value] },
+    { variable: variable.value, stat: 'mean', depth: depth.value, location, yearRange: [minYear.value, maxYear.value] },
   )
 }
 
@@ -574,7 +533,7 @@ async function fetchRegionTimeseries(): Promise<SeriesPoint[]> {
 // Identifies the inputs that should trigger an automatic refetch.
 function currentSignature(): string {
   const pt = lastClicked.value
-  return JSON.stringify({ source: analysisSource.value, sensorId: selectedSensor.value?.id, lat: pt?.lat, lng: pt?.lng, mode: queryMode.value, variable: variable.value, depth: depth.value, stat: primaryStat.value })
+  return JSON.stringify({ source: analysisSource.value, sensorId: selectedSensor.value?.id, lat: pt?.lat, lng: pt?.lng, mode: queryMode.value, variable: variable.value, depth: depth.value })
 }
 
 function scheduleAutoRun() {
@@ -634,21 +593,11 @@ async function runAnalysis() {
   height: 100%;
 }
 
-.analytics-sidebar {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.analytics-stats {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.ctrl-label {
-  margin-bottom: 4px;
-}
-
-.analytics-sidebar :deep(button) {
-  font-size: 0.7rem !important;
-  letter-spacing: 0.02em !important;
+.records {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
 }
 
 .chart-loading {

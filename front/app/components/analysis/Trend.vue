@@ -1,7 +1,18 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
     <div class="p-3 flex flex-col shrink-0" style="width:240px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
-      <div class="ctrl-label">Theil-Sen slope</div>
+      <div class="flex items-center justify-between">
+        <div class="ctrl-label">Theil-Sen slope</div>
+        <UPopover>
+          <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" aria-label="How the trend is computed" class="-mt-1" />
+          <template #content>
+            <div class="p-3 text-sm" style="max-width:280px;">
+              Computed on season-filtered annual means (not raw daily values) — Mann-Kendall tests for a
+              monotonic trend, Theil-Sen estimates its robust magnitude.
+            </div>
+          </template>
+        </UPopover>
+      </div>
       <div class="mb-3">{{ result ? result.theilSen.slope.toFixed(4) : '—' }} <span class="text-gray-500">{{ unit ? `${unit} / year` : '/ year' }}</span></div>
 
       <div class="ctrl-label">Mann-Kendall significance</div>
@@ -15,10 +26,6 @@
       <div class="text-gray-500">Z = {{ result ? result.mk.Z.toFixed(3) : '—' }}</div>
       <div class="text-gray-500 mb-3">n (years) = {{ annualMeans.length }}</div>
 
-      <div class="text-gray-500 mt-2">
-        Computed on season-filtered annual means (not raw daily values) — Mann-Kendall tests for a
-        monotonic trend, Theil-Sen estimates its robust magnitude.
-      </div>
     </div>
 
     <div class="grow" style="min-width:0;">
@@ -27,7 +34,7 @@
       </div>
       <!-- Stays mounted via v-show (not v-else) once shown once, so the ECharts instance
            never gets orphaned by a destroyed/recreated container — see the same bug fixed
-           in CompoundStress.vue and Correlation.vue. -->
+           in Correlation.vue. -->
       <div v-show="annualMeans.length >= 3" ref="chartContainerRef" class="w-full h-full" />
     </div>
   </div>

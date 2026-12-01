@@ -34,7 +34,7 @@ Opened via the fullscreen icon; shares the same fetched series, adds 5 deeper an
 | Tab | What it does | Audience |
 |---|---|---|
 | **Extreme Events** | Identifies and characterizes extreme-value episodes | Researchers studying marine heatwaves / acidification events |
-| **Compound Stress** | Fetches a second variable and identifies co-occurrence of stress in both simultaneously | Researchers studying combined stressors (e.g., low pH + low O₂) - Expandable to more than two variables if needed |
+| **Compound events** (in Extreme Events) | Up to two added variables, each with its own percentile or fixed threshold; an event needs every condition on the same day | Researchers studying combined stressors (e.g., low pH + low O₂) |
 | **Trend** | Statistical trend decomposition beyond the simple annual-summary line | Researchers or report authors wanting formal trend analysis |
 | **Climatology Anomaly** | Computes anomalies relative to a climatological baseline | Researchers communicating departure from "normal" |
 | **Correlation** | Cross-correlates the primary variable against a second variable | Researchers exploring variable relationships at a location |
