@@ -671,13 +671,11 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
         _statsLegendHandler = (params: any) => {
             if (params.name !== 'Climatology') return;
             const visible = params.selected['Climatology'];
+            // Emptying the data (not just fading it) lets the y-axis refit to what's left.
             chart!.setOption({
-                series: [
-                    { name: '_stats_min_base', endLabel: { show: visible } },
-                    { name: '_stats_max_range', areaStyle: { color: mainStore.colors.stats, opacity: visible ? 0.15 : 0 } },
-                    { name: '_stats_max_label', endLabel: { show: visible } },
-                    { name: '_stats_mean', lineStyle: { color: mainStore.colors.stats, opacity: visible ? 0.7 : 0, width: 1, type: [4, 3] }, endLabel: { show: visible } },
-                ]
+                series: seriesArr
+                    .filter((s: any) => s.name?.startsWith('_stats_'))
+                    .map((s: any) => ({ name: s.name, data: visible ? s.data : [] })),
             });
         };
         chart.on('legendselectchanged', _statsLegendHandler);
