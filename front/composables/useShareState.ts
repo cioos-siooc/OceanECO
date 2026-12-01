@@ -1,5 +1,5 @@
 import moment from 'moment'
-import { useMainStore, type BottomTab } from '@/stores/main'
+import { useMainStore, MAX_OBS_AREAS, type BottomTab } from '@/stores/main'
 import type { BinMode } from './useTimeDepthWindow'
 import { isObsFilterActive, parseObsFilter, type ObsFilter } from '@/utils/obsFilter'
 
@@ -81,7 +81,8 @@ export interface SharedState {
     /** cross-section polyline, [[lat, lng], …] */
     xs?: [number, number][]
     /** Area tab box, [lat, lng, radius km, depth min, depth max], and its variable */
-    ar?: [number, number, number, number, number]
+    /** Area tab circles: [lat, lng, radiusKm, depthMin, depthMax] each (old links: one, unnested). */
+    ar?: [number, number, number, number, number][] | [number, number, number, number, number]
     av?: string
     /** view chrome */
     ui?: {
@@ -188,10 +189,10 @@ export function captureShareState(): SharedState {
         xs: s.crossSectionLine?.length
             ? s.crossSectionLine.map(p => [round(p.lat), round(p.lng)] as [number, number])
             : undefined,
-        ar: s.obsArea
-            ? [round(s.obsArea.lat), round(s.obsArea.lng), s.obsArea.radiusKm, s.obsArea.depthMin, s.obsArea.depthMax]
+        ar: s.obsAreas.length
+            ? s.obsAreas.map(a => [round(a.lat), round(a.lng), a.radiusKm, a.depthMin, a.depthMax] as [number, number, number, number, number])
             : undefined,
-        av: s.obsArea ? s.obsAreaVariable : undefined,
+        av: s.obsAreas.length ? s.obsAreaVariable : undefined,
         ui: {
             cp: s.isControlPanelOpen,
             cpw: s.controlPanel_width,
@@ -272,9 +273,12 @@ export function applyShareState(state: SharedState): void {
         ?? (state.cy ? parseObsFilter({ from: `${state.cy[0]}-01-01`, to: `${state.cy[1] + 1}-01-01` }) : null)
     if (of) s.obsFilter = of
 
-    if (Array.isArray(state.ar) && state.ar.length === 5 && state.ar.every(Number.isFinite)) {
-        const [lat, lng, radiusKm, depthMin, depthMax] = state.ar
-        s.setObsArea({ lat, lng, radiusKm, depthMin, depthMax })
+    if (Array.isArray(state.ar)) {
+        const areas = (state.ar.every(Number.isFinite) ? [state.ar] : state.ar) as unknown[]
+        areas.filter((a): a is number[] => Array.isArray(a) && a.length === 5 && a.every(Number.isFinite))
+            .slice(0, MAX_OBS_AREAS)
+            .forEach(([lat, lng, radiusKm, depthMin, depthMax], i) => s.setObsArea(i, { lat: lat!, lng: lng!, radiusKm: radiusKm!, depthMin: depthMin!, depthMax: depthMax! }))
+        s.focusObsArea(0)
     }
     if (typeof state.av === 'string') s.setObsAreaVariable(state.av)
     if (state.xs?.length) s.setCrossSectionLine(state.xs.map(([lat, lng]) => ({ lat, lng })))

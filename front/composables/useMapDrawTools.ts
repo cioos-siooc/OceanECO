@@ -7,7 +7,7 @@
 import type mapboxgl from 'mapbox-gl';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import { computed, watch } from 'vue';
-import { useMainStore } from '~/stores/main';
+import { useMainStore, type ObsArea } from '~/stores/main';
 import { useObsAreaLayer } from './useObsAreaLayer';
 import { setAreaVolume, cameraForAreaVolume } from './useGliderCurtain';
 import { GLIDER_BASE_LAYER } from './useGliderLayer';
@@ -170,9 +170,9 @@ export function useMapDrawTools(
         crossSectionDraw.changeMode('draw_line_string');
     });
 
-    // --- AREA TAB CIRCLE ---
+    // --- AREA TAB CIRCLES ---
     // Shown only on the Area tab; drawing is armed on entering it with no circle
-    // yet, and by AreaPanel's "Redraw" (obsAreaDrawToken).
+    // yet, and by AreaPanel's "Add area" / "Redraw" (obsAreaDrawToken, into obsAreaDrawIndex).
     let areaLayer: ReturnType<typeof useObsAreaLayer> | null = null;
     const AREA_DEFAULT_DEPTH: [number, number] = [0, 20];
 
@@ -181,13 +181,13 @@ export function useMapDrawTools(
         const onTab = activeTab.value === 'area';
         // Only arms or disarms on its own when there's no circle or no tab: a
         // depth change mid-redraw must not cancel the redraw.
+        areaLayer.render(onTab ? mainStore.obsAreas : []);
         if (!onTab) areaLayer.arm(false);
-        else if (!mainStore.obsArea) areaLayer.arm(true);
-        areaLayer.render(onTab ? mainStore.obsArea : null);
+        else if (!mainStore.obsAreas.length) areaLayer.arm(true, 0);
     }
-    watch([activeTab, () => mainStore.obsArea], syncAreaLayer);
+    watch([activeTab, () => mainStore.obsAreas], syncAreaLayer);
     watch(() => mainStore.obsAreaDrawToken, () => {
-        if (activeTab.value === 'area') areaLayer?.arm(true);
+        if (activeTab.value === 'area') areaLayer?.arm(true, mainStore.obsAreaDrawIndex);
     });
 
     // The box in 3D under the circle, seen when the map is tilted
@@ -196,7 +196,7 @@ export function useMapDrawTools(
     const AREA_RGB = hexToRgb(chart.accent);
     function updateAreaVolume() {
         const map = getMap();
-        const a = mainStore.obsArea;
+        const a = mainStore.focusedObsArea;
         if (!map || activeTab.value !== 'area' || !a) {
             setAreaVolume(map, null);
             return;
@@ -207,17 +207,21 @@ export function useMapDrawTools(
             markers: mainStore.obsAreaMarkers.map(m => ({ ...m, rgb: hexToRgb(m.color) })),
         }, GLIDER_BASE_LAYER);
     }
-    watch([activeTab, () => mainStore.obsArea, () => mainStore.obsAreaMarkers], updateAreaVolume);
+    watch([activeTab, () => mainStore.focusedObsArea, () => mainStore.obsAreaMarkers], updateAreaVolume);
 
-    // AreaPanel's 3D button: tilt onto the box (north up), or flatten.
+    // AreaPanel's 3D buttons: tilt onto the focused box (north up), or
+    // flatten when already tilted onto it; tilted onto another, move across.
+    let tiltedOnto: ObsArea | null = null;
     watch(() => mainStore.obsAreaTiltToken, () => {
         const map = getMap();
-        const a = mainStore.obsArea;
+        const a = mainStore.focusedObsArea;
         if (!map || !a) return;
-        if (map.getPitch() > 10) {
+        if (map.getPitch() > 10 && tiltedOnto === a) {
+            tiltedOnto = null;
             map.easeTo({ pitch: 0, bearing: 0, duration: 800 });
             return;
         }
+        tiltedOnto = a;
         // Fit the cylinder itself, both rims at their exaggerated depths.
         const cam = cameraForAreaVolume(map, a, GLIDER_TILT_PITCH);
         map.easeTo({ ...cam, bearing: 0, pitch: GLIDER_TILT_PITCH, duration: 1200 });
@@ -289,10 +293,11 @@ export function useMapDrawTools(
         map?.on('draw.delete', () => mainStore.setCrossSectionLine(null));
 
         if (map) {
-            areaLayer = useObsAreaLayer(map, (c) => mainStore.setObsArea({
+            // Every area shares the first one's depth range.
+            areaLayer = useObsAreaLayer(map, (c) => mainStore.setObsArea(mainStore.obsAreaDrawIndex, {
                 ...c,
-                depthMin: mainStore.obsArea?.depthMin ?? AREA_DEFAULT_DEPTH[0],
-                depthMax: mainStore.obsArea?.depthMax ?? AREA_DEFAULT_DEPTH[1],
+                depthMin: mainStore.obsAreas[0]?.depthMin ?? AREA_DEFAULT_DEPTH[0],
+                depthMax: mainStore.obsAreas[0]?.depthMax ?? AREA_DEFAULT_DEPTH[1],
             }));
             syncAreaLayer();
             updateAreaVolume();

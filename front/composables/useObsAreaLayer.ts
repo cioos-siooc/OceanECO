@@ -3,15 +3,18 @@ import { chart } from '@/config/palette'
 import { haversineM } from '@/utils/sensorMerge'
 
 /**
- * The Area tab's circle on the map: drawn by pressing at the centre and
+ * The Area tab's circles on the map: each drawn by pressing at the centre and
  * dragging out the radius (a plain click gives DEFAULT_RADIUS_KM), then shown
- * as a dashed ring while the tab is open. Drawing is armed only on request
- * (`arm(true)`), so with a circle in place the map pans as usual.
+ * as a dashed ring lettered A, B, C while the tab is open. Drawing is armed
+ * only on request (`arm(true, index)`, into that slot), so with circles in
+ * place the map pans as usual.
  */
 const SOURCE = 'obs-area'
 const FILL = 'obs-area-fill'
 const LINE = 'obs-area-line'
 const CENTRE = 'obs-area-centre'
+const LABEL = 'obs-area-label'
+export const AREA_LETTERS = ['A', 'B', 'C']
 const DEFAULT_RADIUS_KM = 5
 const EARTH_KM = 6371
 
@@ -30,35 +33,51 @@ export function circleRing(c: AreaCircle, steps = 96): [number, number][] {
     return ring
 }
 
-function data(c: AreaCircle | null): GeoJSON.FeatureCollection {
-    if (!c) return { type: 'FeatureCollection', features: [] }
+function data(circles: AreaCircle[]): GeoJSON.FeatureCollection {
     return {
         type: 'FeatureCollection',
-        features: [
-            { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [circleRing(c)] } },
-            { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } },
-        ],
+        features: circles.flatMap((c, i): GeoJSON.Feature[] => {
+            const ring = circleRing(c)
+            return [
+                { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } },
+                { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } },
+                // The letter sits on the ring's north point, clear of the centre.
+                { type: 'Feature', properties: { label: circles.length > 1 ? AREA_LETTERS[i] : '' }, geometry: { type: 'Point', coordinates: ring[0]! } },
+            ]
+        }),
     }
 }
 
 export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => void) {
     let armed = false
+    let target = 0
+    let shown: AreaCircle[] = []
     let start: { lat: number, lng: number } | null = null
-    function render(c: AreaCircle | null) {
+    /** The circles with the one being drawn in its slot. */
+    const withPreview = (c: AreaCircle) => { const out = [...shown]; out[target] = c; return out }
+    function render(circles: AreaCircle[]) {
+        shown = circles
+        draw(circles)
+    }
+    function draw(circles: AreaCircle[]) {
         const src = map.getSource(SOURCE) as mapboxgl.GeoJSONSource | undefined
-        if (src) { src.setData(data(c)); return }
+        if (src) { src.setData(data(circles)); return }
         if (!map.isStyleLoaded()) return
-        map.addSource(SOURCE, { type: 'geojson', data: data(c) })
+        map.addSource(SOURCE, { type: 'geojson', data: data(circles) })
         map.addLayer({ id: FILL, type: 'fill', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
             paint: { 'fill-color': chart.accent, 'fill-opacity': 0.06 } })
         map.addLayer({ id: LINE, type: 'line', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
             paint: { 'line-color': chart.accent, 'line-width': 1.6, 'line-dasharray': [3, 2] } })
         map.addLayer({ id: CENTRE, type: 'circle', source: SOURCE, filter: ['==', ['geometry-type'], 'Point'],
             paint: { 'circle-radius': 3, 'circle-color': chart.accent, 'circle-stroke-width': 1, 'circle-stroke-color': '#13161a' } })
+        map.addLayer({ id: LABEL, type: 'symbol', source: SOURCE, filter: ['has', 'label'],
+            layout: { 'text-field': ['get', 'label'], 'text-size': 13, 'text-anchor': 'bottom', 'text-offset': [0, -0.2], 'text-allow-overlap': true },
+            paint: { 'text-color': chart.accent, 'text-halo-color': '#13161a', 'text-halo-width': 1.5 } })
     }
 
-    function arm(on: boolean) {
+    function arm(on: boolean, index = shown.length) {
         armed = on
+        target = index
         map.getCanvas().style.cursor = on ? 'crosshair' : ''
     }
 
@@ -71,10 +90,10 @@ export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => v
         e.preventDefault()
         map.dragPan.disable()
         start = { lat: e.lngLat.lat, lng: e.lngLat.lng }
-        render({ ...start, radiusKm: 0.01 })
+        draw(withPreview({ ...start, radiusKm: 0.01 }))
     }
     function onMove(e: mapboxgl.MapMouseEvent | mapboxgl.MapTouchEvent) {
-        if (start) render({ ...start, radiusKm: radiusTo(e) })
+        if (start) draw(withPreview({ ...start, radiusKm: radiusTo(e) }))
     }
     function onUp(e: mapboxgl.MapMouseEvent | mapboxgl.MapTouchEvent) {
         if (!start) return
@@ -84,7 +103,7 @@ export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => v
         start = null
         map.dragPan.enable()
         arm(false)
-        render(c)
+        draw(withPreview(c))
         onDrawn(c)
     }
 

@@ -29,6 +29,14 @@ export interface ObsArea {
     depthMax: number
 }
 
+/** Areas the Area tab compares at once, stacked one chart each. */
+export const MAX_OBS_AREAS = 3
+
+function clampObsArea(a: ObsArea): ObsArea {
+    const depthMin = Math.max(0, Math.min(a.depthMin, a.depthMax));
+    return { ...a, radiusKm: Math.min(200, Math.max(0.1, a.radiusKm)), depthMin, depthMax: Math.max(depthMin, a.depthMax) };
+}
+
 /** Where the Area tab's observations sit, for the 3D view under its circle. */
 export interface ObsAreaMarker {
     lon: number
@@ -309,12 +317,16 @@ function createInitialState() {
         // click while already mid-redraw still fires the watcher.
         crossSectionRedrawToken: 0,
 
-        // Area tab: the drawn circle and depth range, the variable it reads,
-        // and a counter its "Redraw" button bumps to re-arm drawing (index.vue
-        // owns the map, as for the cross-section line).
-        obsArea: null as ObsArea | null,
+        // Area tab: up to MAX_OBS_AREAS circles (A, B, C) sharing one depth
+        // range and variable, and a counter its "Add"/"Redraw" buttons bump to
+        // re-arm drawing into `obsAreaDrawIndex` (an area to replace, or the
+        // end to add one; index.vue owns the map, as for the cross-section line).
+        obsAreas: [] as ObsArea[],
         obsAreaVariable: 'temperature',
         obsAreaDrawToken: 0,
+        obsAreaDrawIndex: 0,
+        // The area the 3D box, tilt and seafloor follow.
+        obsAreaFocus: 0,
         // The loaded observations' positions (AreaPanel), drawn inside the
         // circle's 3D cylinder; not shared in links.
         obsAreaMarkers: [] as ObsAreaMarker[],
@@ -391,6 +403,10 @@ export const useMainStore = defineStore('main', {
     state: (): MainStoreState => createInitialState(),
 
     getters: {
+        /** The area the 3D box, tilt and seafloor follow. */
+        focusedObsArea(state): ObsArea | null {
+            return state.obsAreas[state.obsAreaFocus] ?? null;
+        },
         // A *profiler* sensor (registry depth === -1) is the only kind that casts
         // through the whole water column, so it's the only kind with a "Sensor
         // depth" section to show. Centralised here rather than re-derived per
@@ -767,20 +783,38 @@ export const useMainStore = defineStore('main', {
             this.crossSectionRedrawToken++;
         },
 
-        setObsArea(area: ObsArea | null) {
-            if (area) {
-                const depthMin = Math.max(0, Math.min(area.depthMin, area.depthMax));
-                area = { ...area, radiusKm: Math.min(200, Math.max(0.1, area.radiusKm)), depthMin, depthMax: Math.max(depthMin, area.depthMax) };
-                if (!this.obsArea) trackEvent('obs_area_drawn', { radius_km: Math.round(area.radiusKm) });
+        /** Set area `index` (the end adds one, up to MAX_OBS_AREAS), or remove it with null. */
+        setObsArea(index: number, area: ObsArea | null) {
+            const areas = [...this.obsAreas];
+            index = Math.min(index, areas.length);
+            if (!area) {
+                areas.splice(index, 1);
+                this.obsAreaFocus = Math.max(0, Math.min(this.obsAreaFocus, areas.length - 1));
+            } else {
+                if (index >= MAX_OBS_AREAS) return;
+                if (index === areas.length) trackEvent('obs_area_drawn', { radius_km: Math.round(area.radiusKm), areas: index + 1 });
+                areas[index] = clampObsArea(area);
+                this.obsAreaFocus = index;
             }
-            this.obsArea = area;
+            this.obsAreas = areas;
+        },
+
+        /** The depth range is shared, so it applies to every area. */
+        setObsAreaDepth(depthMin: number, depthMax: number) {
+            this.obsAreas = this.obsAreas.map(a => clampObsArea({ ...a, depthMin, depthMax }));
+        },
+
+        focusObsArea(index: number) {
+            this.obsAreaFocus = index;
         },
 
         setObsAreaVariable(variable: string) {
             this.obsAreaVariable = variable;
         },
 
-        requestObsAreaRedraw() {
+        /** Arm drawing into area `index`: an existing one to redraw it, by default a new one. */
+        requestObsAreaRedraw(index = this.obsAreas.length) {
+            this.obsAreaDrawIndex = index;
             this.obsAreaDrawToken++;
         },
 

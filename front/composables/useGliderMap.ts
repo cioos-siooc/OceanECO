@@ -108,7 +108,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     let seafloorSeq = 0;
     let seafloorDeepestM = 0;
     function areaBbox(): [number, number, number, number] | null {
-        const a = mainStore.obsArea;
+        const a = mainStore.focusedObsArea;
         if (mainStore.activeBottomTab !== 'area' || !a) return null;
         const ring = circleRing(a, 32);
         const lons = ring.map(p => p[0]), lats = ring.map(p => p[1]);
