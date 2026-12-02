@@ -7,7 +7,10 @@
       <SegmentedControl v-model="sourceModel" :items="sourceItems" size="xs" aria-label="Analysis source" />
       <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Analysis" />
       <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
-      <UBadge v-if="contextLabel" size="xs" color="neutral" variant="subtle" class="rounded-full oe-num">{{ contextLabel }}</UBadge>
+      <CoordinateEntry v-if="source === 'model'" :points="mainStore.lastClickedMapPoint ? [mainStore.lastClickedMapPoint] : null" @apply="goToPoint">
+        <button type="button" class="ctx-edit" title="Go to coordinates"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ contextLabel || 'Enter coordinates' }}</button>
+      </CoordinateEntry>
+      <UBadge v-else-if="contextLabel" size="sm" color="neutral" variant="subtle" class="rounded-full">{{ contextLabel }}</UBadge>
       <div class="grow" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>
@@ -70,6 +73,8 @@ import Trend from './Trend.vue'
 import Climatology from './Climatology.vue'
 import Correlation from './Correlation.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import CoordinateEntry from '../ui/CoordinateEntry.vue'
+import type { LatLng } from '~/utils/coords'
 const seasonItems = [{ value: 'full_year', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
 const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', label: 'Extremes', title: 'Extreme and compound events' }, { value: 'trend', label: 'Trend' }, { value: 'climatology', label: 'Anomaly', title: 'Climatology anomaly' }, { value: 'correlation', label: 'Correlation' }]
 
@@ -121,6 +126,15 @@ const contextLabel = computed(() => {
   const pt = mainStore.lastClickedMapPoint
   return pt ? `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}` : ''
 })
+
+// Same as Explore's typed point: it replaces any sensor, so the source falls back to model.
+function goToPoint([p]: LatLng[]) {
+  mainStore.setSelectedSensor(null)
+  mainStore.selectGlider(null)
+  mainStore.selectCast(null)
+  mainStore.setLastClickedMapPoint(p!)
+  mainStore.setMapCenter(p!)
+}
 
 const location = computed<AnalysisLocation | null>(() => {
   if (source.value === 'sensor') return sensorInfo.value ? { sensorId: sensorInfo.value.id } : null
