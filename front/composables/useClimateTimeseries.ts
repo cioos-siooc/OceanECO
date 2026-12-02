@@ -4,6 +4,8 @@ import { createRequestCache } from './useRequestCache';
 import { useVariableRegistry } from './useVariableRegistry';
 
 type ClimateTimeseriesParams = {
+    /** Model source; only sources with the climatology capability have one. */
+    source: string;
     variable: string;
     lat: number;
     lon: number;
@@ -37,6 +39,7 @@ export async function fetchClimateTimeseries(params: ClimateTimeseriesParams) {
 
     const key = JSON.stringify(params);
     const raw = await cache.fetch(key, () => axios.post(`${apiBaseUrl}/extract_climateTimeseries`, {
+        source: params.source,
         var: params.variable,
         lat: params.lat,
         lon: params.lon,

@@ -34,6 +34,7 @@ import { useMainStore } from '../stores/main';
 import { useVariableRegistry } from '~~/composables/useVariableRegistry';
 import { csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport';
 import { describeObsFilter, matchesTime, matchingIntervals } from '@/utils/obsFilter';
+import { useModelSource } from '~~/composables/useModelSource';
 
 // The two vertical markers on the time axis: "Now" is context (muted, dashed),
 // "Map" is the instant the raster shows, so it takes the accent.
@@ -50,6 +51,7 @@ const MAP_MARK = {
 const OUTSIDE_PERIOD_FILL = chartPalette.outsidePeriod;
 const MAX_PERIOD_BANDS = 400;
 const mainStore = useMainStore();
+const { isForecast } = useModelSource();
 const { displayUnit, variableDecimals, formatDisplayValue } = useVariableRegistry();
 
 const chartContainer = ref<HTMLDivElement | null>(null);
@@ -623,6 +625,20 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
             lineStyle: { width: 1.5, color: mainStore.colors.observation.line },
             itemStyle: { color: mainStore.colors.observation.line },
             z: 4
+        });
+    }
+
+    // A forecast model's future is shaded and labelled, so it isn't read as a hindcast.
+    const nowMs = Date.now();
+    if (modelData && isForecast(nowMs + 1) && endLocal.valueOf() > nowMs) {
+        seriesArr.push({
+            name: '_forecast', type: 'line', data: [], silent: true, z: 1,
+            markArea: {
+                silent: true,
+                itemStyle: { color: chartPalette.forecast },
+                label: { show: true, position: 'insideTopLeft', color: chartPalette.text, fontSize: 10 },
+                data: [[{ name: 'Forecast', xAxis: moment.tz(Math.max(nowMs, startLocal.valueOf()), tz).format() }, { xAxis: endLocal.format() }]],
+            },
         });
     }
 

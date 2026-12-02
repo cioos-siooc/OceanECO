@@ -23,6 +23,8 @@ export type PointSnapshot = {
 };
 
 export type PointSnapshotParams = {
+    /** Model source, e.g. 'SalishSeaCast'. */
+    source: string;
     lat: number;
     lon: number;
     /** The map's model depth. */
@@ -38,8 +40,8 @@ export type PointSnapshotParams = {
 const cache = createRequestCache<PointSnapshot>(1_200_000);
 
 /**
- * POSTs to /pointSnapshot — every variable at one point: the model's eight
- * at the map's depth, plus the selected sensor's own variables, each over the
+ * POSTs to /pointSnapshot — every variable at one point: each of the
+ * source's model variables at the map's depth, plus the selected sensor's own variables, each over the
  * trailing `hours` ending at `to`. Values come back in canonical units.
  */
 export async function fetchPointSnapshot(params: PointSnapshotParams, signal?: AbortSignal): Promise<PointSnapshot> {
@@ -47,7 +49,7 @@ export async function fetchPointSnapshot(params: PointSnapshotParams, signal?: A
     const key = JSON.stringify(params);
     return cache.fetch(key, async () => {
         const r = await axios.post(`${apiBaseUrl}/pointSnapshot`, {
-            source: 'SalishSeaCast',
+            source: params.source,
             lat: params.lat,
             lon: params.lon,
             depth: params.depth,

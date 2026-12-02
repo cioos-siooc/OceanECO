@@ -87,6 +87,7 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
 import { ref, computed, watch } from 'vue'
 import moment from 'moment'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
+import { useModelSource } from '~~/composables/useModelSource'
 import { fetchCrossSection, type CrossSectionResponse } from '~~/composables/useCrossSectionFetch'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
@@ -117,6 +118,7 @@ const binModeItems = computed(() => AVAILABLE_MODES.map(m => ({ value: m, label:
 const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
+const { sourceLabel } = useModelSource()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
 
 const line = computed(() => mainStore.crossSectionLine)
@@ -235,7 +237,7 @@ const csvContext = computed<CsvContext | null>(() => {
   if (!varId.value || !line.value?.length) return null
   return {
     source: 'model',
-    sourceLabel: 'SalishSeaCast model',
+    sourceLabel: `${sourceLabel()} model`,
     variable: varId.value,
     variableName: varName.value,
     unit: displayUnit(varId.value),

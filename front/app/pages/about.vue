@@ -79,6 +79,7 @@ href="https://www.cioospacific.ca/" target="_blank" rel="noopener noreferrer"
                                 <div class="p-3 w-full">
                                     <div class="flex flex-col gap-6">
                                         <about-ssc />
+                                        <about-liveocean />
                                         <about-nonna />
                                     </div>
                                 </div>

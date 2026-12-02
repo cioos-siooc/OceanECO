@@ -5,10 +5,10 @@
          beside a model level at 441.5 m looks like a contradiction rather
          than two different things. This box only ever describes the raster
          layer the map is painting. -->
-    <div class="readout__head">Map layer · {{ selectedVariable.source }}</div>
+    <div class="readout__head">Map layer · {{ sourceLabel() }}</div>
     <div class="readout__grid oe-tnum">
       <span class="k">Field</span><span>{{ variableLabel(selectedVariable.var) }}</span>
-      <span class="k">Time</span><span>{{ formattedDt }}</span>
+      <span class="k">Time</span><span>{{ formattedDt }}<span v-if="forecast" class="readout__fc" title="Forecast: a model prediction for a time still to come">forecast</span></span>
       <span class="k">Depth</span><span>{{ selectedVariable.depth }}{{ selectedVariable.depth && !isNaN(Number(selectedVariable.depth)) ? ' m' : '' }}</span>
       <!-- The layer is as empty as the chart at a point the model does not
            reach; saying so here stops the depth above from looking like a
@@ -32,8 +32,10 @@ import { useMainStore } from '../stores/main'
 
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { utc2pst } from '~~/composables/useUTC2PST'
+import { useModelSource } from '~~/composables/useModelSource'
 const mainStore = useMainStore();
 const { variableLabel } = useVariableRegistry()
+const { sourceLabel, isForecast } = useModelSource()
 
 ////////////////////////////////////// COMPUTED //////////////////////////////////////
 
@@ -45,6 +47,8 @@ const selectedVariable = computed(() => mainStore.selected_variable);
 const outsideDomain = computed(() => mainStore.modelDomain?.inDomain === false);
 
 const mapLayerLoading = computed(() => mainStore.mapLayerLoading);
+
+const forecast = computed(() => isForecast(selectedVariable.value.dt?.valueOf()));
 
 // selected_variable.dt is a real model instant in hourly mode (PST display
 // makes sense there), but a UTC calendar-day/month bin start in daily/monthly
@@ -74,6 +78,14 @@ const formattedDt = computed(() => {
   border: 1px solid var(--ui-border);
   font-size: 11.5px;
   color: var(--ui-text);
+}
+
+.readout__fc {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--oe-warn);
+  color: var(--oe-warn);
+  font-size: 10px;
 }
 
 .readout__head {

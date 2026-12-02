@@ -32,7 +32,9 @@ import moment from 'moment';
 
 import { useMainStore } from '../stores/main'
 import { addBins, floorToBin } from '~~/composables/useTimeDepthWindow'
+import { useModelSource } from '~~/composables/useModelSource'
 const mainStore = useMainStore();
+const { stepHours } = useModelSource();
 
 ////////////////////////////////////  PROPS & STATE  ///////////////////////////////////
 
@@ -61,7 +63,10 @@ const dts = computed(() => {
 // ExplorePanel's own toggle — since these controls have no window/coverage
 // of their own to derive it from.
 const binMode = computed(() => mainStore.exploreBinMode);
-const unitLabel = computed(() => ({ hourly: 'hour', daily: 'day', monthly: 'month' }[binMode.value]));
+// Hourly mode steps between real outputs: 4 h apart for LiveOcean.
+const unitLabel = computed(() => binMode.value === 'hourly' && stepHours() > 1
+  ? `${stepHours()}-hour step`
+  : { hourly: 'hour', daily: 'day', monthly: 'month' }[binMode.value]);
 
 ///////////////////////////////////  METHODS  ///////////////////////////////////
 

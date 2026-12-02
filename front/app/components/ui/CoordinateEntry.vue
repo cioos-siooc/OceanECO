@@ -36,6 +36,9 @@
 import { ref, watch, useId } from 'vue'
 import { MAP_BOUNDS } from '@/config/app'
 import { parseLatLngLines, type LatLng } from '@/utils/coords'
+import { useModelSource } from '~~/composables/useModelSource'
+
+const { unionBounds } = useModelSource()
 
 const props = withDefaults(defineProps<{
   points: LatLng[] | null
@@ -58,10 +61,16 @@ watch(open, (o) => {
   text.value = (props.points ?? []).map(p => `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`).join('\n')
 })
 
-const [[west, south], [east, north]] = MAP_BOUNDS
-const inBounds = (p: LatLng) => p.lat >= south && p.lat <= north && p.lng >= west && p.lng <= east
+// Every model's domain (LiveOcean's reaches past SalishSeaCast's), rounded
+// outwards for the message; the initial map extent until /variables loads.
+function extent() {
+  const [w, s, e, n] = unionBounds.value ?? [MAP_BOUNDS[0][0], MAP_BOUNDS[0][1], MAP_BOUNDS[1][0], MAP_BOUNDS[1][1]]
+  return { west: Math.floor(w * 10) / 10, south: Math.floor(s * 10) / 10, east: Math.ceil(e * 10) / 10, north: Math.ceil(n * 10) / 10 }
+}
 
 function apply() {
+  const { west, south, east, north } = extent()
+  const inBounds = (p: LatLng) => p.lat >= south && p.lat <= north && p.lng >= west && p.lng <= east
   const r = parseLatLngLines(text.value)
   if ('badLine' in r) {
     error.value = props.multi ? `Line ${r.badLine} isn't a coordinate: "${r.text}"` : `Not a coordinate: "${r.text}"`

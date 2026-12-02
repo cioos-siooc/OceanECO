@@ -141,6 +141,34 @@ export function sensorMatches(
     return true;
 }
 
+/** One `/variables` entry: a variable of one model source, carrying that
+ *  source's metadata (label, step, forecast, capabilities) too. */
+export interface VariableMeta {
+    var: string
+    name: string
+    short?: string
+    source: string
+    sourceLabel?: string
+    /** Epoch ms of every instant the source has, ascending. */
+    dts: number[]
+    colormap: string | null
+    colormapMin: number
+    colormapMax: number
+    /** Model levels in metres; -1 is the bottom layer. */
+    depths: number[]
+    precision: number
+    bounds: [number, number, number, number]
+    alt_units?: Array<{ unit: string, scale: number, offset?: number }>
+    /** Hours between model outputs (1 SalishSeaCast, 4 LiveOcean). */
+    stepHours?: number
+    /** A forecast model: instants after now are forecast. */
+    forecast?: boolean
+    /** Newest run behind the instants (forecast models). */
+    runDate?: string | null
+    /** Features its record supports; absent means yes. */
+    capabilities?: { climatology?: boolean, trend?: boolean }
+}
+
 export function formatDepthLabel(depth: number): string {
     return depth === -1 ? 'bottom' : depth.toFixed(1);
 }
@@ -170,7 +198,7 @@ function createInitialState() {
         },
 
         dfnDays: 14, // days from now for climate timeseries
-        variables: [] as Array<{ var: string, name: string, short?: string, source: string, dts: number[], colormap: string | null, colormapMin: number, colormapMax: number, depths: number[], precision: number, bounds: [number, number, number, number], alt_units?: Array<{ unit: string, scale: number, offset?: number }> }>,
+        variables: [] as VariableMeta[],
         selected_variable: { var: '', source: '', dt: null as moment.Moment | null, depth: null as string | null, depth_nc: null as number | null, precision: null as number | null, colormap: null as string | null, colormapMin: null as number | null, colormapMax: null as number | null, colormapStops: [null, null, null] as (number | null)[] },
 
         // var -> chosen display unit. Absent means "show the canonical unit"
@@ -482,7 +510,7 @@ export const useMainStore = defineStore('main', {
     },
 
     actions: {
-        setVariables(vars: Array<{ var: string, name: string, source: string, dts: number[], colormap: string | null, colormapMin: number, colormapMax: number, depths: number[], precision: number, bounds: [number, number, number, number] }>) {
+        setVariables(vars: VariableMeta[]) {
             this.variables = vars;
         },
 
@@ -716,7 +744,7 @@ export const useMainStore = defineStore('main', {
             // the model's currently-selected depth is left untouched.
             if (depth !== -1) {
                 const variable = this.selected_variable.var;
-                const depthsArray = this.variables.find((v) => v.var === variable)?.depths;
+                const depthsArray = this.variables.find((v) => v.source === this.selected_variable.source && v.var === variable)?.depths;
                 const closestDepth = depthsArray
                     ? [...depthsArray].sort((a, b) => Math.abs(a - depth) - Math.abs(b - depth))
                     : [];

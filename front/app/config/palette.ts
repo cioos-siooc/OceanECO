@@ -42,6 +42,8 @@ export const chart = {
     clim: '#b5615f',
     // Daytime stretches on hourly charts (v1's warm tint).
     day: 'rgba(255,255,0,0.05)',
+    // A forecast model's future, from now to the chart's end (labelled "Forecast").
+    forecast: 'rgba(255,255,255,0.05)',
     // Laid over a chart's stretches outside the observation period, dimming the data there.
     outsidePeriod: 'rgba(19,22,26,0.62)',
     // One per instrument when a sensor's instruments are compared; the first

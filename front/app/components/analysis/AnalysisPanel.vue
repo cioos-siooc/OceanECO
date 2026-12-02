@@ -60,6 +60,7 @@ v-else-if="activeTab === 'correlation'"
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useMainStore } from '../../stores/main'
+import { useModelSource } from '~~/composables/useModelSource'
 import { fetchAnalysisSeries, type SeriesPoint, type AnalysisLocation } from '~~/composables/useAnalysisFetch'
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
@@ -87,6 +88,7 @@ const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', 
 const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
+const { sourceLabel: modelLabel } = useModelSource()
 
 const source = computed(() => mainStore.analysisSource)
 const hasSensor = computed(() => !!mainStore.selectedSensor?.id)
@@ -180,7 +182,7 @@ const csvContext = computed<CsvContext | null>(() => {
     source: source.value,
     sourceLabel: source.value === 'sensor'
       ? `sensor — ${sensorInfo.value?.name ?? ''}`
-      : 'SalishSeaCast model',
+      : `${modelLabel()} model`,
     sourceUrl: source.value === 'sensor' ? sensorSourceUrl(sensorInfo.value) : null,
     variable: variable.value,
     variableName: varName.value,

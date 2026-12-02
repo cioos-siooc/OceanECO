@@ -62,6 +62,7 @@ import * as echarts from '@/utils/echarts'
 import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../../stores/main'
+import { useModelSource } from '~~/composables/useModelSource'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import {
@@ -93,6 +94,7 @@ const seasonItems = [{ value: 'all', label: 'All' }, { value: 'mam', label: 'MAM
 const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
+const { sourceLabel: modelLabel } = useModelSource()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
 const varUnit = computed(() => displayUnit(mainStore.selected_variable.var))
 // Chart readouts (tooltips) round to the selected variable's own precision; the
@@ -208,7 +210,7 @@ const csvContext = computed<CsvContext | null>(() => {
   const dates = rawData.value.map(p => p.date)
   return {
     source: 'comparison',
-    sourceLabel: `SalishSeaCast model vs sensor — ${sensorName.value}`,
+    sourceLabel: `${modelLabel()} model vs sensor — ${sensorName.value}`,
     sourceUrl: sensorSourceUrl(sensorInfo.value),
     variable: mainStore.selected_variable.var,
     variableName: varName.value,

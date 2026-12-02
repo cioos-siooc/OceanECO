@@ -27,7 +27,7 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
       icon="i-mdi-map-marker-off-outline"
       class="mb-2 shrink-0"
       close
-      title="Outside the SalishSeaCast model domain"
+      :title="`Outside the ${sourceLabel()} model domain`"
       :description="`This sensor sits ${outOfDomain.distanceKm.toFixed(0)} km from the nearest model cell, so there is no model section to compare against.`"
       @update:open="outOfDomainDismissed = true"
     />
@@ -67,6 +67,7 @@ ref="sensorPanel" label="SENSOR &#183; BINNED" :depths="shownDepths" :values="sh
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
+import { useModelSource } from '~~/composables/useModelSource'
 import { fetchDepthProfile, asOutsideDomainError, type DepthProfileResponse, type OutsideDomainError, dataDepthCount } from '~~/composables/useDepthProfileFetch'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
@@ -89,6 +90,7 @@ const binModeItems = computed(() => AVAILABLE_MODES.map(m => ({ value: m, label:
 const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
+const { sourceLabel } = useModelSource()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
 
 const sensorInfo = computed(() => mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id) ?? null)

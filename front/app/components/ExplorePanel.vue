@@ -80,10 +80,10 @@
         icon="i-mdi-map-marker-off-outline"
         class="mb-2 shrink-0"
         close
-        :title="`Outside the SalishSeaCast model domain (nearest model cell is ${outOfDomain.distanceKm.toFixed(0)} km away)`"
+        :title="`Outside the ${sourceLabel()} model domain (nearest model cell is ${outOfDomain.distanceKm.toFixed(0)} km away)`"
         :description="sensorMeta
           ? `No model values here — the chart shows ${sensorMeta.name} only, at its own depth of ${sensorMeta.depthLabel}.`
-          : 'No model values here. Pick a point inside the Salish Sea, or select a sensor at this location.'"
+          : `No model values here. Pick a point inside the ${sourceLabel()} domain, or select a sensor at this location.`"
         @update:open="outOfDomainDismissed = true"
       />
 
@@ -172,6 +172,7 @@ import { fetchDepthProfile, parseCoverageBound, asOutsideDomainError, type Depth
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { BIN_CONFIG, useTimeDepthWindow, toApiIso, binSeries, floorToBin, nearestLevelIdx, type BinMode } from '~~/composables/useTimeDepthWindow'
 import { fetchClimateTimeseries } from '~~/composables/useClimateTimeseries'
+import { useModelSource } from '~~/composables/useModelSource'
 import { getSensorTimeseries, sensorInstruments } from '~~/composables/useSensorTimeseries'
 import { useViewState } from '~~/composables/useViewState'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
@@ -225,6 +226,7 @@ function goToPoint([p]: LatLng[]) {
   mainStore.setMapCenter(p!)
 }
 const source = computed(() => mainStore.selected_variable.source)
+const { sourceLabel, hasCapability, stepHours } = useModelSource()
 const varId = computed(() => mainStore.selected_variable.var)
 const varMeta = computed(() => mainStore.variables.find(v => v.source === source.value && v.var === varId.value) ?? null)
 const varName = computed(() => varMeta.value?.name || varId.value || 'Variable')
@@ -264,6 +266,10 @@ const binMode = computed<BinMode>({
 // own timestamp list — always a valid instant to anchor the first window at —
 // and leave the floor open.
 const coverage = ref<{ from: Date | null, to: Date | null }>({ from: null, to: null })
+// Another model's record says nothing about this one's: cleared before the
+// window resets to latest (flush 'sync' runs ahead of that 'pre' watcher), so
+// the reset lands on the new source's own latest instant.
+watch(source, () => { coverage.value = { from: null, to: null } }, { flush: 'sync' })
 const latestKnownDt = computed(() => {
   const dts = varMeta.value?.dts
   const last = dts?.length ? dts[dts.length - 1] : null
@@ -465,7 +471,21 @@ const activeGrid = computed(() => showingSensor.value ? sensorGrid.value! : grid
 // column (a 30 m inlet) fills the panel instead of the top of a 0–442 m axis.
 const shownDepthCount = computed(() => dataDepthCount(depths.value.length, activeGrid.value))
 const shownDepths = computed(() => depths.value.slice(0, shownDepthCount.value))
-const shownGrid = computed(() => activeGrid.value?.slice(0, shownDepthCount.value) ?? [])
+// A model with a longer step than the hourly bins (LiveOcean, 4 h) paints each
+// output across the bins up to its next one, instead of 1-hour slivers.
+const shownGrid = computed(() => {
+  const rows = activeGrid.value?.slice(0, shownDepthCount.value) ?? []
+  const step = binMode.value === 'hourly' && !showingSensor.value ? stepHours() : 1
+  if (step === 1) return rows
+  const starts = binStarts.value
+  return rows.map(row => {
+    let held: number | null = null
+    return row.map((v, bi) => {
+      if (starts[bi]!.getUTCHours() % step === 0) held = v
+      return v ?? held
+    })
+  })
+})
 const emptyCellLabel = computed(() => showingSensor.value ? 'no cast in this bin' : 'no model data (below seabed)')
 
 
@@ -767,7 +787,7 @@ const csvContext = computed<CsvContext | null>(() => {
   const sensor = mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id)
   return {
     source: showingSensor.value ? 'sensor' : 'model',
-    sourceLabel: showingSensor.value ? `sensor — ${sensor?.name ?? ''}` : 'SalishSeaCast model',
+    sourceLabel: showingSensor.value ? `sensor — ${sensor?.name ?? ''}` : `${sourceLabel()} model`,
     sourceUrl: showingSensor.value ? sensorSourceUrl(sensor) : null,
     variable: varId.value,
     variableName: varName.value,
@@ -924,13 +944,20 @@ async function updateLineChart() {
   // window's values on the new window's axis (seen when opening a share link).
   const seq = ++lineSeq
   const d = selectedDepthIdx.value
+  // Hourly bins over a model with a longer step (LiveOcean, 4 h) hold a value
+  // only on its steps; the bins between are dropped so the line joins its
+  // outputs, while a missing output still breaks it.
+  const step = binMode.value === 'hourly' ? stepHours() : 1
+  const bins = binStarts.value.map((b, bi) => ({ b, v: grid.value[d]?.[bi] ?? null }))
+    .filter(({ b, v }) => v != null || b.getUTCHours() % step === 0)
   const model = {
-    time: binStarts.value.map(b => b.toISOString()),
-    value: binStarts.value.map((_, bi) => grid.value[d]?.[bi] ?? null),
+    time: bins.map(({ b }) => b.toISOString()),
+    value: bins.map(({ v }) => v),
   }
 
   let clim: any = null
-  if (point.value && depths.value[d] != null) {
+  // A source whose record is too short (LiveOcean) has no climatology.
+  if (point.value && depths.value[d] != null && hasCapability('climatology')) {
     try {
       // Pad a day on each side: the API places each calendar day's point at
       // noon UTC (extract_climate_timeseries.py), but the chart's axis bounds
@@ -939,6 +966,7 @@ async function updateLineChart() {
       // can land inside the local window instead of past its edge, so the
       // band/mean line stops short of the axis instead of running to it.
       const resp = await fetchClimateTimeseries({
+        source: source.value,
         variable: varId.value,
         lat: point.value.lat,
         lon: point.value.lng,

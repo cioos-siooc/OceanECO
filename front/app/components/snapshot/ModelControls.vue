@@ -37,6 +37,7 @@ id="depth-select" v-model="selectedDepth" :items="depths" label-key="title" valu
     <template #content>
       <div class="p-5">
         <about-ssc v-if="selectedSource === 'SalishSeaCast'" />
+        <about-liveocean v-else-if="selectedSource === 'LiveOcean'" />
         <about-nonna v-else-if="selectedSource === 'NONNA'" />
       </div>
     </template>
@@ -47,17 +48,20 @@ id="depth-select" v-model="selectedDepth" :items="depths" label-key="title" valu
 import { computed, ref } from 'vue'
 import moment from 'moment-timezone'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
+import { useModelSource } from '~~/composables/useModelSource'
 
 const mainStore = useMainStore()
+const { sourceLabel, sources: modelSources } = useModelSource()
 const showSourceInfo = ref(false)
 
 const variables = computed(() => mainStore.variables)
 const selectedVariable = computed(() => mainStore.selected_variable)
 
-// Models that carry the current field. With one model this is a one-item menu,
-// kept so a second (e.g. LiveOcean) only has to appear in /variables.
+// Every model. Switching keeps the field, depth and instant as close as the
+// new model allows (see selectedSource), falling back to temperature for a
+// field it lacks (LiveOcean's nitrate on SalishSeaCast).
 const sourceItems = computed(() => {
-  const sources = variables.value.filter(v => v.var === selectedVariable.value.var).map(v => ({ source: v.source, label: v.source }))
+  const sources = modelSources.value.map(v => ({ source: v.source, label: sourceLabel(v.source) }))
   if (sources.length && !sources.some(s => s.source === selectedVariable.value.source)) {
     mainStore.updateSelectedVariable({ source: sources[0]!.source })
   }
@@ -68,6 +72,7 @@ const selectedSource = computed({
   get() { return selectedVariable.value.source },
   set(v: string) {
     const variable = variables.value.find(x => x.source === v && x.var === selectedVariable.value.var)
+      ?? variables.value.find(x => x.source === v && x.var === 'temperature')
     const depths = variable?.depths ?? []
 
     // Keep the depth and instant as close as the new model allows.
@@ -93,6 +98,7 @@ const selectedSource = computed({
       depth_nc: newDepthNc,
       dt: newDt,
     })
+    if (variable && variable.var !== selectedVariable.value.var) mainStore.selectVariable(variable.var)
   },
 })
 

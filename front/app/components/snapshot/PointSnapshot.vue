@@ -67,6 +67,7 @@ const params = computed(() => {
   const sv = mainStore.selected_variable
   if (!point.value || sv.depth_nc == null || windowEnd.value == null) return null
   return {
+    source: sv.source,
     lat: point.value.lat,
     lon: point.value.lng,
     depth: sv.depth_nc,
@@ -108,7 +109,7 @@ const outsideDomain = computed(() => !!data.value?.modelError)
 
 const modelDepthLabel = computed(() => {
   const d = data.value?.model?.depth ?? mainStore.selected_variable.depth_nc
-  return d == null ? '' : `${formatDepthLabel(d)} m`
+  return d == null ? '' : d === -1 ? 'bottom' : `${formatDepthLabel(d)} m`
 })
 
 const sensorName = computed(() => selectedSensor.value?.name ?? '')
