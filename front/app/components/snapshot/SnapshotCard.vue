@@ -7,7 +7,7 @@
     :title="`Show ${label} on the map and chart`"
     @click="$emit('select')"
   >
-    <span class="card__name"><b>{{ short }}</b><span v-if="unit">{{ unit }}</span></span>
+    <span class="card__name"><b>{{ label }}</b><span v-if="unit">{{ unit }}</span></span>
     <span class="card__vals oe-num">
       <span class="card__model" :title="`Model at ${modelDepthLabel}`">{{ modelText }}</span>
       <template v-if="sensorSelected">
@@ -30,7 +30,6 @@ import { chart as chartPalette } from '@/config/palette'
  * shared scale (so a gap between the lines is a real difference).
  */
 const props = defineProps<{
-  short: string
   label: string
   unit: string
   active: boolean
@@ -121,6 +120,9 @@ defineExpose({ resize: () => chart?.resize() })
 }
 
 .card__name b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 500;
   color: var(--ui-text);
 }

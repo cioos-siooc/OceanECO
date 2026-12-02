@@ -39,7 +39,7 @@ import SnapshotCard from './SnapshotCard.vue'
 import ModelControls from './ModelControls.vue'
 
 const mainStore = useMainStore()
-const { variableLabel, variableShort, displayUnit, toDisplayValue, formatDisplayValue } = useVariableRegistry()
+const { variableLabel, displayUnit, toDisplayValue, formatDisplayValue } = useVariableRegistry()
 
 const hours = 72
 
@@ -151,7 +151,6 @@ const cards = computed(() => varIds.value.map(varId => {
   return {
     varId,
     props: {
-      short: variableShort(varId),
       label: variableLabel(varId),
       unit: displayUnit(varId),
       active: mainStore.selected_variable.var === varId,

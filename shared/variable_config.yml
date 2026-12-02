@@ -15,7 +15,7 @@
 # with Postgres fields.precision).
 #
 # short: a compact label (≤6 chars) for dense spots — the sensor list's
-# variable line and the point snapshot's cards. Falls back to `name`.
+# variable line and compound Extremes columns. Falls back to `name`.
 #
 # name: the variable's display label, and the single source of truth for it.
 # The frontend renders this verbatim everywhere a variable is named — map

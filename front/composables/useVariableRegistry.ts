@@ -43,7 +43,7 @@ export function useVariableRegistry() {
     }
 
     // var -> compact label (config `short`, e.g. "Temp", "DO", "Ω arag") for
-    // dense spots like the sensor list and the point snapshot. Falls back to
+    // dense spots like the sensor list. Falls back to
     // the full label.
     const shorts = computed(() => {
         const map = new Map<string, string>();
