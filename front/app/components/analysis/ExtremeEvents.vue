@@ -10,7 +10,7 @@
               Flags days past each threshold: the 90th (above) or 10th (below) percentile of a day-of-year
               climatological baseline (marine-heatwave-style methodology), or a fixed value. Merges nearby runs
               and keeps events lasting at least the minimum duration.
-              <p class="mt-2">Add variables to find compound events: only days when every condition holds count.</p>
+              <p class="mt-2">Add a second variable to find compound events: only days when both conditions hold count.</p>
             </div>
           </template>
         </UPopover>
@@ -105,7 +105,7 @@ import {
 
 const thresholdModeItems = [{ value: 'percentile', label: 'Percentile' }, { value: 'fixed', label: 'Fixed value' }]
 const directionItems = [{ value: 'above', label: 'Above (high)' }, { value: 'below', label: 'Below (low)' }]
-const MAX_CONDITIONS = 3
+const MAX_CONDITIONS = 2
 const LINE_COLORS = ['#58d9f9', ...chartPalette.instruments.slice(1)]
 
 const VIEW_SCOPE = 'analysis.extremes'
@@ -153,7 +153,12 @@ const maxGapDays = field('maxGapDays', 2)
 // mode and keep old share links working); the rest are added variables, all of
 // which must hold on the same day.
 type Cond = { variable: string; direction: 'above' | 'below'; mode: 'percentile' | 'fixed'; fixed: number }
-const extras = field<Cond[]>('extra', [])
+const storedExtras = field<Cond[]>('extra', [])
+// Older share links may carry more conditions than are allowed now.
+const extras = computed<Cond[]>({
+  get: () => storedExtras.value.slice(0, MAX_CONDITIONS - 1),
+  set: (v) => { storedExtras.value = v },
+})
 const conds = computed<Cond[]>(() => [
   { variable: props.variable, direction: direction.value, mode: thresholdMode.value, fixed: fixedThreshold.value },
   ...extras.value,
