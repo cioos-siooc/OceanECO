@@ -544,10 +544,23 @@ function meanSeries(v: string, i: number): echarts.SeriesOption[] {
   ]
 }
 
-/** The variable's map colormap, else a plain sequential ramp. */
+/** True when this pane plots the map's field, so Depth reads off the map's colorbar. */
+const onMapVariable = computed(() => variable.value === mainStore.selected_variable.var)
+
+/** The map's palette when on its field, else the variable's default colormap, else a plain sequential ramp. */
 const depthColors = computed(() => {
-  const name = mainStore.variables.find(v => v.var === variable.value)?.colormap
+  const name = onMapVariable.value ? mainStore.selected_variable.colormap : mainStore.variables.find(v => v.var === variable.value)?.colormap
   return resolveColormap(mainStore.colormaps, name)?.stops.map(s => s[1]) ?? ['#0d366b', '#3987e5', '#cde2fb']
+})
+
+/** The map's colorbar range (display units) when on its field, else the data's extent. */
+const depthRange = computed((): [number, number] | null => {
+  const { colormapMin: lo, colormapMax: hi } = mainStore.selected_variable
+  if (onMapVariable.value && lo != null && hi != null) {
+    const min = show(variable.value, lo), max = show(variable.value, hi)
+    if (min != null && max != null) return [min, max]
+  }
+  return sharedValues.value
 })
 
 function depthSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
@@ -595,7 +608,7 @@ const sharedValues = computed(() => {
 const sharedMaxDepth = computed(() => extent(loaded.value.flatMap(d => d.points.depth))?.[1] ?? null)
 
 function depthVisualMap() {
-  const [min, max] = sharedValues.value ?? [0, 1]
+  const [min, max] = depthRange.value ?? [0, 1]
   return {
     type: 'continuous', dimension: 3, min, max: max > min ? max : min + 1, calculable: true, precision: 2,
     right: 4, top: 'middle', itemHeight: 120, itemWidth: 10, textStyle: { fontSize: 10 },
@@ -692,7 +705,7 @@ function render() {
   areas.value.forEach((_, i) => renderOne(i))
 }
 
-watch([shown, view, variable, showModel, depthColors, squeeze, () => areas.value.length, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
+watch([shown, view, variable, showModel, depthColors, depthRange, squeeze, () => areas.value.length, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
 // The pane is v-show'd: measure again once it's on screen.
 watch(() => props.active, (on) => { if (on) nextTick(() => charts.forEach(c => c?.resize())) })
 
