@@ -376,6 +376,9 @@ watch(windowEnd, (d) => mainStore.setExploreWindowEnd(d.getTime()), { immediate:
 // ── DATA ──────────────────────────────────────────────────────────────────────
 const grid = ref<(number | null)[][]>([])
 const sensorGrid = ref<(number | null)[][] | null>(null)
+// The bottom layer at this cell, per bin; plotted when the map is at "bottom".
+const bottomRow = ref<(number | null)[]>([])
+const atBottom = computed(() => mainStore.selected_variable.depth_nc === -1)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 
@@ -514,6 +517,10 @@ function applyResponse(resp: DepthProfileResponse) {
   })
   grid.value = next
   sensorGrid.value = nextSensor
+  bottomRow.value = starts.map((b) => {
+    const ti = timeIndex.get(b.getTime())
+    return ti == null ? null : (resp.bottom?.[ti] ?? null)
+  })
 
   gridCell.value = resp.grid ?? null
   mainStore.setModelDomainStatus({ inDomain: true, distanceKm: resp.grid?.distanceKm ?? null })
@@ -708,19 +715,41 @@ function cellTooltip(binIdx: number, depthIdx: number, value: number | null): st
 // ── DEPTH SELECTION — two-way with the map's own depth control, so picking a
 // level here re-renders the raster layer at that depth and vice versa. ────────
 const selectedDepthIdx = ref(0)
+const selectedRow = computed(() => atBottom.value ? bottomRow.value : (grid.value[selectedDepthIdx.value] ?? []))
 const depthLabel = computed(() => {
+  if (atBottom.value) return 'bottom'
   const d = depths.value[selectedDepthIdx.value]
   return d != null ? `${d.toFixed(d < 10 ? 1 : 0)} m` : '—'
 })
-const depthHasData = computed(() => (grid.value[selectedDepthIdx.value] ?? []).some(v => v != null))
+const depthHasData = computed(() => selectedRow.value.some(v => v != null))
+
+// A mooring snaps to the nearest model level, which on a coarse z-level grid
+// (LiveOcean: 100 m, then 500 m) can lie under the seabed at its cell — the
+// Barkley Upper Slope mooring at 397 m snapped to 500 m where the cell is
+// 400 m deep. The water just above the seabed is the like-for-like comparison,
+// so move the map there, once per sensor so a level picked afterwards sticks.
+let bottomSnappedFor: string | null = null
+function snapSensorToBottom() {
+  const sel = mainStore.selectedSensor
+  if (!sel?.id || sel.depth === -1 || bottomSnappedFor === sel.id || atBottom.value) return
+  if (depthHasData.value || !bottomRow.value.some(v => v != null)) return
+  bottomSnappedFor = sel.id
+  mainStore.snackMessages.push({
+    color: 'warning',
+    text: `Map layer moved to the bottom — ${depthLabel.value} is under the seabed at this sensor's model cell`,
+  })
+  mainStore.updateSelectedVariable({ depth: formatDepthLabel(-1), depth_nc: -1 })
+}
+watch([depthHasData, bottomRow, () => mainStore.selectedSensor?.id], snapSensorToBottom)
 
 // The old wording ("No model data at 442 m here") blamed the depth for what is
 // usually a location problem. In-domain that is the right diagnosis — the level
 // sits below the seabed at this cell — so name the seabed rather than leaving
 // the user to guess. The out-of-domain case never reaches here: it has its own
 // alert above the chart.
-const emptyLineMessage = computed(() =>
-  `No model data at ${depthLabel.value} here — the seabed is shallower than this level`)
+const emptyLineMessage = computed(() => atBottom.value
+  ? 'No model data at the bottom here'
+  : `No model data at ${depthLabel.value} here — the seabed is shallower than this level`)
 
 // ── CHART CONTEXT — what the chart below is actually plotting, as opposed to
 // selectedInfo.vue's map-corner box (map layer only). Depth is omitted for
@@ -744,7 +773,9 @@ const contextItems = computed<ContextItem[]>(() => {
       title: outOfDomain.value.message,
     })
   } else if (!showSection.value) {
-    if (!depthHasData.value) {
+    if (atBottom.value) {
+      items.push({ label: 'Model', value: depthHasData.value ? 'bottom' : 'bottom — no data', tone: depthHasData.value ? undefined : 'muted' })
+    } else if (!depthHasData.value) {
       items.push({ label: 'Model', value: `${depthLabel.value} — no data`, tone: 'muted', title: `The model has no values at ${depthLabel.value} here.` })
     } else {
       items.push({ label: 'Model', value: depthLabel.value })
@@ -793,7 +824,7 @@ const csvContext = computed<CsvContext | null>(() => {
     variableName: varName.value,
     unit: displayUnit(varId.value),
     // A section spans the whole water column, so no single depth describes it.
-    depth: showSection.value ? null : (depths.value[selectedDepthIdx.value] ?? null),
+    depth: showSection.value || atBottom.value ? null : (depths.value[selectedDepthIdx.value] ?? null),
     locationLabel: `${Math.abs(point.value.lat).toFixed(3)}${point.value.lat >= 0 ? 'N' : 'S'} ${Math.abs(point.value.lng).toFixed(3)}${point.value.lng >= 0 ? 'E' : 'W'}`,
     latitude: point.value.lat,
     longitude: point.value.lng,
@@ -861,7 +892,7 @@ watch(() => mainStore.selected_variable.depth_nc, (d) => {
   selectedDepthIdx.value = nearestLevelIdx(d, depths.value)
 })
 
-watch([selectedDepthIdx, viewMode], updateLineChart)
+watch([selectedDepthIdx, viewMode, atBottom], updateLineChart)
 
 // Kept here rather than beside the section fetch: this names `selectedDepthIdx`,
 // and a watcher's source array is evaluated during setup, so it has to come
@@ -948,7 +979,8 @@ async function updateLineChart() {
   // only on its steps; the bins between are dropped so the line joins its
   // outputs, while a missing output still breaks it.
   const step = binMode.value === 'hourly' ? stepHours() : 1
-  const bins = binStarts.value.map((b, bi) => ({ b, v: grid.value[d]?.[bi] ?? null }))
+  const row = selectedRow.value
+  const bins = binStarts.value.map((b, bi) => ({ b, v: row[bi] ?? null }))
     .filter(({ b, v }) => v != null || b.getUTCHours() % step === 0)
   const model = {
     time: bins.map(({ b }) => b.toISOString()),
@@ -957,7 +989,7 @@ async function updateLineChart() {
 
   let clim: any = null
   // A source whose record is too short (LiveOcean) has no climatology.
-  if (point.value && depths.value[d] != null && hasCapability('climatology')) {
+  if (point.value && !atBottom.value && depths.value[d] != null && hasCapability('climatology')) {
     try {
       // Pad a day on each side: the API places each calendar day's point at
       // noon UTC (extract_climate_timeseries.py), but the chart's axis bounds

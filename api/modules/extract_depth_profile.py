@@ -34,6 +34,7 @@ from modules.clickhouse_helpers import get_ch_client
 from modules.extractSensorTimeseries import id_filter, series_query
 from modules.extractTimeseries import (
     BOTTOM_DEPTH,
+    has_bottom_rows,
     DAILY_TABLE_BY_SOURCE,
     DATA_TABLE_BY_SOURCE,
     GRID_TABLE_BY_SOURCE,
@@ -125,6 +126,7 @@ def extract_depth_profile(
       "depths" — list of model depth levels (metres), ascending
       "model"  — 2D list [depth][time] of float, always populated where the
                  model has data at that cell
+      "bottom" — list [time] of float | None, the bottom layer at that cell
       "sensor" — 2D list [depth][time] of float | None — None where no cast
                  landed in that (depth level, time bin) cell; never
                  interpolated. None (not a grid) when `sensor_id` is omitted.
@@ -191,7 +193,7 @@ def extract_depth_profile(
             # short window the hourly table happens to cover.
             daily_rows = client.query(
                 f"SELECT time, depth, {var}_mean AS value FROM {daily_table} "
-                f"WHERE gridX = %(gx)s AND gridY = %(gy)s AND depth != {BOTTOM_DEPTH} "
+                f"WHERE gridX = %(gx)s AND gridY = %(gy)s "
                 f"  AND time >= toDate(%(from)s) AND time <= toDate(%(to)s) "
                 f"ORDER BY time, depth",
                 parameters={"gx": grid_x, "gy": grid_y, "from": from_str[:10], "to": to_str[:10]},
@@ -205,7 +207,7 @@ def extract_depth_profile(
             monthly_rows = client.query(
                 f"SELECT toStartOfMonth(time) AS bucket, depth, avg({var}_mean) AS value "
                 f"FROM {daily_table} "
-                f"WHERE gridX = %(gx)s AND gridY = %(gy)s AND depth != {BOTTOM_DEPTH} "
+                f"WHERE gridX = %(gx)s AND gridY = %(gy)s "
                 f"  AND time >= toDate(%(from)s) AND time <= toDate(%(to)s) "
                 f"GROUP BY bucket, depth "
                 f"ORDER BY bucket, depth",
@@ -217,7 +219,7 @@ def extract_depth_profile(
             model_rows = client.query(
                 f"SELECT toStartOfInterval(time, INTERVAL 1 HOUR) AS bucket, depth, avg({var}) AS value "
                 f"FROM {table} "
-                f"WHERE gridX = %(gx)s AND gridY = %(gy)s AND depth != {BOTTOM_DEPTH} "
+                f"WHERE gridX = %(gx)s AND gridY = %(gy)s "
                 f"  AND time >= toDateTime(%(from)s) AND time <= toDateTime(%(to)s) "
                 f"GROUP BY bucket, depth "
                 f"ORDER BY bucket, depth",
@@ -235,19 +237,31 @@ def extract_depth_profile(
         level_index = {lvl: i for i, lvl in enumerate(levels)}
 
         model_grid: list[list[Optional[float]]] = [[None] * len(bin_keys) for _ in levels]
+        bottom: list[Optional[float]] = [None] * len(bin_keys)
         for t, depth, value in model_rows:
             if _is_bad(value):
                 continue
-            li = level_index.get(float(depth))
             hi = bin_index.get(t.replace(tzinfo=None))
-            if li is None or hi is None:
+            if hi is None:
                 continue
-            model_grid[li][hi] = float(value)
+            if float(depth) == BOTTOM_DEPTH:
+                bottom[hi] = float(value)
+                continue
+            li = level_index.get(float(depth))
+            if li is not None:
+                model_grid[li][hi] = float(value)
+        if not has_bottom_rows(source):
+            # No stored bottom layer (SSC): the deepest level with data at this cell.
+            bottom = [next((row[hi] for row in reversed(model_grid) if row[hi] is not None), None)
+                      for hi in range(len(bin_keys))]
 
         base = {
             "time": [b.strftime("%Y-%m-%dT%H:%M:%S") for b in bin_keys],
             "depths": levels,
             "model": model_grid,
+            # [time] — the water just above the seabed at this cell, for a
+            # mooring whose nearest level lies under it.
+            "bottom": bottom,
             "coverage": coverage,
             # Which cell actually answered, and how far it is from the point the
             # user clicked. A click near the edge of the domain can snap several

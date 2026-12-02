@@ -11,6 +11,7 @@ export type DepthProfileResponse = {
     // [depth][time] — null where no cast landed in that bin; the whole grid is
     // null when no sensorId was requested (model-only callers).
     sensor: (number | null)[][] | null;
+    bottom?: (number | null)[];   // [time] — the layer just above the seabed at this cell
     // How far this grid cell's record reaches in the table the requested
     // resolution reads — hourly and daily are different tables, ~two decades
     // apart, so paging bounds can't be derived client-side. Either end is null
