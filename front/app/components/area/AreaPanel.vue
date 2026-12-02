@@ -28,7 +28,7 @@
         <USelect v-model="bin" :items="binItems" size="xs" class="w-28" aria-label="Time bin" />
         <UButton
 v-if="hasModel" size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
-          title="SalishSeaCast sampled where, when and at the depths each observation was taken"
+          :title="`${sourceLabel()} sampled where, when and at the depths each observation was taken`"
           @click="showModel = !showModel">Model</UButton>
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
@@ -112,7 +112,7 @@ size="xs" variant="ghost" color="neutral" icon="i-mdi-close"
  * time and depth, coloured by value, so nothing is averaged across platforms or
  * over the depth range.
  *
- * "Model" overlays SalishSeaCast sampled at the observations (the API's
+ * "Model" overlays the selected model sampled at the observations (the API's
  * `points.model`), not averaged over the whole box, so the two differ by
  * model error rather than by where the platforms happened to sample. Its Mean
  * line averages the same way, over the points that have a model match.
@@ -135,6 +135,7 @@ import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDatas
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import { useModelSource } from '~~/composables/useModelSource'
 
 type PlatformType = 'sensor' | 'glider' | 'argo' | 'ctd' | 'bottle'
 type Bin = 'hour' | 'day' | 'week' | 'month' | 'year'
@@ -154,6 +155,7 @@ interface AreaResponse {
 const props = defineProps<{ active: boolean }>()
 
 const mainStore = useMainStore()
+const { sourceLabel } = useModelSource()
 const config = useRuntimeConfig()
 const { nameOf, unitOf, show, fmt } = useObsVariable()
 
@@ -226,6 +228,7 @@ const requestBodies = computed(() => {
     ...sourcesFor(a),
     bin: bin.value,
     byDepth: view.value === 'depth',
+    source: mainStore.selected_variable.source,
   }))
 })
 const requestKeys = computed(() => requestBodies.value.map(b => JSON.stringify(b)))
@@ -434,9 +437,9 @@ const contextItems = computed<ContextItem[]>(() => {
   if (shown.value.some(d => d?.points.model)) {
     const total = shown.value.reduce((n, d) => n + (d?.points.time.length ?? 0), 0)
     items.push(hasModel.value
-      ? { label: 'Model', value: `SalishSeaCast at ${modelMatched.value === total ? 'every' : `${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')}`} point${total === 1 ? '' : 's'}`,
+      ? { label: 'Model', value: `${sourceLabel()} at ${modelMatched.value === total ? 'every' : `${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')}`} point${total === 1 ? '' : 's'}`,
           title: 'Sampled at each observation\'s nearest grid cell, depth and hour (else day), not averaged over the box. Points outside the model\'s domain, time or water column have none.' }
-      : { label: 'Model', value: 'no match', tone: 'muted', title: 'No observation here falls inside SalishSeaCast\'s domain, time and water column' })
+      : { label: 'Model', value: 'no match', tone: 'muted', title: `No observation here falls inside ${sourceLabel()}'s domain, time and water column` })
   }
   return items
 })
@@ -782,7 +785,7 @@ csvExport.register((): CsvDataset[] => {
           }
         }),
         meta: [...meta, ['bin', BIN_LABEL[d.bin]],
-          ...(d.points.model ? [['model', 'SalishSeaCast at each point\'s nearest grid cell, depth levels and hour (else day)'] as [string, string]] : [])],
+          ...(d.points.model ? [['model', `${sourceLabel()} at each point's nearest grid cell, depth levels and output time (else day)`] as [string, string]] : [])],
       },
       {
         label: `Mean across platforms${tag}`, slug: `${slug}-mean`,

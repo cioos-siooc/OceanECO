@@ -6,10 +6,10 @@ detailed designs live in [notes/](notes/).
 ## Next (v1.1 candidates)
 
 ### LiveOcean in v2
-The pipeline (`process/LO/`) and `/admin/syncLiveOcean` are in; the full archive (2025-07-15 on) is
-mirrored locally for backfill. Still to do: a `source` parameter on the read endpoints, the source
-switch in the frontend (the `LiveOcean` branch has a first pass, now 74 commits behind), a Prefect
-flow and scheduler service, and the backfill itself.
+Served end to end: pipeline (`process/LO/`), every model endpoint, and the frontend's Model menu
+across all panes. Still to do: a Prefect flow and scheduler service for `LO.cli run`, the
+production backfill and sync, and filling the other nine variables (locally only temperature
+spans the archive).
 
 ### Polygon / region queries
 Draw an area (not just a Cross-Section line) and get area-averaged timeseries plus exposure stats,

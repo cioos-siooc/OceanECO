@@ -2,6 +2,7 @@ import axios from 'axios';
 import { useRuntimeConfig } from '#app';
 import { createRequestCache } from './useRequestCache';
 import { useVariableRegistry } from './useVariableRegistry';
+import { useMainStore } from '@/stores/main';
 
 export type SeriesPoint = { time: string; value: number | null };
 
@@ -16,6 +17,8 @@ export type AnalysisFetchParams = {
     depth: number;
     location: AnalysisLocation;
     yearRange: [number, number];
+    /** Model source; the map's selected one when omitted. */
+    source?: string;
 };
 
 // Matches the backend's `_model_cache` TTL (api/modules/response_cache.py) —
@@ -28,14 +31,16 @@ export async function fetchAnalysisSeries(params: AnalysisFetchParams): Promise<
     const config = useRuntimeConfig();
     const apiBaseUrl = config.public.apiBaseUrl;
 
+    const source = params.source ?? useMainStore().selected_variable.source;
     const body = {
+        source,
         depth: params.depth,
         primaryMetric: { variable: params.variable, stat: params.stat },
         temporal: { yearRange: params.yearRange },
         ...params.location,
     };
 
-    const key = JSON.stringify(params);
+    const key = JSON.stringify({ ...params, source });
     const raw = await cache.fetch(key, async () => {
         const response = await axios.post(`${apiBaseUrl}/analysis/timeseries`, body);
         return response.data?.data || [];

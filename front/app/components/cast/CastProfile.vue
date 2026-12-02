@@ -138,7 +138,7 @@ const coordLabel = computed(() => {
   return `${Math.abs(c.lat).toFixed(3)}${c.lat >= 0 ? 'N' : 'S'} ${Math.abs(c.lon).toFixed(3)}${c.lon >= 0 ? 'E' : 'W'}`
 })
 const model = computed(() => (modelled.value ? data.value?.model ?? null : null))
-const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest hour'}` : ''))
+const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest output'}` : ''))
 
 const contextItems = computed<ContextItem[]>(() => {
   const c = cast.value
@@ -256,7 +256,7 @@ csvExport.register((): CsvDataset[] => {
       columns: [{ header: 'depth', accessorKey: 'depth', unit: 'm' }, { header: 'value', accessorKey: 'value', unit: u }],
       rows: m.depth.map((d, i) => ({ depth: d, value: show(v, m.value[i]!) })),
       meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to cast ${cast.value?.id}`, sourceUrl: null },
-        [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest hour']]),
+        [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest output']]),
     })
   }
   return files

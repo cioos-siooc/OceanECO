@@ -195,7 +195,7 @@ let tsChart: echarts.ECharts | null = null
 
 // --- SIGNATURE (prevents redundant reloads) ---
 function currentSignature(): string {
-  return JSON.stringify({ id: selectedSensor.value?.id, variable: variable.value, depth: depth.value })
+  return JSON.stringify({ id: selectedSensor.value?.id, variable: variable.value, depth: depth.value, source: mainStore.selected_variable.source })
 }
 let lastLoadedSig: string | null = null
 
@@ -405,7 +405,7 @@ async function loadData() {
 // mainStore.unitPreference is included so toggling the display unit
 // re-fetches (a cheap cache hit — see useAnalysisFetch.ts/useSensorTimeseries.ts)
 // rather than leaving the chart/stats showing stale numbers under the old unit.
-watch([selectedSensor, variable, depth, () => mainStore.unitPreference[variable.value]], () => {
+watch([selectedSensor, variable, depth, () => mainStore.unitPreference[variable.value], () => mainStore.selected_variable.source], () => {
   // The old guard against reloading while the Advanced dialog was open is gone
   // with the dialog: `props.active` now covers it, since the workspace only
   // marks this tab active while it is the visible one.

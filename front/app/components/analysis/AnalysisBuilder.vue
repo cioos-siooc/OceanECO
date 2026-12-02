@@ -75,6 +75,7 @@ import {
 } from '~~/composables/useAnalysisStatistics'
 import { csvMeta, useCsvExport, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
 import { useChartZoom } from '~~/composables/useViewState'
+import { useModelSource } from '~~/composables/useModelSource'
 
 
 const props = defineProps<{ active?: boolean; source?: 'model' | 'sensor'; season: string }>()
@@ -108,12 +109,11 @@ const depth = computed(() => {
 })
 
 // --- CONSTANTS ---
-const MODEL_MIN_YEAR = 2007
-const MODEL_MAX_YEAR = 2026
+const { modelYearRange } = useModelSource()
 const currentYear = new Date().getFullYear()
-const minYear = computed(() => !isSensor.value ? MODEL_MIN_YEAR
+const minYear = computed(() => !isSensor.value ? modelYearRange()[0]
   : (sensorInfo.value?.first_data_at ? parseInt(sensorInfo.value.first_data_at.slice(0, 4), 10) : currentYear))
-const maxYear = computed(() => !isSensor.value ? MODEL_MAX_YEAR
+const maxYear = computed(() => !isSensor.value ? modelYearRange()[1]
   : (sensorInfo.value?.latest_data_at ? parseInt(sensorInfo.value.latest_data_at.slice(0, 4), 10) : currentYear))
 
 // --- REACTIVE STATE ---
@@ -471,7 +471,7 @@ watch(selectedSeason, () => {
 // mainStore.unitPreference is included so toggling the display unit re-fetches
 // (a cheap cache hit — see useAnalysisFetch.ts/useSensorAnalysisFetch.ts)
 // rather than the chart showing stale numbers under the old unit.
-watch([lastClicked, variable, depth, queryMode, analysisSource, selectedSensor, () => mainStore.unitPreference[variable.value]], scheduleAutoRun)
+watch([lastClicked, variable, depth, queryMode, analysisSource, selectedSensor, () => mainStore.unitPreference[variable.value], () => mainStore.selected_variable.source], scheduleAutoRun)
 
 // Switching into this tab fetches fresh data for whatever changed while it was hidden.
 // immediate: true also covers first mount — the dialog only creates this component once

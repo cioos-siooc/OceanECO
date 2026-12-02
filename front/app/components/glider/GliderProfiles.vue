@@ -114,7 +114,7 @@ const subtitle = computed(() => {
 })
 
 const model = computed(() => (latest.value ? profiles.value[latest.value.profile]?.model ?? null : null))
-const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest hour'}` : ''))
+const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest output'}` : ''))
 
 const contextItems = computed<ContextItem[]>(() => {
   const r = latest.value && profiles.value[latest.value.profile]
@@ -242,7 +242,7 @@ csvExport.register((): CsvDataset[] => {
       label: `Model (${modelLabel.value})`, slug: 'profile-model', columns,
       rows: m.depth.map((d, i) => ({ depth: d, value: toDisplayValue(v, m.value[i]!) })),
       meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to profile ${latest.value.profile}`, sourceUrl: null },
-        [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest hour']]),
+        [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest output']]),
     })
   }
   return files

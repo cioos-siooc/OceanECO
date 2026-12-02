@@ -77,7 +77,17 @@ import SegmentedControl from '../ui/SegmentedControl.vue'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
 const seasonItems = [{ value: 'full_year', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
-const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', label: 'Extremes', title: 'Extreme and compound events' }, { value: 'trend', label: 'Trend' }, { value: 'climatology', label: 'Anomaly', title: 'Climatology anomaly' }, { value: 'correlation', label: 'Correlation' }]
+// Trend and Anomaly need a multi-year record, which a model like LiveOcean
+// (archive from mid-2025) doesn't have; a sensor's own series still can.
+const shortRecord = computed(() => source.value === 'model' && !(hasCapability('trend') && hasCapability('climatology')))
+const SHORT_RECORD_TITLE = 'Needs a multi-year record; this model\'s archive is too short'
+const tabItems = computed(() => [
+  { value: 'builder', label: 'Overview' },
+  { value: 'extremes', label: 'Extremes', title: 'Extreme and compound events' },
+  { value: 'trend', label: 'Trend', disabled: shortRecord.value, title: shortRecord.value ? SHORT_RECORD_TITLE : undefined },
+  { value: 'climatology', label: 'Anomaly', disabled: shortRecord.value, title: shortRecord.value ? SHORT_RECORD_TITLE : 'Climatology anomaly' },
+  { value: 'correlation', label: 'Correlation' },
+])
 
 /**
  * Analysis pane — a footer pane beside the map, so picking another point or
@@ -88,7 +98,7 @@ const tabItems = [{ value: 'builder', label: 'Overview' }, { value: 'extremes', 
 const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
-const { sourceLabel: modelLabel } = useModelSource()
+const { sourceLabel: modelLabel, hasCapability, modelYearRange } = useModelSource()
 
 const source = computed(() => mainStore.analysisSource)
 const hasSensor = computed(() => !!mainStore.selectedSensor?.id)
@@ -146,7 +156,7 @@ const location = computed<AnalysisLocation | null>(() => {
 
 const currentYear = new Date().getFullYear()
 const yearRange = computed<[number, number]>(() => {
-  if (source.value !== 'sensor') return [2007, 2026]
+  if (source.value !== 'sensor') return modelYearRange()
   const from = sensorInfo.value?.first_data_at ? parseInt(sensorInfo.value.first_data_at.slice(0, 4), 10) : currentYear
   const to = sensorInfo.value?.latest_data_at ? parseInt(sensorInfo.value.latest_data_at.slice(0, 4), 10) : currentYear
   return [from, to]
@@ -240,7 +250,9 @@ async function fetchPrimary() {
 // is included so toggling the display unit re-fetches (a cheap cache hit — see
 // useAnalysisFetch.ts/useSensorAnalysisFetch.ts) rather than every deep-dive tab
 // showing stale numbers under the old unit.
-watch([() => props.active, activeTab, location, variable, depth, () => mainStore.unitPreference[variable.value]], () => {
+watch(shortRecord, (short) => { if (short && (activeTab.value === 'trend' || activeTab.value === 'climatology')) activeTab.value = 'builder' }, { immediate: true })
+
+watch([() => props.active, activeTab, location, variable, depth, () => mainStore.unitPreference[variable.value], () => mainStore.selected_variable.source], () => {
   if (props.active && activeTab.value !== 'builder') fetchPrimary()
 })
 
