@@ -5,6 +5,12 @@ detailed designs live in [notes/](notes/).
 
 ## Next (v1.1 candidates)
 
+### LiveOcean in v2
+The pipeline (`process/LO/`) and `/admin/syncLiveOcean` are in; the full archive (2025-07-15 on) is
+mirrored locally for backfill. Still to do: a `source` parameter on the read endpoints, the source
+switch in the frontend (the `LiveOcean` branch has a first pass, now 74 commits behind), a Prefect
+flow and scheduler service, and the backfill itself.
+
 ### Polygon / region queries
 Draw an area (not just a Cross-Section line) and get area-averaged timeseries plus exposure stats,
 e.g. % of area with Ω aragonite < 1 or DO below hypoxic thresholds. Shellfish tenures, MPAs and
@@ -62,5 +68,4 @@ for field users. Share links already carry the view.
 ## Parked
 
 - **Bathymetry raster layer** — kept but unused; needs UX for "map shows bathymetry, charts show another variable".
-- **LiveOcean** — removed; re-adding needs the new SSH/sync convention.
 - **Mapbox buoy clustering** — planned once sensor density makes nearest-station click selection ambiguous.

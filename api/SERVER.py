@@ -32,7 +32,7 @@ from modules.obs_area import obs_area
 from modules.extract_image import generate_image
 from modules.ocean_analysis import lookup_grid_cells_for_polygon, lookup_nearest_grid_cell, query_region_timeseries
 from modules.sync_hourly import import_native_file, import_daily_native_file, SyncConflict, SyncError, SYNC_API_TOKEN
-from modules import response_cache
+from modules import response_cache, sync_liveocean
 
 async def run_in_process(func, *args, **kwargs):
     loop = asyncio.get_running_loop()
@@ -1197,6 +1197,44 @@ async def sync_daily(request: SyncHourlyRequest, authorization: Optional[str] = 
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.exception("sync_daily failed for date %s", request.date)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+class SyncLiveOceanRequest(BaseModel):
+    kind: Literal["grid", "day"]
+    expected_rows: int
+    date: Optional[str] = None       # valid day, YYYY-MM-DD (kind == "day")
+    run_date: Optional[str] = None   # run that produced it (kind == "day")
+    expected_daily_rows: int = 0
+
+
+@app.post("/admin/syncLiveOcean")
+async def sync_liveocean_route(request: SyncLiveOceanRequest, authorization: Optional[str] = Header(None)):
+    """Import one LiveOcean valid day (or the grid) exported by
+    process/LO/sync.py. Same bearer-token auth and server-derived file paths
+    as /admin/syncHourly; 409 means this server already has the day from
+    this run or a newer one (see modules/sync_liveocean.py)."""
+    if not SYNC_API_TOKEN or not hmac.compare_digest((authorization or "").encode(), f"Bearer {SYNC_API_TOKEN}".encode()):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if request.kind == "day" and not (request.date and request.run_date):
+        raise HTTPException(status_code=400, detail="date and run_date are required for kind=day")
+    try:
+        if request.kind == "grid":
+            result = await run_in_threadpool(sync_liveocean.import_grid, request.expected_rows)
+        else:
+            result = await run_in_threadpool(
+                sync_liveocean.import_day, request.date, request.run_date,
+                request.expected_rows, request.expected_daily_rows,
+            )
+        response_cache.invalidate_all()
+        return result
+    except SyncConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except SyncError as exc:
+        logger.warning("syncLiveOcean rejected (%s): %s", request, exc)
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.exception("syncLiveOcean failed (%s)", request)
         raise HTTPException(status_code=500, detail=str(exc))
 
 

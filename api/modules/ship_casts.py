@@ -20,7 +20,7 @@ from cachetools import TTLCache, cached
 from modules.clickhouse_helpers import get_ch_client
 from modules.extractTimeseries import ALLOWED_VARIABLES, DATA_TABLE_BY_SOURCE, OutsideDomainError
 from modules.extract_profile import extract_profile
-from shared.variable_config import load_variable_config
+from shared.variable_config import get_source, load_variable_config
 
 # A period's points go to the map in one response; past this many the map
 # keeps the latest and the period picker says how many it left out.
@@ -33,15 +33,16 @@ def variable_meta() -> dict:
     """Labels for every variable a cast can carry: the model registry plus its
     observation-only section (shared/variable_config.yml)."""
     config = load_variable_config()
+    modelled = set(get_source("SalishSeaCast")["variables"])
     out = {}
-    for section, modelled in (("variables", True), ("observed_variables", False)):
+    for section in ("variables", "observed_variables"):
         for var, meta in (config.get(section) or {}).items():
             out[var] = {
                 "name": meta.get("name", var),
                 "short": meta.get("short", meta.get("name", var)),
                 "unit": meta.get("unit", ""),
                 "precision": meta.get("precision"),
-                "modelled": modelled,
+                "modelled": var in modelled,
             }
     return out
 

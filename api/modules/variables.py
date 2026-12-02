@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime
 from typing import Dict, List
 
-from shared.variable_config import load_variable_config
+from shared.variable_config import get_source, load_variable_config
 
 from modules.clickhouse_helpers import get_ch_client
 from modules.sync_hourly import ensure_schema as _ensure_sync_schema
@@ -34,9 +34,10 @@ def _get_ssc_variables() -> List[Dict]:
     the exact same available-datetimes list — computed once here, not per
     variable.
     """
-    config = load_variable_config()
-    bounds = config['bounds']
-    depths = config['depths']
+    registry = load_variable_config()['variables']
+    src = get_source('SalishSeaCast')
+    bounds = src['bounds']
+    depths = src['depths']
 
     client = get_ch_client()
     try:
@@ -66,11 +67,12 @@ def _get_ssc_variables() -> List[Dict]:
             "precision": meta['precision'],
             "colormap": meta['colormap'],
             "bounds": bounds,
-            "source": config['source'],
+            "source": 'SalishSeaCast',
             "unit": meta['unit'],
             "alt_units": meta.get('alt_units', []),
         }
-        for var, meta in config['variables'].items()
+        for var in src['variables']
+        for meta in [registry[var]]
     ]
 
 

@@ -100,10 +100,13 @@ services:
     environment:
       - SSC_NC_DIR=${SSC_NC_DIR:-/opt/data/SSC/nc}
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
+      # Local mirror of LiveOcean runs (fYYYY.MM.DD/layers.nc); runs not in it come from S3.
+      - LO_ARCHIVE_DIR=/opt/archive/LiveOcean
     volumes:
       - ./process:/app
       - ./shared:/app/shared
       - ./data/.:/opt/data
+      - ${LO_ARCHIVE_HOST_DIR:-./data/LiveOcean/archive}:/opt/archive/LiveOcean:ro
     depends_on:
       db-ch:
         condition: service_healthy
