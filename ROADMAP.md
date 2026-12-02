@@ -42,7 +42,7 @@ Render the time animation of a variable over a window as a clip, for outreach an
 ### Model-skill scorecard
 Bias / RMSE / correlation for every in-domain sensor × variable, as a table and as colour on the
 buoys, so users can see where to trust the model.
-- Reuse: Sensor–Model comparison stats in `ComparisonWorkspace.vue`.
+- Reuse: Sensor–Model comparison stats in `comparison/ComparisonPanel.vue`.
 
 ### Mobile / tablet layout
 Replace `MobileBlocker.vue` with a reduced layout (map + one variable + point click + timeseries)

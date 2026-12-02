@@ -55,8 +55,7 @@ import { trackEvent } from '~~/composables/useAnalytics'
  * appears on a link someone was given.
  */
 
-/** Text beside the icon; icon-only when omitted (the fullscreen workspaces,
- *  where this sits next to an icon-only DownloadButton). */
+/** Text beside the icon; icon-only when omitted. */
 defineProps<{ label?: string }>()
 
 const mainStore = useMainStore()

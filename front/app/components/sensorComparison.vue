@@ -1,27 +1,6 @@
 <template>
   <div class="comparison-panel flex flex-col h-full" style="overflow:hidden;">
 
-    <!-- HEADER STRIP -->
-    <div
-class="flex items-center px-3 shrink-0"
-      style="height:30px; border-bottom:1px solid rgba(255,255,255,0.08); gap:8px;">
-      <!-- Sensor and variable are in the workspace header; only the depth is new here. -->
-      <span class="truncate text-muted" style="min-width:0;">
-        {{ variableDepthLabel }}
-      </span>
-      <div class="grow" />
-      <!-- Daily spans the whole record; hourly trades that reach for a fortnight
-           at native cadence, where tidal and diurnal structure is visible. -->
-      <SegmentedControl
-v-model="resolution" :items="resolutionItems" size="xs" :disabled="isLoading"
-        class="shrink-0 mr-2" aria-label="Time resolution" />
-      <UIcon v-if="isLoading" name="i-mdi-loading" class="animate-spin size-[14px] text-warning shrink-0" />
-      <span v-if="isLoading" class="text-gray-500 shrink-0">{{ loadingStep }}</span>
-      <UBadge v-if="stats && stats.n > 0" variant="subtle" class="rounded-full shrink-0">
-        {{ stats.n }} days
-      </UBadge>
-    </div>
-
     <!-- MAIN ROW: chart + stats -->
     <div class="flex grow" style="min-height:0; overflow:hidden;">
 
@@ -60,15 +39,10 @@ v-else-if="!hasData && !isLoading"
         </div>
       </div>
 
-      <!-- RIGHT: Season filter + Stats -->
+      <!-- RIGHT: Stats (the season filter is in the pane toolbar) -->
       <div
 class="comparison-stats p-2 flex flex-col"
         style="width:210px; min-width:210px; border-left:1px solid rgba(255,255,255,0.08); overflow:hidden;">
-
-        <div class="ctrl-label mb-1">Season</div>
-        <SegmentedControl
-v-model="selectedSeason" :items="seasonItems" size="xs" block
-          item-class="px-1 min-w-0" class="mb-3" aria-label="Season" />
 
         <template v-if="stats && stats.n > 0">
           <div class="ctrl-label mb-2">Summary Stats</div>
@@ -87,6 +61,20 @@ v-model="selectedSeason" :items="seasonItems" size="xs" block
             <span class="stat-label">Pearson R</span>
             <span class="stat-value">{{ stats.pearsonR.toFixed(3) }}</span>
           </div>
+          <template v-if="residualStats">
+            <div class="stat-row">
+              <span class="stat-label">Residual std dev</span>
+              <span class="stat-value">{{ residualStats.std.toFixed(3) }}</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Max over / under</span>
+              <span class="stat-value">{{ signed(residualStats.maxOver) }} / {{ signed(residualStats.maxUnder) }}</span>
+            </div>
+            <div class="stat-row" title="Linear drift of the residual over the record">
+              <span class="stat-label">Residual trend</span>
+              <span class="stat-value" :class="Math.abs(residualStats.trend) > 0.05 ? 'text-amber-lighten-2' : ''">{{ signed(residualStats.trend, 4) }} /yr</span>
+            </div>
+          </template>
           <div class="stat-row">
             <span class="stat-label">Matched days</span>
             <span class="stat-value">{{ stats.n }}</span>
@@ -119,23 +107,20 @@ import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../stores/main'
 import { fetchAnalysisSeries } from '~~/composables/useAnalysisFetch'
 import { getSensorTimeseries } from '~~/composables/useSensorTimeseries'
-import { fetchModelTimeseries } from '~~/composables/useModelTimeseries'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
-import SegmentedControl from './ui/SegmentedControl.vue'
-import { useViewState, useChartZoom } from '~~/composables/useViewState'
+import { useChartZoom } from '~~/composables/useViewState'
 import {
 
   aggregateSensorToDaily,
   buildComparisonSeries,
   filterBySeason,
+  maskBySeason,
+  computeResidualStats,
   computeComparisonStats,
   type ComparisonPoint,
   type Season,
 } from '~~/composables/useComparisonFetch'
-
-const resolutionItems = [{ value: 'hourly', label: '1H', title: 'Hourly · 14-day window' }, { value: 'daily', label: '1D', title: 'Daily · full record' }]
-const seasonItems = [{ value: 'all', label: 'All' }, { value: 'djf', label: 'DJF' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }]
 
 const props = defineProps<{ active?: boolean }>()
 // The workspace's Scatter/Residuals/Seasonal tabs are derived from exactly these
@@ -159,34 +144,31 @@ const sensorInfo = computed(() => {
 // single-depth chart below can't represent that — see the Depth Profile tab instead.
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
 
-const variableDepthLabel = computed(() => {
-  if (!isVariableDepth.value) return `Sensor depth ${depthLabel.value}`
-  return depth.value != null ? `Variable-depth sensor · ${depth.value}m picked` : 'Variable-depth sensor'
-})
-
 const varName = computed(() =>
   availableVariables.find(v => v.id === variable.value)?.name || variable.value || 'Variable'
 )
 
-const depthLabel = computed(() => {
-  if (depth.value == null) return '—'
-  return depth.value === -1 ? 'bottom' : `${depth.value}m`
-})
 
 // --- SEASON FILTER ---
-// Store-backed so a shared link reopens with the sender's season/resolution and
-// the same zoom on the timeseries — see composables/useViewState.ts.
+// Store-backed so a shared link reopens with the same zoom on the timeseries
+// — see composables/useViewState.ts.
 const VIEW_SCOPE = 'comparison.timeseries'
-const field = useViewState(VIEW_SCOPE)
 const zoom = useChartZoom(VIEW_SCOPE)
 
-const selectedSeason = field<Season>('selectedSeason', 'all')
+// Shared with the pane's other tabs, which own the toolbar control.
+const selectedSeason = computed(() => mainStore.comparisonSeason as Season)
 
 const seasonalData = computed(() => filterBySeason(rawComparisonData.value, selectedSeason.value))
 
 const stats = computed(() =>
   rawComparisonData.value.length ? computeComparisonStats(seasonalData.value) : null
 )
+// Spread and drift of model − obs; bias (its mean) is already the row above.
+const residualStats = computed(() => {
+  const pairs = seasonalData.value.filter(p => p.model != null && p.sensor != null)
+  return pairs.length ? computeResidualStats(pairs) : null
+})
+const signed = (v: number, d = 3) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 
 const biasColorClass = computed(() => {
   if (!stats.value) return ''
@@ -202,88 +184,10 @@ const errorMessage = ref<string | null>(null)
 
 const rawComparisonData = ref<ComparisonPoint[]>([])
 
-// ── RESOLUTION ────────────────────────────────────────────────────────────────
-// `rawComparisonData` stays daily and full-record no matter what: the stats
-// sidebar and the Advanced dialog's scatter/residuals/seasonal views are all
-// defined on matched *daily* pairs, and re-basing them on a fortnight of hourly
-// samples would quietly change what those numbers mean. Hourly is a second,
-// display-only series that only the chart reads.
-const resolution = field<'hourly' | 'daily'>('resolution', 'daily')
-const hourlyData = ref<ComparisonPoint[]>([])
-const chartData = computed(() => resolution.value === 'hourly' ? hourlyData.value : rawComparisonData.value)
+// Masked (not filtered) so out-of-season stretches show as gaps, not joined lines.
+const chartData = computed(() => maskBySeason(rawComparisonData.value, selectedSeason.value))
 
-const HOURLY_WINDOW_DAYS = 14
-
-/** Model and sensor at native cadence over the most recent window with data. */
-async function loadHourly() {
-  if (!sensorInfo.value || !selectedSensor.value || depth.value == null) return
-  hourlyData.value = []
-
-  const latest = sensorInfo.value.latest_data_at ? moment.utc(sensorInfo.value.latest_data_at) : moment.utc()
-  const from = latest.clone().subtract(HOURLY_WINDOW_DAYS, 'days')
-  const fromStr = from.format('YYYY-MM-DDTHHmmss')
-  const toStr = latest.format('YYYY-MM-DDTHHmmss')
-
-  const [modelResp, sensorResp] = await Promise.all([
-    fetchModelTimeseries({
-      source: mainStore.selected_variable.source,
-      variable: variable.value,
-      depth: depth.value,
-      lat: sensorInfo.value.latitude,
-      lon: sensorInfo.value.longitude,
-      fromDate: fromStr,
-      toDate: toStr,
-    }),
-    getSensorTimeseries(
-      selectedSensor.value.id, variable.value, fromStr, toStr, depth.value,
-      isVariableDepth.value ? mainStore.selected_variable.source : null,
-    ),
-  ])
-
-  // Key both series by timestamp so the chart's two lines share an x-axis even
-  // where one has samples the other lacks (a gappy sensor, an unmodelled hour).
-  const byTime = new Map<string, ComparisonPoint>()
-  const touch = (t: string) => {
-    let p = byTime.get(t)
-    if (!p) { p = { date: t, model: null, modelMin: null, modelMax: null, sensor: null }; byTime.set(t, p) }
-    return p
-  }
-  modelResp.time.forEach((t, i) => { touch(t).model = modelResp.value[i] ?? null })
-  const sTimes: string[] = sensorResp?.data?.time ?? []
-  const sValues: (number | null)[] = sensorResp?.data?.value ?? []
-  sTimes.forEach((t, i) => { touch(t).sensor = sValues[i] ?? null })
-
-  hourlyData.value = Array.from(byTime.values()).sort((a, b) => a.date.localeCompare(b.date))
-}
-
-async function refreshHourlyIfNeeded() {
-  if (resolution.value === 'hourly' && !hourlyData.value.length) {
-    isLoading.value = true
-    loadingStep.value = 'Fetching hourly data…'
-    try {
-      await loadHourly()
-    } catch (err: any) {
-      errorMessage.value = err?.response?.data?.detail || err?.message || 'Failed to load hourly data.'
-    } finally {
-      isLoading.value = false
-      loadingStep.value = ''
-    }
-  }
-  await nextTick()
-  renderTimeseriesChart()
-}
-
-watch(resolution, refreshHourlyIfNeeded)
-
-// A different sensor/variable/depth invalidates the cached hourly window.
-// mainStore.unitPreference is included so toggling the display unit
-// invalidates it too and, if hourly is the active resolution, re-fetches
-// (a cheap cache hit — see useModelTimeseries.ts/useSensorTimeseries.ts)
-// rather than leaving the chart showing stale numbers under the old unit.
-watch([selectedSensor, variable, depth, () => mainStore.unitPreference[variable.value]], () => {
-  hourlyData.value = []
-  refreshHourlyIfNeeded()
-})
+watch(selectedSeason, () => renderTimeseriesChart())
 
 // --- CHART REFS ---
 const timeseriesContainerRef = ref<HTMLDivElement | null>(null)
@@ -304,6 +208,8 @@ function initChart() {
     zoom.track(tsChart)
 }
 
+const RESID_UNDER = 'Model − obs (under)'
+
 function renderTimeseriesChart() {
   if (!tsChart || !chartData.value.length) return
 
@@ -312,6 +218,14 @@ function renderTimeseriesChart() {
   const modelMin  = data.map(p => [p.date, p.modelMin])
   const modelMax  = data.map(p => [p.date, p.modelMax])
   const sensor    = data.map(p => [p.date, p.sensor])
+  // Split by sign into two clipped series so each fills in its own colour
+  // (a piecewise visualMap did this but throws on some gappy data). The raw
+  // residual rides along as value[2] for the tooltip.
+  const resid = data.map(p => (p.model != null && p.sensor != null ? p.model - p.sensor : null))
+  const clip = (r: number | null, keep: boolean) => (r == null ? null : keep ? r : 0)
+  const residOver  = data.map((p, i) => [p.date, clip(resid[i]!, resid[i]! >= 0), resid[i]])
+  const residUnder = data.map((p, i) => [p.date, clip(resid[i]!, resid[i]! < 0)])
+  const unit = displayUnit(variable.value)
 
   tsChart.setOption({
     tooltip: {
@@ -319,34 +233,54 @@ function renderTimeseriesChart() {
       confine: true,
       formatter: (params: any) => {
         const items = (Array.isArray(params) ? params : [params])
-          .filter((p: any) => !['Model min', 'Model max'].includes(p.seriesName) && p.value?.[1] != null)
+          .filter((p: any) => !['Model min', 'Model max', RESID_UNDER].includes(p.seriesName) && p.value?.[1] != null)
         if (!items.length) return ''
         const rawDate = items[0]?.axisValue ?? items[0]?.value?.[0]
         const date = rawDate != null ? new Date(rawDate).toISOString().slice(0, 10) : ''
         let s = `<strong>${date}</strong><br/>`
         for (const p of items) {
-          s += `${p.marker} ${p.seriesName}: <strong>${formatDisplayValue(variable.value, Number(p.value[1]))}</strong><br/>`
+          s += `${p.marker} ${p.seriesName}: <strong>${formatDisplayValue(variable.value, Number(p.value[2] ?? p.value[1]))}</strong><br/>`
         }
         return s
       },
     },
     legend: { data: ['Model (mean)', 'Sensor'], top: 4, textStyle: { fontSize: 10 } },
-    grid: { left: '3%', right: '2%', bottom: '10%', top: '22%', containLabel: true },
-    xAxis: {
-      type: 'time',
-      boundaryGap: false,
-      axisLabel: { rotate: 45, fontSize: 9, color: '#ccc' },
-    },
-    yAxis: {
-      type: 'value',
-      name: displayUnit(variable.value) ? `${varName.value} (${displayUnit(variable.value)})` : varName.value,
-      nameLocation: 'middle',
-      nameGap: 50,
-      axisLabel: { fontSize: 10, color: '#ccc' },
-      // Fit the data on rounded ticks; 'dataMin'/'dataMax' printed the raw extremes as labels.
-      scale: true,
-    },
-    dataZoom: [{ type: 'inside', ...zoom.current() }, { type: 'slider', bottom: 4, height: 16, ...zoom.current() }],
+    // Values on top, model − obs underneath on the same time axis (fixed left
+    // edge, not containLabel, so the two plots line up).
+    grid: [
+      { left: 70, right: 16, top: 30, bottom: '42%' },
+      { left: 70, right: 16, top: '64%', bottom: 48 },
+    ],
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    xAxis: [
+      { type: 'time', boundaryGap: false, gridIndex: 0, axisLabel: { show: false } },
+      { type: 'time', boundaryGap: false, gridIndex: 1, axisLabel: { fontSize: 9, color: '#ccc' } },
+    ],
+    yAxis: [
+      {
+        type: 'value',
+        gridIndex: 0,
+        name: unit ? `${varName.value} (${unit})` : varName.value,
+        nameLocation: 'middle',
+        nameGap: 50,
+        axisLabel: { fontSize: 10, color: '#ccc' },
+        // Fit the data on rounded ticks; 'dataMin'/'dataMax' printed the raw extremes as labels.
+        scale: true,
+      },
+      {
+        type: 'value',
+        gridIndex: 1,
+        name: 'Model − obs',
+        nameLocation: 'middle',
+        nameGap: 50,
+        splitNumber: 2,
+        axisLabel: { fontSize: 10, color: '#ccc' },
+      },
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], ...zoom.current() },
+      { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 16, ...zoom.current() },
+    ],
     series: [
       {
         name: 'Model min',
@@ -382,17 +316,24 @@ function renderTimeseriesChart() {
         name: 'Sensor',
         type: 'line',
         data: sensor,
-        // Daily pairs are dense enough to read as a line, but hourly casts are
-        // sparse and land on their own timestamps — with no neighbour to draw a
-        // segment to, a symbol-less point renders as nothing at all. Show the
-        // markers at hourly resolution so isolated casts are actually visible.
-        symbol: resolution.value === 'hourly' ? 'circle' : 'none',
-        symbolSize: 3,
-        showSymbol: resolution.value === 'hourly',
+        symbol: 'none',
         connectNulls: false,
         lineStyle: { color: chartPalette.sensor, width: 1.5 },
         itemStyle: { color: chartPalette.sensor },
       },
+      ...[[residOver, chartPalette.residualOver, 'Model − obs'], [residUnder, chartPalette.residualUnder, RESID_UNDER]].map(([d, color, name], k) => ({
+        name,
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: d,
+        symbol: 'none',
+        connectNulls: false,
+        lineStyle: { color, width: 1 },
+        itemStyle: { color },
+        areaStyle: { color, origin: 0, opacity: 0.45 },
+        ...(k === 0 ? { markLine: { symbol: 'none', silent: true, data: [{ yAxis: 0 }], lineStyle: { color: 'rgba(255,255,255,0.35)', type: 'dashed' } } } : {}),
+      })),
     ],
   }, true)
   tsChart.resize()

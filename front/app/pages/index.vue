@@ -167,9 +167,8 @@
           @pointerdown.stop @click="toggleFooterMax" />
       </div>
       <div class="flex footer-content" style="width: 100%">
-        <!-- Content area. Both panes stay mounted (like the fullscreen
-                     workspaces below) so switching tabs doesn't refetch or reset
-                     whatever each pane had already loaded. -->
+        <!-- Content area. Every pane stays mounted so switching tabs
+                     doesn't refetch or reset whatever it had already loaded. -->
         <div class="grow" style="min-width: 0; height: 100%; overflow: hidden">
           <!-- Timeseries tab -->
           <!-- The one map-synced pane: the clicked point's data at the
@@ -192,6 +191,10 @@
           <div v-show="activeTab === 'analysis'" style="height: 100%">
             <AnalysisPanel :active="activeTab === 'analysis'" />
           </div>
+          <!-- Comparison tab: the model against the selected sensor. -->
+          <div v-show="activeTab === 'comparison'" style="height: 100%">
+            <ComparisonPanel :active="activeTab === 'comparison'" />
+          </div>
         </div>
         <!-- Model, depth and field controls with every variable at the point;
              permanent and shared by both panes. -->
@@ -199,9 +202,6 @@
       </div>
     </footer>
 
-    <!-- Fullscreen workspaces. Kept mounted so closing and reopening one
-             doesn't refetch everything it had already loaded. -->
-    <ComparisonWorkspace v-model="comparisonOpen" />
     <!-- <div class="footer-chart" style="height: 260px; border-top: 1px solid rgba(0,0,0,0.12);">
             <div ref="globalChartContainer" class="w-full h-full"></div>
         </div> -->
@@ -220,7 +220,7 @@ import moment from 'moment-timezone'
 import SelectedVariableDrawer from '../components/SelectedVariableDrawer.vue'
 import AnalysisPanel from '../components/analysis/AnalysisPanel.vue'
 import ExplorePanel from '../components/ExplorePanel.vue'
-import ComparisonWorkspace from '../components/ComparisonWorkspace.vue'
+import ComparisonPanel from '../components/comparison/ComparisonPanel.vue'
 import CrossSectionPanel from '../components/crossSection/CrossSectionPanel.vue'
 import AreaPanel from '../components/area/AreaPanel.vue'
 import PointSnapshot from '../components/snapshot/PointSnapshot.vue'
@@ -268,18 +268,6 @@ const activeTab = computed({
 });
 // Navigation between panes and workspaces lives in the header (AppNav.vue);
 // Explore's own sub-views are picked from ExplorePanel's toolbar.
-
-const comparisonOpen = computed({
-    get: () => activeTab.value === 'comparison',
-    set: (open: boolean) => { if (!open) activeTab.value = 'explore'; },
-});
-
-// Comparison has nothing to show without a sensor — close it if one is cleared.
-watch(() => mainStore.selectedSensor, (sensor) => {
-    if (!sensor?.id && activeTab.value === 'comparison') {
-        activeTab.value = 'explore';
-    }
-});
 
 // Bottom-sheet height is user-resizable via the drag handle on the footer's top edge.
 const MIN_FOOTER_PX = 160;

@@ -1,7 +1,6 @@
 <template>
-  <!-- Top-level views. Explore, Cross-Section, Area and Analysis are footer panes
-       beside the map; Comparison opens a fullscreen workspace. All write the
-       same `activeBottomTab` the footer and workspace read. -->
+  <!-- Top-level views, each a footer pane beside the map. All write the
+       `activeBottomTab` the footer reads. -->
   <nav class="app-nav" aria-label="Views">
     <button
       v-for="t in tabs"
@@ -15,17 +14,6 @@
       @click="mainStore.setActiveBottomTab(t.value)"
     >
       {{ t.label }}
-    </button>
-
-    <button
-      type="button"
-      class="app-nav__item"
-      :class="{ 'app-nav__item--active': mainStore.activeBottomTab === 'comparison' }"
-      :disabled="!hasSensor"
-      :title="hasSensor ? 'Compare the model against the sensor' : 'Select a sensor first'"
-      @click="mainStore.setActiveBottomTab('comparison')"
-    >
-      Comparison
     </button>
   </nav>
 </template>
@@ -43,6 +31,7 @@ const tabs = computed(() => [
   { value: 'crossSection' as const, label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
   { value: 'area' as const, label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
   { value: 'analysis' as const, label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
+  { value: 'comparison' as const, label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the sensor' : 'Select a sensor first' },
 ])
 </script>
 

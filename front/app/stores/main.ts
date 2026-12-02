@@ -13,7 +13,7 @@ export type ExploreView = 'series' | 'model-depth' | 'sensor-depth' | 'glider'
 /** A sensor as `GET /sensors` returns it, or a display-time merge of several (`members`). */
 export type Sensor = MergeableSensor
 
-/** Footer panes (explore, crossSection, area) and fullscreen workspaces (analysis, comparison). */
+/** Footer panes beside the map. */
 export type BottomTab = 'explore' | 'analysis' | 'comparison' | 'crossSection' | 'area'
 
 /**
@@ -300,8 +300,6 @@ function createInitialState() {
 
         isVerticalProfileOpen: true,
 
-        // Footer panes beside the map, except 'comparison' (fullscreen until it
-        // folds into the footer too).
         activeBottomTab: 'explore' as BottomTab,
 
         // The polyline drawn on the map for the Cross-Section tab, in vertex
@@ -745,8 +743,8 @@ export const useMainStore = defineStore('main', {
             }
             // Deliberately does not navigate. The sensor's series appears overlaid
             // on Explore's timeseries, which is the map-synced answer to "what did
-            // I just click"; opening a fullscreen workspace would cover the map the
-            // user is still working with.
+            // I just click"; switching panes would yank the user out of the view
+            // they're working in.
             this.showSensorLayer = true;
             this.setSelectedSensor({ id: sensor_id, depth: depth });
         },

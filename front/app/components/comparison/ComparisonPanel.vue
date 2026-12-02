@@ -1,67 +1,59 @@
 <template>
-  <UModal v-model:open="isOpen" fullscreen :overlay="false">
-    <template #content>
-    <div class="flex flex-col bg-default" style="height:100vh;">
-      <div class="flex items-center gap-2 px-3 h-12 bg-elevated shrink-0">
-        <div class="font-medium truncate" style="min-width:0;">
-          Comparison — {{ varName }}
-          <span v-if="sensorName" class="text-muted font-normal"> · {{ sensorName }}</span>
-        </div>
-        <UButton
-v-if="sensorInfo" variant="soft" color="neutral" size="xs" icon="i-mdi-information-outline"
-          label="Sensor details" class="shrink-0" @click="showSensorInfo = true" />
-        <div class="grow" />
-        <ShareButton />
-        <DownloadButton :datasets="csvDatasets" class="shrink-0" />
-        <UButton variant="ghost" icon="i-mdi-close" class="shrink-0" title="Close (Esc)" @click="isOpen = false" />
+  <div class="flex flex-col h-full p-3" style="overflow:hidden;">
+    <div class="flex items-center mb-2 shrink-0" style="gap:8px; flex-wrap:wrap;">
+      <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
+      <SegmentedControl v-if="activeTab !== 'sections'" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
+      <ChartContextBar v-if="sensorInfo" :items="contextItems" class="!mb-0" />
+      <UButton
+v-if="sensorInfo" variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline"
+        title="Sensor details" class="shrink-0" @click="showSensorInfo = true" />
+      <div class="grow" />
+      <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
+    </div>
+
+    <div v-if="!sensorInfo" class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
+      <UIcon name="i-mdi-compare-horizontal" class="size-[56px] text-gray-500" />
+      <div class="text-gray-500 mt-2">Select a sensor on the map to compare it against the model.</div>
+    </div>
+
+    <div v-else class="grow" style="min-height:0; overflow:hidden;">
+      <!-- The pane owns the model/sensor fetch and the timeseries chart; the
+           statistical views are derived from the same matched pairs, so they
+           live behind tabs on this one surface instead of a second dialog. -->
+      <div v-show="activeTab === 'overview'" style="height:100%;">
+        <SensorComparison :active="active && activeTab === 'overview'" @data="onComparisonData" />
       </div>
 
-      <UTabs v-model="activeTab" :items="tabItems" :content="false" class="shrink-0" />
+      <div v-show="activeTab === 'sections'" style="height:100%;">
+        <ComparisonSections v-if="isVariableDepth" :active="active && activeTab === 'sections'" />
+      </div>
 
-      <div class="grow" style="min-height:0; overflow:hidden;">
-        <!-- The pane owns the model/sensor fetch and the timeseries chart; the
-             statistical views are derived from the same matched pairs, so they
-             live behind tabs on this one surface instead of a second dialog. -->
-        <div v-show="activeTab === 'overview'" style="height:100%;">
-          <SensorComparison :active="isOpen && activeTab === 'overview'" @data="onComparisonData" />
-        </div>
-
-        <div v-show="activeTab === 'sections'" style="height:100%;">
-          <ComparisonSections v-if="isVariableDepth" :active="isOpen && activeTab === 'sections'" />
-        </div>
-
-        <div v-if="isStatsTab" class="h-full flex" style="overflow:hidden;">
-          <div class="grow flex flex-col p-2" style="min-width:0; min-height:0;">
-            <div class="flex items-center mb-2" style="gap:10px;">
-              <span class="ctrl-label">Season</span>
-              <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
-            </div>
-            <div v-if="!hasChartData" class="flex flex-col items-center justify-center grow text-center">
-              <UIcon name="i-mdi-chart-scatter-plot" class="size-[48px] text-gray-500" />
-              <div class="text-gray-500 mt-2">No matched pairs for this season.</div>
-            </div>
-            <div v-else ref="chartRef" class="grow" style="min-height:0;" />
+      <div v-if="isStatsTab" class="h-full flex" style="overflow:hidden;">
+        <div class="grow flex flex-col" style="min-width:0; min-height:0;">
+          <div v-if="!hasChartData" class="flex flex-col items-center justify-center grow text-center">
+            <UIcon name="i-mdi-chart-scatter-plot" class="size-[48px] text-gray-500" />
+            <div class="text-gray-500 mt-2">No matched pairs for this season.</div>
           </div>
+          <div v-else ref="chartRef" class="grow" style="min-height:0;" />
+        </div>
 
-          <div
+        <div
 class="adv-sidebar p-3 flex flex-col"
-            style="width:240px; min-width:240px; border-left:1px solid rgba(255,255,255,0.08); overflow-y:auto;">
-            <div class="ctrl-label mb-1">About</div>
-            <p class="mb-4" style="line-height:1.6; color:rgba(255,255,255,0.6);">{{ tabDescription }}</p>
-            <template v-if="hasChartData && currentStats.length">
-              <div class="ctrl-label mb-2">Statistics</div>
-              <div v-for="stat in currentStats" :key="stat.label" class="stat-row">
-                <span class="stat-label">{{ stat.label }}</span>
-                <span class="stat-value" :class="stat.cls || ''">{{ stat.value }}</span>
-              </div>
-            </template>
-          </div>
+          style="width:240px; min-width:240px; border-left:1px solid rgba(255,255,255,0.08); overflow-y:auto;">
+          <div class="ctrl-label mb-1">About</div>
+          <p class="mb-4" style="line-height:1.6; color:rgba(255,255,255,0.6);">{{ tabDescription }}</p>
+          <template v-if="hasChartData && currentStats.length">
+            <div class="ctrl-label mb-2">Statistics</div>
+            <div v-for="stat in currentStats" :key="stat.label" class="stat-row">
+              <span class="stat-label">{{ stat.label }}</span>
+              <span class="stat-value" :class="stat.cls || ''">{{ stat.value }}</span>
+            </div>
+          </template>
         </div>
       </div>
     </div>
-    </template>
-  </UModal>
-  <SensorInfoDialog v-model:open="showSensorInfo" :sensor="sensorInfo" />
+    <SensorInfoDialog v-model:open="showSensorInfo" :sensor="sensorInfo" />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -69,37 +61,36 @@ import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
-import { useMainStore } from '../stores/main'
+import { useMainStore } from '../../stores/main'
 import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import {
   filterBySeason,
-  maskBySeason,
   computeMonthlyClimatology,
   computeScatterStats,
-  computeResidualStats,
   computeSeasonalCycleStats,
   type ComparisonPoint,
   type Season,
 } from '~~/composables/useComparisonFetch'
-import SensorComparison from './sensorComparison.vue'
-import ComparisonSections from './comparison/ComparisonSections.vue'
-import SegmentedControl from './ui/SegmentedControl.vue'
-import DownloadButton from './ui/DownloadButton.vue'
-import ShareButton from './ShareButton.vue'
-import SensorInfoDialog from './SensorInfoDialog.vue'
+import SensorComparison from '../sensorComparison.vue'
+import ComparisonSections from './ComparisonSections.vue'
+import SegmentedControl from '../ui/SegmentedControl.vue'
+import DownloadButton from '../ui/DownloadButton.vue'
+import SensorInfoDialog from '../SensorInfoDialog.vue'
 import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
+import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
+import { depth2txt } from '~~/composables/useSensorFormat'
 const seasonItems = [{ value: 'all', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
 
 /**
- * Comparison workspace — fullscreen for the same reason Analysis is: it takes a
- * sensor and a coordinate as input and then has nothing further to say to the
- * map. Being fullscreen is also what finally makes room for the two depth
- * sections, which never fit in a footer strip.
+ * Comparison pane — model vs the selected sensor, a footer pane like Analysis
+ * so picking another sensor retargets it in place. Kept apart from Analysis:
+ * its lenses read matched model/sensor pairs, not one series. The footer's
+ * maximize button gives the depth sections their room.
  */
 
-const isOpen = defineModel<boolean>()
+const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
 const { displayUnit, formatDisplayValue } = useVariableRegistry()
@@ -112,26 +103,39 @@ const sensorInfo = computed(() => mainStore.sensors.find(s => s.id === mainStore
 const sensorName = computed(() => sensorInfo.value?.name ?? '')
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
 const showSensorInfo = ref(false)
+// One item per source (see ChartContextBar): the sensor's own depth can differ
+// from the model level it's compared at. Sections plot every depth, so no level.
+const contextItems = computed<ContextItem[]>(() => {
+  if (!sensorInfo.value) return []
+  const items: ContextItem[] = [
+    { label: 'Field', value: varName.value },
+    { label: 'Sensor', value: `${sensorName.value} · ${depth2txt(sensorInfo.value)}` },
+  ]
+  const d = mainStore.selected_variable.depth_nc
+  if (activeTab.value !== 'sections' && d != null)
+    items.push({ label: 'Model', value: d === -1 ? 'bottom' : `${+d.toFixed(1)} m` })
+  return items
+})
 // "Depth sections" only applies to variable-depth sensors, so the tab list is
 // computed rather than static (v-tabs used a v-if on the tab itself).
 const tabItems = computed(() => [
     { value: 'overview', label: 'Timeseries' },
     ...(isVariableDepth.value ? [{ value: 'sections', label: 'Depth sections' }] : []),
     { value: 'scatter', label: 'Scatter' },
-    { value: 'residuals', label: 'Residuals' },
     { value: 'seasonal', label: 'Seasonal Cycle' },
 ])
 const varName = computed(() =>
   availableVariables.find(v => v.id === mainStore.selected_variable.var)?.name || mainStore.selected_variable.var || 'Variable')
 
-type Tab = 'overview' | 'sections' | 'scatter' | 'residuals' | 'seasonal'
+type Tab = 'overview' | 'sections' | 'scatter' | 'seasonal'
 // On the store, not a local ref: a share link restores which comparison tab
 // was open (see useShareState.ts).
 const activeTab = computed<Tab>({
-  get: () => mainStore.comparisonTab as Tab,
+  // 'residuals' was folded into Timeseries; old share links land there.
+  get: () => (mainStore.comparisonTab === 'residuals' ? 'overview' : mainStore.comparisonTab) as Tab,
   set: (t) => mainStore.setComparisonTab(t),
 })
-const isStatsTab = computed(() => ['scatter', 'residuals', 'seasonal'].includes(activeTab.value))
+const isStatsTab = computed(() => ['scatter', 'seasonal'].includes(activeTab.value))
 
 // A profiler losing its sections tab would strand the view on a blank pane.
 watch(isVariableDepth, (v) => { if (!v && activeTab.value === 'sections') activeTab.value = 'overview' })
@@ -150,13 +154,11 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const filteredData = computed(() =>
   filterBySeason(rawData.value, selectedSeason.value).filter(p => p.model != null && p.sensor != null))
 const allMatchedData = computed(() => rawData.value.filter(p => p.model != null && p.sensor != null))
-const maskedMatchedData = computed(() => maskBySeason(allMatchedData.value, selectedSeason.value))
 
 const hasChartData = computed(() =>
   activeTab.value === 'seasonal' ? allMatchedData.value.length > 0 : filteredData.value.length > 0)
 
 const scatterStats = computed(() => computeScatterStats(filteredData.value))
-const residualStats = computed(() => computeResidualStats(filteredData.value))
 const monthlyClim = computed(() => computeMonthlyClimatology(allMatchedData.value))
 const seasCycStats = computed(() => computeSeasonalCycleStats(monthlyClim.value))
 
@@ -166,8 +168,6 @@ const sign = (v: number, d = 3) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
 const tabDescription = computed(() => {
   if (activeTab.value === 'scatter')
     return 'Each point is a matched model–observation daily pair. The dashed line is the 1:1 reference; the solid line is the linear best fit. Points above the 1:1 line indicate model overestimation.'
-  if (activeTab.value === 'residuals')
-    return 'Daily (model − obs) over time. Positive values mean the model overestimates. The dashed trend line reveals whether model bias is drifting systematically over the sensor record.'
   return 'Climatological monthly means over the full sensor record. Reveals whether the model correctly captures the amplitude and timing of the annual cycle — regardless of the season filter above.'
 })
 
@@ -183,18 +183,6 @@ const currentStats = computed((): StatRow[] => {
       { label: 'R²', value: fmt(s.r2) },
       { label: 'Slope', value: fmt(s.slope), cls: Math.abs(s.slope - 1) > 0.1 ? 'text-amber-lighten-2' : '' },
       { label: 'Intercept', value: sign(s.intercept) },
-      { label: 'Pairs', value: String(s.n) },
-    ]
-  }
-  if (activeTab.value === 'residuals') {
-    const s = residualStats.value
-    if (!s.n) return []
-    return [
-      { label: 'Mean residual', value: sign(s.mean), cls: s.mean > 0 ? 'text-red-lighten-2' : 'text-blue-lighten-2' },
-      { label: 'Std dev', value: fmt(s.std) },
-      { label: 'Max overest.', value: sign(s.maxOver) },
-      { label: 'Max underest.', value: sign(s.maxUnder) },
-      { label: 'Trend', value: `${sign(s.trend, 4)} /yr`, cls: Math.abs(s.trend) > 0.05 ? 'text-amber-lighten-2' : '' },
       { label: 'Pairs', value: String(s.n) },
     ]
   }
@@ -298,11 +286,11 @@ csvExport.register((): CsvDataset[] => {
     }]
   }
 
-  if (activeTab.value === 'scatter' || activeTab.value === 'residuals') {
+  if (activeTab.value === 'scatter') {
     if (!filteredData.value.length) return []
     return [{
       label: 'Matched pairs',
-      slug: activeTab.value === 'scatter' ? 'comparison-scatter' : 'comparison-residuals',
+      slug: 'comparison-scatter',
       columns: pairColumns,
       rows: withDifference(filteredData.value),
       meta: csvMeta(csvContext.value, [
@@ -350,18 +338,6 @@ function renderChart() {
           data: [[lo, s.slope * lo + s.intercept], [hi, s.slope * hi + s.intercept]] },
       ],
     }, true)
-  } else if (activeTab.value === 'residuals') {
-    const pts = maskedMatchedData.value.map(p => [p.date, p.model != null && p.sensor != null ? p.model - p.sensor : null])
-    chart.setOption({
-      tooltip: { trigger: 'axis', valueFormatter: (v: any) => fmtVar(v) },
-      grid: { left: 60, right: 30, top: 20, bottom: 50 },
-      xAxis: { type: 'time', axisLabel: { fontSize: 10 } },
-      yAxis: { type: 'value', name: varUnit.value ? `Model − obs (${varUnit.value})` : 'Model − obs', nameLocation: 'middle', nameGap: 42, axisLabel: { fontSize: 10 } },
-      series: [
-        { type: 'line', data: pts, symbol: 'none', connectNulls: false, lineStyle: { color: chartPalette.model, width: 1.2 } },
-        { type: 'line', markLine: { symbol: 'none', silent: true, data: [{ yAxis: 0 }], lineStyle: { color: 'rgba(255,255,255,0.35)', type: 'dashed' } }, data: [] },
-      ],
-    }, true)
   } else {
     const clim = monthlyClim.value
     chart.setOption({
@@ -379,12 +355,16 @@ function renderChart() {
   chart.resize()
 }
 
-watch([activeTab, selectedSeason, rawData, isOpen], () => {
-  if (!isOpen.value || !isStatsTab.value) return
+watch([activeTab, selectedSeason, rawData, () => props.active], () => {
+  if (!props.active || !isStatsTab.value) return
   nextTick().then(renderChart)
 })
 
-onBeforeUnmount(() => { chart?.dispose(); chart = null })
+// The footer is drag-resizable, so the chart follows its box, not the window.
+const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => chart?.resize()) : null
+watch(chartRef, (el) => { resizeObserver?.disconnect(); if (el) resizeObserver?.observe(el) })
+
+onBeforeUnmount(() => { resizeObserver?.disconnect(); chart?.dispose(); chart = null })
 </script>
 
 <style scoped>
