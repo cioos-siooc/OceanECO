@@ -31,33 +31,51 @@ import pandas as pd
 
 from modules.clickhouse_helpers import get_ch_client
 
+from shared.variable_config import load_variable_config
+
+# Model sources and their tables, from shared/variable_config.yml's `sources:`.
+SOURCES: dict = load_variable_config()["sources"]
+
 # ClickHouse table holding the 4D (time, depth, gridX, gridY, <variables>) data per source
-DATA_TABLE_BY_SOURCE = {
-    "SalishSeaCast": "SalishSeaCast_hourly",
-}
+DATA_TABLE_BY_SOURCE = {name: s["data_table"] for name, s in SOURCES.items()}
+
+# Daily mean/min/max table (`{var}_mean` etc.) per source
+DAILY_TABLE_BY_SOURCE = {name: s["daily_table"] for name, s in SOURCES.items()}
 
 # ClickHouse table mapping gridX/gridY to longitude/latitude per source
-GRID_TABLE_BY_SOURCE = {
-    "SalishSeaCast": "grid_SSC",
-}
+GRID_TABLE_BY_SOURCE = {name: s["grid_table"] for name, s in SOURCES.items()}
 
-# Columns in the data table that hold variable values; also the allowed `var` values
-ALLOWED_VARIABLES = {
-    "temperature",
-    "salinity",
-    "total_alkalinity",
-    "omega_arag",
-    "omega_cal",
-    "ph_total",
-    "dissolved_oxygen",
-    "dissolved_inorganic_carbon",
-}
+# Columns any data table has. Variables are interpolated into SQL as column
+# names, so membership here (or in a source's list) is also the injection guard.
+ALLOWED_VARIABLES = {v for s in SOURCES.values() for v in s["variables"]}
 
 MAX_GRID_DIST_KM = 25.0
 
 # Human name for the model domain, used in the out-of-domain message below.
-DOMAIN_LABEL_BY_SOURCE = {
-    "SalishSeaCast": "SalishSeaCast model domain",
+DOMAIN_LABEL_BY_SOURCE = {name: s.get("domain_label", f"{name} model domain") for name, s in SOURCES.items()}
+
+# Depth value a source stores its bottom layer under as real rows (LiveOcean);
+# SalishSeaCast has none, and -1 there means "its deepest level".
+BOTTOM_DEPTH = -1.0
+
+
+def check_source_var(source: str, var: str) -> None:
+    """ValueError unless `source` is known and has `var` as a column."""
+    if source not in SOURCES:
+        raise ValueError(f"Unknown source '{source}'. Supported sources: {sorted(SOURCES)}")
+    if var not in SOURCES[source]["variables"]:
+        raise ValueError(f"Unknown variable '{var}' for {source}. Supported variables: {sorted(SOURCES[source]['variables'])}")
+
+
+def has_bottom_rows(source: str) -> bool:
+    """Whether the source stores its bottom layer as depth -1 rows, which
+    every all-depth query must leave out."""
+    return BOTTOM_DEPTH in SOURCES[source]["depths"]
+
+
+_TABLES_WITH_BOTTOM = {
+    t for name in SOURCES if has_bottom_rows(name)
+    for t in (DATA_TABLE_BY_SOURCE[name], DAILY_TABLE_BY_SOURCE[name])
 }
 
 
@@ -129,9 +147,9 @@ class OutsideDomainError(RuntimeError):
 # instead of signalling "no data here".
 DEPTH_MATCH_TOLERANCE_M = 0.1
 
-# Depth levels are uniform across the entire SSC sigma-coordinate grid — every
-# cell has the same discrete set. Cached per table per process to avoid a
-# per-request full-table scan.
+# Depth levels are uniform across a source's grid — every cell has the same
+# discrete set. Cached per table per process to avoid a per-request full-table
+# scan. Real depths only: a source's -1 bottom rows aren't a level.
 _CACHED_DEPTHS: dict[str, list[float]] = {}
 
 
@@ -139,7 +157,8 @@ def _get_depth_levels(client, table: str) -> list[float]:
     if table not in _CACHED_DEPTHS:
         # One time step holds every level; the full table took ~9 s.
         result = client.query(
-            f"SELECT DISTINCT depth FROM {table} WHERE time = (SELECT max(time) FROM {table}) ORDER BY depth")
+            f"SELECT DISTINCT depth FROM {table} WHERE time = (SELECT max(time) FROM {table}) "
+            f"AND depth != {BOTTOM_DEPTH} ORDER BY depth")
         _CACHED_DEPTHS[table] = [float(r[0]) for r in result.result_rows]
     return _CACHED_DEPTHS[table]
 
@@ -240,7 +259,8 @@ def _find_grid_points_in_polygon(client, grid_table: str, polygon: List[Tuple[fl
 def _resolve_depth(client, table: str, grid_x: int, grid_y: int, depth: float) -> Optional[float]:
     """Return the available depth level nearest to `depth`.
 
-    `depth == -1` selects the deepest (bottom) level, whatever it is.
+    `depth == -1` selects the bottom: the source's own -1 rows where it
+    stores them (LiveOcean), else its deepest level.
     Otherwise, the nearest available level must be within
     `DEPTH_MATCH_TOLERANCE_M` of `depth` or this returns None — a depth
     deeper than the local water column should mean "no data", not silently
@@ -249,8 +269,8 @@ def _resolve_depth(client, table: str, grid_x: int, grid_y: int, depth: float) -
     depths = _get_depth_levels(client, table)
     if not depths:
         return None
-    if float(depth) == -1.0:
-        return max(depths)
+    if float(depth) == BOTTOM_DEPTH:
+        return BOTTOM_DEPTH if table in _TABLES_WITH_BOTTOM else max(depths)
     closest = min(depths, key=lambda d: abs(d - depth))
     if abs(closest - depth) > DEPTH_MATCH_TOLERANCE_M:
         return None
@@ -309,13 +329,7 @@ def extract_timeseries(
         print(f"From date: {from_date}", flush=True)
         print(f"To date: {to_date}", flush=True)
 
-    if source not in DATA_TABLE_BY_SOURCE:
-        raise RuntimeError(
-            f"Source '{source}' is not yet available via ClickHouse. "
-            f"Supported sources: {sorted(DATA_TABLE_BY_SOURCE)}"
-        )
-    if var not in ALLOWED_VARIABLES:
-        raise ValueError(f"Unknown variable '{var}'. Supported variables: {sorted(ALLOWED_VARIABLES)}")
+    check_source_var(source, var)
 
     table = DATA_TABLE_BY_SOURCE[source]
     grid_table = GRID_TABLE_BY_SOURCE[source]
@@ -346,6 +360,8 @@ def extract_timeseries(
             params["to_time"] = pd.to_datetime(to_date)
 
         if depth is None:
+            if has_bottom_rows(source):
+                where.append(f"depth != {BOTTOM_DEPTH}")
             # avg() is a no-op for point mode (one grid cell per group) and averages
             # across cells for area mode — one query path covers both.
             query = (

@@ -19,8 +19,8 @@ services:
       - SSC_NC_DIR_ARCHIVE=${SSC_NC_DIR_ARCHIVE:-/opt/archive/SSC/nc}
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
       - SSC_IMAGE_DIR_ARCHIVE=${SSC_IMAGE_DIR_ARCHIVE:-/opt/archive/SSC/images}
-      - LO_NC_DIR=${LO_NC_DIR:-/opt/data/LO/nc}
-      - LO_IMAGE_DIR=${LO_IMAGE_DIR:-/opt/data/LO/images}
+      - LO_NC_DIR=${LO_NC_DIR:-/opt/data/LiveOcean/nc}
+      - LO_IMAGE_DIR=${LO_IMAGE_DIR:-/opt/data/LiveOcean/images}
       # ClickHouse: local docker-compose instance (db-ch below) by default
       - CH_HOST=${CH_HOST:-db-ch}
       - CH_PORT=${CH_PORT:-8123}

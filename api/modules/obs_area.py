@@ -18,7 +18,7 @@ Depth: a fixed-depth sensor's rows are stored at depth 0, so its catalog depth
 is what the depth range tests; a profiler's (depth -1) and a glider's or
 cast's rows carry their own.
 
-Model at the observations: when SalishSeaCast models the variable and has
+Model at the observations: when the source (SalishSeaCast by default) models the variable and has
 cells in the circle, each point also carries `model`, the model sampled where
 and when that point's observations were taken, not over the whole box. Rows
 are read per model depth level and (for a bin wider than a day) per day, each
@@ -40,7 +40,9 @@ import shared.grid_lookup as grid_lookup
 from clickhouse_connect.driver.external import ExternalData
 
 from modules.clickhouse_helpers import get_ch_client
-from modules.extractTimeseries import ALLOWED_VARIABLES, _get_depth_levels
+from modules.extractTimeseries import (
+    DAILY_TABLE_BY_SOURCE, DATA_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, SOURCES, _get_depth_levels,
+)
 from modules.gliders import argo_profiles_sql, is_argo
 from modules.ship_casts import _iso, cast_filter_sql, daylight_sql, variable_meta
 
@@ -57,14 +59,16 @@ DEPTH_BINS = [*range(0, 10), *range(10, 30, 2), *range(30, 100, 5), *range(100, 
               *range(300, 1000, 50), *range(1000, 6001, 250)]
 # Glider fixes per deployment returned for the Area tab's 3D view.
 GLIDER_SAMPLES = 400
-# An observation farther than this (lon/lat degrees, ~1 km) from every grid
-# cell centre has no model match; the grid spacing is ~0.005°.
-MODEL_MAX_DEG = 0.012
+# An observation farther than this (lon/lat degrees) from every grid cell
+# centre has no model match: ~1 km on SalishSeaCast's ~0.005° grid, ~2 km on
+# LiveOcean's, whose cells widen to ~3 km offshore.
+MODEL_MAX_DEG = {"SalishSeaCast": 0.012, "LiveOcean": 0.03}
 # Per sampling unit: the model table, its value column and its time as a bin
-# start (hourly values sit at :30).
+# start (SalishSeaCast's hourly values sit at :30; LiveOcean's are 4-hourly,
+# so only on-the-hour bins at its steps match and the rest take the day).
 _MODEL = {
-    "hour": ("SalishSeaCast_hourly", "{v}", "toStartOfHour(time)", "DateTime"),
-    "day": ("SalishSeaCast_daily", "{v}_mean", "time", "Date"),
+    "hour": (DATA_TABLE_BY_SOURCE, "{v}", "toStartOfHour(time)", "DateTime"),
+    "day": (DAILY_TABLE_BY_SOURCE, "{v}_mean", "time", "Date"),
 }
 
 BINS = ("hour", "day", "week", "month", "year")
@@ -305,21 +309,21 @@ def _cast_points(client, base: dict, period: dict, diel: str):
     return platforms, out, truncated, int(total) if truncated else len(platforms)
 
 
-def _model_levels(client, variable: str, base: dict) -> list[float]:
+def _model_levels(client, source: str, variable: str, base: dict) -> list[float]:
     """The model's depth levels when it models `variable` and has cells in
     the circle; else empty, and no model is sampled."""
-    if variable not in ALLOWED_VARIABLES:
+    if variable not in SOURCES[source]["variables"]:
         return []
-    tree, _, _ = grid_lookup._build_kdtree()
+    tree, _, _ = grid_lookup._build_kdtree(GRID_TABLE_BY_SOURCE[source])
     dist, _ = tree.query([base["lon"], base["lat"]])
     # In longitude degrees, the wider: a superset of the circle.
     reach = base["r"] / 111_320 / max(math.cos(math.radians(base["lat"])), 0.01)
-    if dist > reach + MODEL_MAX_DEG:
+    if dist > reach + MODEL_MAX_DEG[source]:
         return []
-    return _get_depth_levels(client, "SalishSeaCast_daily")
+    return _get_depth_levels(client, DAILY_TABLE_BY_SOURCE[source])
 
 
-def _model_values(client, variable: str, unit: str, rows: list[tuple]) -> list[Optional[float]]:
+def _model_values(client, source: str, variable: str, unit: str, rows: list[tuple]) -> list[Optional[float]]:
     """The model at each (platform, bin, …, lat, lon, level) row: the nearest
     cell's value at that level, for the row's hour when `unit` is hour and the
     hourly table has it, else for its day."""
@@ -327,12 +331,12 @@ def _model_values(client, variable: str, unit: str, rows: list[tuple]) -> list[O
     keep = [i for i, r in enumerate(rows) if r[9] is not None]
     if not keep:
         return out
-    tree, gx, gy = grid_lookup._build_kdtree()
+    tree, gx, gy = grid_lookup._build_kdtree(GRID_TABLE_BY_SOURCE[source])
     dist, idx = tree.query(np.array([(rows[i][8], rows[i][7]) for i in keep]))
-    cells = {i: (int(gx[j]), int(gy[j])) for i, d, j in zip(keep, dist, idx) if d <= MODEL_MAX_DEG}
+    cells = {i: (int(gx[j]), int(gy[j])) for i, d, j in zip(keep, dist, idx) if d <= MODEL_MAX_DEG[source]}
     for u in ("hour", "day") if unit == "hour" else ("day",):
-        table, col, t_sql, t_type = _MODEL[u]
-        col = col.format(v=variable)
+        tables, col, t_sql, t_type = _MODEL[u]
+        table, col = tables[source], col.format(v=variable)
         want: dict[tuple, list[int]] = {}
         for i, (x, y) in cells.items():
             if out[i] is None:
@@ -367,13 +371,15 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
              depth_min: float, depth_max: float, period: Optional[dict] = None,
              diel: str = "all", sensor_ids: Optional[list[str]] = None,
              glider_ids: Optional[list[str]] = None, casts: bool = False,
-             bin: str = "auto", by_depth: bool = False) -> dict:
+             bin: str = "auto", by_depth: bool = False, source: str = "SalishSeaCast") -> dict:
     """Points of `variable` in the box from the listed sources; see the module
     docstring. `period` holds the obsFilter's resolved from/to/months/doy/half.
     `by_depth` keeps each platform's depths apart (DEPTH_BINS), for plotting
     against depth, and samples no model."""
     if variable not in variable_meta():
         raise ValueError(f"Unknown variable {variable!r}")
+    if source not in SOURCES:
+        raise ValueError(f"Unknown source {source!r}")
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("lat/lon out of range")
     if not 0 < radius_km <= MAX_RADIUS_KM:
@@ -393,7 +399,7 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
     unit = "day" if bin == "auto" else bin
     client = get_ch_client()
     try:
-        levels = _model_levels(client, variable, base) if (sensor_ids or glider_ids or casts) and not by_depth else []
+        levels = _model_levels(client, source, variable, base) if (sensor_ids or glider_ids or casts) and not by_depth else []
         base["lv"] = [float(d) for d in DEPTH_BINS] if by_depth else levels
 
         def binned(u: str):
@@ -413,7 +419,7 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
         cp, cr, casts_truncated, casts_total = (_cast_points(client, base, period, diel)
                                                  if casts else ([], [], False, 0))
         fine = sr + gr + cr
-        model = _model_values(client, variable, unit, fine) if levels else [None] * len(fine)
+        model = _model_values(client, source, variable, unit, fine) if levels else [None] * len(fine)
     finally:
         client.close()
 

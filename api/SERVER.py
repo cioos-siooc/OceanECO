@@ -17,7 +17,7 @@ import gzip
 from starlette.concurrency import run_in_threadpool
 import numpy as np
 
-from modules.extractTimeseries import extract_timeseries, OutsideDomainError
+from modules.extractTimeseries import extract_timeseries, OutsideDomainError, SOURCES
 from modules.extract_profile import extract_profile
 from modules.extract_climate_timeseries import extract_climate_timeseries
 from modules.extractMinMax import extract_minmax
@@ -57,9 +57,9 @@ async def extract_slot(label: str):
         _extract_semaphore.release()
 
 
-def _require_ssc(source: str) -> None:
-    """SalishSeaCast is the only supported source; reject anything else as 400."""
-    if source != "SalishSeaCast":
+def _require_source(source: str) -> None:
+    """Reject a model source shared/variable_config.yml doesn't declare as 400."""
+    if source not in SOURCES:
         logger.error(f"Unsupported source: {source}")
         raise HTTPException(status_code=400, detail=f"Unsupported source: {source}")
 
@@ -117,22 +117,20 @@ app.add_middleware(
 
 # Explicit PNG route that sets cache-control for compatibility with Mapbox and browsers
 SSC_IMAGE_DIR = os.environ.get("SSC_IMAGE_DIR", "/opt/data/SalishSeaCast/images")
+# Where /admin/syncLiveOcean puts LiveOcean tiles (modules/sync_liveocean.py).
+LO_IMAGE_DIR = os.environ.get("LO_IMAGE_DIR", "/opt/data/LiveOcean/images")
 
 
 def _get_image_roots(source: str) -> list:
-    """Return list of image root directories to search when serving tiles.
-
-    Searches SSC_IMAGE_DIR and its optional archive counterpart. All
-    directories are searched in order when looking up a tile file.
-    SalishSeaCast is the only supported source.
-    """
-    roots = []
-    if(source == "SalishSeaCast"):
-        roots = [SSC_IMAGE_DIR]
-        archive_ssc = os.getenv("SSC_IMAGE_DIR_ARCHIVE", "")
-        if archive_ssc:
-            roots.append(archive_ssc)
-
+    """Return list of image root directories to search when serving tiles,
+    in order: the source's own directory, then (SalishSeaCast) its optional
+    archive counterpart. Empty for an unknown source."""
+    if source == "SalishSeaCast":
+        roots = [SSC_IMAGE_DIR, os.getenv("SSC_IMAGE_DIR_ARCHIVE", "")]
+    elif source == "LiveOcean":
+        roots = [LO_IMAGE_DIR]
+    else:
+        roots = []
     return [r for r in roots if r]
 
 
@@ -392,6 +390,7 @@ class obsAreaRequest(BaseModel):
     casts: bool = False
     bin: str = "auto"
     byDepth: bool = False
+    source: str = "SalishSeaCast"  # model sampled at the observations
 
 
 @app.post("/obsArea")
@@ -404,7 +403,7 @@ async def get_obs_area(request: obsAreaRequest, http: Request):
             run_in_threadpool(obs_area, request.variable, request.lat, request.lon, request.radiusKm,
                               request.depthMin, request.depthMax, period, request.diel,
                               request.sensorIds, request.gliderIds, request.casts, request.bin,
-                              request.byDepth),
+                              request.byDepth, request.source),
             timeout=THREADPOOL_TIMEOUT,
         )
         return _gzip_json(http, result)
@@ -655,10 +654,9 @@ async def get_png(source: str, var: str, dt: str, depth: str):
     safe_dt = os.path.basename(dt)
     safe_depth = depth # .replace('.', 'p')
 
-    if safe_source != "SalishSeaCast":
-        raise HTTPException(status_code=400, detail=f"Unsupported source: {safe_source}")
-
     image_roots = _get_image_roots(safe_source)
+    if not image_roots:
+        raise HTTPException(status_code=400, detail=f"Unsupported source: {safe_source}")
     for image_root in image_roots:
         path = os.path.join(image_root, safe_var, safe_dt)
         for ext in ['.webp', '.png']:
@@ -901,6 +899,7 @@ class climate_timeseriesRequest(BaseModel):
     fromDate: str
     toDate: str
     bin_mode: str = 'daily'
+    source: str = 'SalishSeaCast'
 
 @app.post("/extract_climateTimeseries")
 async def fn_extract_ClimateTimeseries(request: climate_timeseriesRequest):
@@ -914,7 +913,7 @@ async def fn_extract_ClimateTimeseries(request: climate_timeseriesRequest):
             extract_climate_timeseries,
             lat=request.lat, lon=request.lon, variable=request.var,
             depth=request.depth, from_date=request.fromDate, to_date=request.toDate,
-            bin_mode=request.bin_mode,
+            bin_mode=request.bin_mode, source=request.source,
         )
         if result is None:
             logger.error("extract_climate_timeseries returned None")
@@ -959,7 +958,7 @@ async def fn_get_minmax(request: minmaxRequest):
             source = request.source
             var = request.var
 
-            _require_ssc(source)
+            _require_source(source)
 
             # Parse datetime string (ISO format: YYYY-MM-DDTHH:mm:ss)
             dt = datetime.fromisoformat(request.dt.replace('Z', '+00:00'))
@@ -1020,7 +1019,7 @@ async def fn_get_profile(request: profileRequest):
             dt = request.dt
             bin_mode = request.bin_mode
 
-            _require_ssc(source)
+            _require_source(source)
 
             profile = await asyncio.wait_for(
                 run_in_process(
@@ -1074,6 +1073,7 @@ class AnalysisRequest(BaseModel):
     depth: float
     primaryMetric: MetricSpec
     temporal: dict
+    source: str = "SalishSeaCast"
 
 # ==============================================================================
 # STREAMLINED ENDPOINT
@@ -1093,6 +1093,7 @@ async def analysis_timeseries(request: AnalysisRequest):
     if cached is not None:
         return cached
     try:
+        _require_source(request.source)
         has_polygon = request.polygon and len(request.polygon) >= 3
         has_point = request.lat is not None and request.lon is not None
 
@@ -1105,7 +1106,8 @@ async def analysis_timeseries(request: AnalysisRequest):
         if has_polygon:
             grid_points = await run_in_threadpool(
                 lookup_grid_cells_for_polygon,
-                polygon_coords=request.polygon
+                polygon_coords=request.polygon,
+                source=request.source,
             )
             if not grid_points:
                 raise HTTPException(
@@ -1116,7 +1118,8 @@ async def analysis_timeseries(request: AnalysisRequest):
             grid_points = await run_in_threadpool(
                 lookup_nearest_grid_cell,
                 lat=request.lat,
-                lon=request.lon
+                lon=request.lon,
+                source=request.source,
             )
 
         result = await run_in_threadpool(
@@ -1126,6 +1129,7 @@ async def analysis_timeseries(request: AnalysisRequest):
             variable=request.primaryMetric.variable,
             stat=request.primaryMetric.stat,
             year_range=request.temporal["yearRange"],
+            source=request.source,
         )
         response_cache.set_model(key, result)
         return result

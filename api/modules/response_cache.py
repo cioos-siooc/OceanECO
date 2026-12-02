@@ -1,10 +1,10 @@
 """In-process response cache for ClickHouse-backed extract endpoints.
 
 Two TTLCache instances, split by staleness profile:
-- `_model_cache` — SalishSeaCast model-only results. Backed by
-  `SalishSeaCast_hourly`/`SalishSeaCast_daily`, effectively append-only for
-  past dates; the only mutation path is `/admin/syncHourly`/`syncDaily`,
-  which call `invalidate_all()` explicitly. The TTL here is just a safety
+- `_model_cache` — model-only results (SalishSeaCast and LiveOcean). The
+  only mutation paths are `/admin/syncHourly`/`syncDaily`/`syncLiveOcean`
+  (the last replaces forecast days with a newer run's), which call
+  `invalidate_all()` explicitly. The TTL here is just a safety
   net in case an invalidation call is ever missed.
 - `_sensor_cache` — anything touching `sensor_timeseries`, a
   ReplacingMergeTree read via FINAL that can be revised by the separate

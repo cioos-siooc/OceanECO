@@ -226,8 +226,7 @@ variables:
     colormapMin: 0.0001
     colormapMax: 6.5
     precision: 0.0001
-  # LiveOcean only. Ship casts measure it too; ship_casts.py marks a variable
-  # `modelled` only when SalishSeaCast (the served source) lists it.
+  # LiveOcean only (both below); ship casts also measure nitrate.
   nitrate:
     name: "Nitrate + Nitrite"
     short: "NO₃"

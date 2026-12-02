@@ -1,8 +1,8 @@
 """
 Ocean Analysis Module for the Analysis Builder.
 
-Provides query functions that read from ClickHouse SalishSeaCast_daily /
-grid_SSC tables for the Analysis Builder frontend. The frontend resolves a
+Provides query functions that read a model source's daily and grid tables
+(e.g. SalishSeaCast_daily / grid_SSC) for the Analysis Builder frontend. The frontend resolves a
 polygon to a flat regionally-averaged daily timeseries via these helpers,
 then computes climatology, trend, threshold, streak, and extreme-value
 analytics client-side.
@@ -13,97 +13,32 @@ import logging
 from typing import List, Tuple
 
 from modules.clickhouse_helpers import get_ch_client as _get_ch_client
-from modules.extractTimeseries import ALLOWED_VARIABLES, _find_nearest_grid_point
+from modules.extractTimeseries import (
+    DAILY_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, _find_grid_points_in_polygon, _find_nearest_grid_point,
+    _resolve_depth, check_source_var,
+)
 
 DAILY_STATS = {"mean", "min", "max"}
 
 logger = logging.getLogger(__name__)
 
 
-def lookup_nearest_grid_cell(lat: float, lon: float) -> List[Tuple[int, int]]:
+def lookup_nearest_grid_cell(lat: float, lon: float, source: str = "SalishSeaCast") -> List[Tuple[int, int]]:
     """The nearest (gridX, gridY), as a one-item list. Uses the shared lookup,
     so a point farther than MAX_GRID_DIST_KM from the model raises
     OutsideDomainError, as on every other point endpoint."""
-    grid_x, grid_y, _, _, _ = _find_nearest_grid_point(_get_ch_client(), "grid_SSC", lat, lon)
+    grid_x, grid_y, _, _, _ = _find_nearest_grid_point(
+        _get_ch_client(), GRID_TABLE_BY_SOURCE[source], lat, lon, source=source)
     return [(grid_x, grid_y)]
 
 
-def lookup_grid_cells_for_polygon(polygon_coords: List[Tuple[float, float]]) -> List[Tuple[int, int]]:
-    """
-    Takes a GeoJSON polygon array [(lon1, lat1), (lon2, lat2), ...]
-    Filters the grid_SSC table using primary index bounding boxes,
-    runs pointInPolygon, and returns a list of matching (gridX, gridY) tuples.
-    """
+def lookup_grid_cells_for_polygon(polygon_coords: List[Tuple[float, float]],
+                                  source: str = "SalishSeaCast") -> List[Tuple[int, int]]:
+    """The (gridX, gridY) cells of `source`'s grid inside a GeoJSON-style
+    [(lon, lat), ...] polygon."""
     if not polygon_coords:
         return []
-
-    # 1. Calculate the bounding box of the polygon for primary index pruning
-    longitudes = [pt[0] for pt in polygon_coords]
-    latitudes = [pt[1] for pt in polygon_coords]
-
-    min_lon, max_lon = min(longitudes), max(longitudes)
-    min_lat, max_lat = min(latitudes), max(latitudes)
-
-    # 2. Format the polygon points into ClickHouse SQL array-of-tuples syntax
-    # e.g., "[(lon1, lat1), (lon2, lat2), ...]"
-    polygon_sql_format = "[" + ", ".join(f"({lon}, {lat})" for lon, lat in polygon_coords) + "]"
-
-    # 3. Connect to ClickHouse
-    client = _get_ch_client()
-
-    # 4. Execute the optimized coordinate lookup
-    query = f"""
-        SELECT gridX, gridY
-        FROM grid_SSC
-        WHERE longitude BETWEEN {min_lon} AND {max_lon}
-          AND latitude BETWEEN {min_lat} AND {max_lat}
-          AND pointInPolygon((longitude, latitude), {polygon_sql_format})
-    """
-
-    result = client.query(query)
-
-    # 5. Return the rows as a clean list of python tuples [(gridX, gridY), ...]
-    return result.result_rows
-
-
-# Same tolerance and rationale as extractTimeseries.py's DEPTH_MATCH_TOLERANCE_M:
-# native sigma levels are discrete and bathymetry-truncated per cell, so a
-# depth deeper than the local water column should resolve to "no data", not
-# silently snap to whatever level happens to be closest.
-DEPTH_MATCH_TOLERANCE_M = 0.1
-
-# Depth levels are uniform across the entire SSC sigma-coordinate grid — every
-# cell has the same discrete set. Cached on first use (per process) to avoid a
-# per-request full-table scan.
-_CACHED_DEPTH_LEVELS: list[float] | None = None
-
-
-def _get_depth_levels(client) -> list[float]:
-    global _CACHED_DEPTH_LEVELS
-    if _CACHED_DEPTH_LEVELS is None:
-        result = client.query(
-            "SELECT DISTINCT depth FROM SalishSeaCast_daily ORDER BY depth"
-        )
-        _CACHED_DEPTH_LEVELS = [float(r[0]) for r in result.result_rows]
-    return _CACHED_DEPTH_LEVELS
-
-
-def _resolve_nearest_depth(client, grid_x: int, grid_y: int, depth: float) -> float | None:
-    """Return the available depth level nearest to `depth`.
-
-    `depth == -1` selects the deepest (bottom) level, whatever it is.
-    Otherwise, the nearest available level must be within
-    `DEPTH_MATCH_TOLERANCE_M` of `depth` or this returns None.
-    """
-    depths = _get_depth_levels(client)
-    if not depths:
-        return None
-    if float(depth) == -1.0:
-        return max(depths)
-    closest = min(depths, key=lambda d: abs(d - depth))
-    if abs(closest - depth) > DEPTH_MATCH_TOLERANCE_M:
-        return None
-    return closest
+    return _find_grid_points_in_polygon(_get_ch_client(), GRID_TABLE_BY_SOURCE[source], polygon_coords)
 
 
 def query_region_timeseries(
@@ -112,6 +47,7 @@ def query_region_timeseries(
     variable: str,
     stat: str,
     year_range: List[int],
+    source: str = "SalishSeaCast",
 ) -> dict:
     """
     Returns the regionally-averaged daily timeseries for `{variable}_{stat}`
@@ -123,17 +59,18 @@ def query_region_timeseries(
     Returns: {"data": [{"time": "YYYY-MM-DD", "value": ...}, ...]}
     """
     # Both go into the SQL as a column name, so only known values pass.
-    if variable not in ALLOWED_VARIABLES or stat not in DAILY_STATS:
-        raise ValueError(f"Unknown variable/stat '{variable}'/'{stat}'.")
+    check_source_var(source, variable)
+    if stat not in DAILY_STATS:
+        raise ValueError(f"Unknown stat '{stat}'.")
     column_name = f"{variable}_{stat}"
+    daily_table = DAILY_TABLE_BY_SOURCE[source]
 
     client = _get_ch_client()
 
-    # Depth levels are uniform across the SSC grid, so any grid point in the
-    # selection can resolve the nearest available level (same approach as
-    # extractTimeseries.py's _resolve_depth, used for single-point lookups).
+    # Depth levels are uniform across a source's grid, so any grid point in
+    # the selection can resolve the nearest available level.
     grid_x, grid_y = grid_points[0]
-    depth_sel = _resolve_nearest_depth(client, grid_x, grid_y, depth)
+    depth_sel = _resolve_depth(client, daily_table, grid_x, grid_y, depth)
     if depth_sel is None:
         return {"data": []}
 
@@ -146,7 +83,7 @@ def query_region_timeseries(
 
     query = f"""
         SELECT time, avg({column_name}) AS val
-        FROM SalishSeaCast_daily
+        FROM {daily_table}
         WHERE (gridX, gridY) IN %(grid_points)s
           AND depth = %(depth)s
           AND toYear(time) BETWEEN %(min_year)s AND %(max_year)s

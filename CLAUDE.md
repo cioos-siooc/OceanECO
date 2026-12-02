@@ -42,7 +42,7 @@ python -m SSC.cli {check|download|compute|image|ingest|sync|run|status} [--date 
 ```
 
 ## Architecture in brief
-- **Data:** SalishSeaCast (daily NetCDF from ERDDAP, curvilinear sigma grid) is the only model the app serves. LiveOcean (UW 3-day forecast) has a pipeline (`process/LO/`, `python -m LO.cli …`, CLI only) and a sync endpoint, but no read endpoints or UI yet. Both are declared in `shared/variable_config.yml`'s `sources:`.
+- **Data:** two models, declared in `shared/variable_config.yml`'s `sources:`: SalishSeaCast (hourly hindcast, daily NetCDF from ERDDAP, curvilinear sigma grid) and LiveOcean (UW 4-hourly, 3-day forecast; pipeline `process/LO/`, `python -m LO.cli …`, CLI only). Every model endpoint takes a `source` and resolves its tables from that config.
 - **Storage** (`/opt/data/` in containers = `./data/` locally): `SalishSeaCast/nc/` raw NetCDF; `SalishSeaCast/images/` WebP tiles; `sensors/{id}/{sensorCategoryCode}.nc`; `cache/oa_grid_cache.npz` (grid, populated from `grid_SSC` on first use); `bathymetry/seafloor_tiles/` (seafloor tiles, built by `scripts/seafloor_tiles.sh`; `bathymetry/seafloor_src/` holds its downloads).
 - **ClickHouse** (`db-ch`) is the sole database, and the API never reads NetCDF. Variable metadata lives in `shared/variable_config.yml` and `shared/colormaps.json`, not in a table.
 - **Pipeline:** `process/SSC/cli.py`; each row in `SalishSeaCast_status` moves through download → compute → image → ingest → sync. Don't start a manual `SSC.cli run` while a scheduled one is in progress.

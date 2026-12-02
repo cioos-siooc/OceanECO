@@ -90,7 +90,8 @@ def test_listing_truncates_and_labels_observed_variables(monkeypatch):
     out = ship_casts.list_casts("2024-01-01", "2025-01-01")
     assert out["truncated"] and len(out["casts"]) == 2 and out["total"] == 3
     assert out["casts"][0]["minDepth"] == 2.0
-    assert out["variables"]["nitrate"]["modelled"] is False
+    assert out["variables"]["nitrate"]["modelled"] is True  # LiveOcean has it
+    assert out["variables"]["silicate"]["modelled"] is False
     assert out["variables"]["temperature"]["modelled"] is True
 
 

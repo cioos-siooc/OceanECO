@@ -29,6 +29,7 @@ from modules.extractTimeseries import (
     ALLOWED_VARIABLES,
     DATA_TABLE_BY_SOURCE,
     GRID_TABLE_BY_SOURCE,
+    SOURCES,
     OutsideDomainError,
     _find_nearest_grid_point,
     _resolve_depth,
@@ -36,7 +37,7 @@ from modules.extractTimeseries import (
 from modules.extractSensorTimeseries import extract_sensor_timeseries, id_filter
 
 # Fixed order so the response (and the frontend's cards) read the same way
-# every time; matches variable_config.yml.
+# every time; each source answers with the ones it has (snapshot_variables).
 SNAPSHOT_VARIABLES = [
     "temperature",
     "salinity",
@@ -46,8 +47,14 @@ SNAPSHOT_VARIABLES = [
     "omega_cal",
     "dissolved_inorganic_carbon",
     "total_alkalinity",
+    "nitrate",
+    "phytoplankton",
 ]
 assert set(SNAPSHOT_VARIABLES) == ALLOWED_VARIABLES
+
+
+def snapshot_variables(source: str) -> list[str]:
+    return [v for v in SNAPSHOT_VARIABLES if v in SOURCES[source]["variables"]]
 
 DEFAULT_WINDOW_HOURS = 72
 
@@ -66,15 +73,16 @@ def _iso(t) -> str:
 def _model_snapshot(client, source: str, lat: float, lon: float, depth: float,
                     t_from: datetime, t_to: datetime) -> dict:
     table = DATA_TABLE_BY_SOURCE[source]
+    variables = snapshot_variables(source)
     grid_x, grid_y, grid_lat, grid_lon, dist_km = _find_nearest_grid_point(
         client, GRID_TABLE_BY_SOURCE[source], lat, lon, source=source)
     depth_sel = _resolve_depth(client, table, grid_x, grid_y, depth)
     grid = {"lat": grid_lat, "lon": grid_lon, "distanceKm": round(dist_km, 2)}
     if depth_sel is None:
         # Deeper than this cell's water column: an empty series, not an error.
-        return {"depth": None, "grid": grid, "time": [], "values": {v: [] for v in SNAPSHOT_VARIABLES}}
+        return {"depth": None, "grid": grid, "time": [], "values": {v: [] for v in variables}}
 
-    cols = ", ".join(SNAPSHOT_VARIABLES)
+    cols = ", ".join(variables)
     rows = client.query(
         f"SELECT time, {cols} FROM {table} "
         f"WHERE gridX = %(gx)s AND gridY = %(gy)s AND depth = %(depth)s "
@@ -92,19 +100,19 @@ def _model_snapshot(client, source: str, lat: float, lon: float, depth: float,
         "time": [_iso(t) for t in times],
         "values": {
             var: [_clean(by_time[t][i]) for t in times]
-            for i, var in enumerate(SNAPSHOT_VARIABLES)
+            for i, var in enumerate(variables)
         },
     }
 
 
-def _sensor_variables(client, sensor_id: str) -> list[str]:
-    """The snapshot variables this sensor measures, in snapshot order
-    (keys of `sensors.variables`, which are canonical variable ids)."""
+def _sensor_variables(client, sensor_id: str, source: str) -> list[str]:
+    """The source's snapshot variables this sensor measures, in snapshot
+    order (keys of `sensors.variables`, which are canonical variable ids)."""
     rows = client.query(
         f"SELECT variables FROM sensors FINAL WHERE {id_filter(sensor_id, 'id')}"
     ).result_rows
     have = {k for (v,) in rows if v for k in json.loads(v)}
-    return [v for v in SNAPSHOT_VARIABLES if v in have]
+    return [v for v in snapshot_variables(source) if v in have]
 
 
 def _last_reading(client, sensor_id: str, variable: str, near_depth: Optional[float]) -> Optional[dict]:
@@ -131,7 +139,7 @@ def _sensor_snapshot(client, source: str, sensor_id: str, sensor_depth: Optional
     is_profiler = sensor_depth is None or sensor_depth < 0
     query_depth = model_depth if is_profiler else sensor_depth
     out: dict = {"id": sensor_id, "depth": None if is_profiler else float(sensor_depth), "variables": {}}
-    for var in _sensor_variables(client, sensor_id):
+    for var in _sensor_variables(client, sensor_id, source):
         try:
             series = extract_sensor_timeseries(
                 sensor_id, var, t_from.isoformat(), t_to.isoformat(),
@@ -168,7 +176,7 @@ def extract_point_snapshot(
     None (with ``modelError`` set to OutsideDomainError's payload) when the
     point is outside the model domain — the sensor half still answers.
     """
-    if source not in DATA_TABLE_BY_SOURCE:
+    if source not in SOURCES:
         raise ValueError(f"Unknown source '{source}'")
     hours = max(1, min(int(hours), 24 * 31))
     t_to = (datetime.fromisoformat(to.replace("Z", "+00:00")) if to else datetime.now(timezone.utc))

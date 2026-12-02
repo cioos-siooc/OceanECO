@@ -138,7 +138,7 @@ def test_model_is_sampled_per_level_where_observed_and_count_weighted(monkeypatc
     import numpy as np
     monkeypatch.setattr(obs_area, "_model_levels", lambda *a: [0.5, 10.0])
     monkeypatch.setattr(obs_area.grid_lookup, "_build_kdtree",
-                        lambda: (cKDTree([[-123.42, 49.03]]), np.array([200]), np.array([400])))
+                        lambda table: (cKDTree([[-123.42, 49.03]]), np.array([200]), np.array([400])))
     day = datetime(2024, 5, 1)
     client = FakeClient({
         "from sensors final": [(SENSOR, "Profiler", 49.03, -123.42, -1.0, "ONC", 0.0)],

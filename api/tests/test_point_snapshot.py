@@ -105,4 +105,4 @@ def test_stale_sensor_falls_back_to_last_reading(monkeypatch, no_depth_lookup):
 
 def test_unknown_source_is_rejected():
     with pytest.raises(ValueError):
-        extract_point_snapshot(source="LiveOcean", lat=49.2, lon=-123.5, depth=0.5)
+        extract_point_snapshot(source="NotAModel", lat=49.2, lon=-123.5, depth=0.5)

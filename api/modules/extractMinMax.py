@@ -18,9 +18,14 @@ from typing import Optional, Tuple
 from modules.clickhouse_helpers import get_ch_client
 from modules.extractTimeseries import (
     ALLOWED_VARIABLES,
+    BOTTOM_DEPTH,
+    DAILY_TABLE_BY_SOURCE,
     DATA_TABLE_BY_SOURCE,
     DEPTH_MATCH_TOLERANCE_M,
     GRID_TABLE_BY_SOURCE,
+    SOURCES,
+    check_source_var,
+    has_bottom_rows,
 )
 
 
@@ -59,13 +64,7 @@ def extract_minmax(
 
     Raises RuntimeError if no data matches.
     """
-    if source not in DATA_TABLE_BY_SOURCE:
-        raise RuntimeError(
-            f"Source '{source}' is not yet available via ClickHouse. "
-            f"Supported sources: {sorted(DATA_TABLE_BY_SOURCE)}"
-        )
-    if var not in ALLOWED_VARIABLES:
-        raise ValueError(f"Unknown variable '{var}'. Supported variables: {sorted(ALLOWED_VARIABLES)}")
+    check_source_var(source, var)
     if bin_mode not in ("hourly", "daily", "monthly"):
         raise ValueError(f"Unsupported bin_mode '{bin_mode}'. Supported: hourly, daily, monthly.")
 
@@ -78,15 +77,18 @@ def extract_minmax(
         params: dict = {"dt": dt}
         where = ["time = %(dt)s"]
     elif bin_mode == "daily":
-        table = "SalishSeaCast_daily"
+        table = DAILY_TABLE_BY_SOURCE[source]
         value_expr = f"{var}_mean"
         params = {"day": dt.date().isoformat()}
         where = ["time = toDate(%(day)s)"]
     else:  # monthly
-        table = "SalishSeaCast_daily"
+        table = DAILY_TABLE_BY_SOURCE[source]
         value_expr = f"{var}_mean"
         params = {"month": dt.date().replace(day=1).isoformat()}
         where = ["toStartOfMonth(time) = toDate(%(month)s)"]
+
+    # A variable a source hasn't been backfilled for is stored as NaN.
+    where.append(f"NOT isNaN({value_expr})")
 
     if has_bounds:
         # Filter via a subquery against the (small) grid table rather than
@@ -103,8 +105,11 @@ def extract_minmax(
 
     client = get_ch_client()
     try:
-        if depth is None or float(depth) == -1.0:
+        # A source that stores the bottom as -1 rows takes the explicit-depth
+        # path for it; otherwise -1 means "each cell's deepest level".
+        if depth is None or (float(depth) == BOTTOM_DEPTH and not has_bottom_rows(source)):
             agg = "argMin" if depth is None else "argMax"
+            where.append(f"depth != {BOTTOM_DEPTH}")
             if bin_mode == "monthly":
                 # Monthly has one row per cell per day, not one per cell —
                 # resolve the shallowest/deepest depth per cell per day, then
@@ -168,7 +173,7 @@ def extract_minmax(
 
 def main(argv: Optional[list] = None) -> int:
     p = argparse.ArgumentParser(description="Compute min/max for a variable over an area from ClickHouse")
-    p.add_argument("--source", default="SalishSeaCast", choices=sorted(DATA_TABLE_BY_SOURCE), help="Data source")
+    p.add_argument("--source", default="SalishSeaCast", choices=sorted(SOURCES), help="Data source")
     p.add_argument("--var", "-v", required=True, choices=sorted(ALLOWED_VARIABLES), help="Variable name")
     p.add_argument("--dt", required=True, help="Datetime (ISO-8601)")
     p.add_argument("--depth", type=float, default=None, help="Depth value (-1 for bottom); omit for shallowest")

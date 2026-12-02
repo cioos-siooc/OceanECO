@@ -21,22 +21,27 @@ import pandas as pd
 from modules.clickhouse_helpers import get_ch_client
 from modules.extractTimeseries import (
     ALLOWED_VARIABLES,
+    BOTTOM_DEPTH,
+    DAILY_TABLE_BY_SOURCE,
     DATA_TABLE_BY_SOURCE,
     GRID_TABLE_BY_SOURCE,
+    SOURCES,
     _find_nearest_grid_point,
+    check_source_var,
 )
 
-# Requested `dt` must resolve to an available hourly row within this many
-# seconds, else we treat it as "no data at that time" rather than silently
-# snapping to a far-off hour.
+# Requested `dt` must resolve to an available row within one model step
+# (1 h for SalishSeaCast) of this many seconds, else we treat it as "no data
+# at that time" rather than silently snapping to a far-off step.
 TIME_MATCH_TOLERANCE_S = 3600
 
 
-def _find_nearest_time(client, table: str, grid_x: int, grid_y: int, target: pd.Timestamp) -> pd.Timestamp:
+def _find_nearest_time(client, table: str, grid_x: int, grid_y: int, target: pd.Timestamp,
+                       tolerance_s: int = TIME_MATCH_TOLERANCE_S) -> pd.Timestamp:
     """Return the available `time` at (grid_x, grid_y) nearest to `target`.
 
     Raises RuntimeError if the cell has no rows at all, or if the nearest
-    available time is farther than TIME_MATCH_TOLERANCE_S away.
+    available time is farther than `tolerance_s` away.
     """
     query = f"""
         SELECT time, abs(dateDiff('second', time, toDateTime(%(target)s))) AS diff_s
@@ -51,10 +56,10 @@ def _find_nearest_time(client, table: str, grid_x: int, grid_y: int, target: pd.
             f"No data available for grid point (gridX={grid_x}, gridY={grid_y}) at any time."
         )
     nearest_time, diff_s = result.result_rows[0]
-    if diff_s > TIME_MATCH_TOLERANCE_S:
+    if diff_s > tolerance_s:
         raise RuntimeError(
             f"Requested datetime {target} has no matching data within "
-            f"{TIME_MATCH_TOLERANCE_S}s at this location; nearest available time is "
+            f"{tolerance_s}s at this location; nearest available time is "
             f"{nearest_time} ({diff_s}s away)."
         )
     return pd.Timestamp(nearest_time)
@@ -87,13 +92,7 @@ def extract_profile(
     ascending by depth. Raises RuntimeError/ValueError on bad input or
     out-of-domain coordinates/time (caller maps these to HTTP 400/500).
     """
-    if source not in DATA_TABLE_BY_SOURCE:
-        raise RuntimeError(
-            f"Source '{source}' is not yet available via ClickHouse. "
-            f"Supported sources: {sorted(DATA_TABLE_BY_SOURCE)}"
-        )
-    if var not in ALLOWED_VARIABLES:
-        raise ValueError(f"Unknown variable '{var}'. Supported variables: {sorted(ALLOWED_VARIABLES)}")
+    check_source_var(source, var)
     if bin_mode not in ("hourly", "daily", "monthly"):
         raise ValueError(f"Unsupported bin_mode '{bin_mode}'. Supported: hourly, daily, monthly.")
 
@@ -103,7 +102,10 @@ def extract_profile(
         raise ValueError(f"Could not parse datetime '{dt}': {exc}")
 
     table = DATA_TABLE_BY_SOURCE[source]
+    daily_table = DAILY_TABLE_BY_SOURCE[source]
     grid_table = GRID_TABLE_BY_SOURCE[source]
+    # A profile plots depth downwards, so a source's -1 bottom rows stay out.
+    no_bottom = f"AND depth != {BOTTOM_DEPTH}"
 
     client = get_ch_client()
     try:
@@ -112,13 +114,14 @@ def extract_profile(
             print(f"Nearest grid point: gridX={grid_x} gridY={grid_y} lat={grid_lat} lon={grid_lon}", flush=True)
 
         if bin_mode == "hourly":
-            resolved_time = _find_nearest_time(client, table, grid_x, grid_y, target_dt)
+            resolved_time = _find_nearest_time(client, table, grid_x, grid_y, target_dt,
+                                               SOURCES[source]["step_hours"] * TIME_MATCH_TOLERANCE_S)
             if verbose:
                 print(f"Resolved time: requested={target_dt} -> nearest={resolved_time}", flush=True)
             query = f"""
                 SELECT depth, {var} AS value
                 FROM {table}
-                WHERE gridX = %(gx)s AND gridY = %(gy)s AND time = %(t)s
+                WHERE gridX = %(gx)s AND gridY = %(gy)s AND time = %(t)s {no_bottom}
                 ORDER BY depth ASC
             """
             rows = client.query(query, parameters={"gx": grid_x, "gy": grid_y, "t": resolved_time}).result_rows
@@ -126,8 +129,8 @@ def extract_profile(
             day = target_dt.date().isoformat()
             query = f"""
                 SELECT depth, {var}_mean AS value
-                FROM SalishSeaCast_daily
-                WHERE gridX = %(gx)s AND gridY = %(gy)s AND time = toDate(%(day)s)
+                FROM {daily_table}
+                WHERE gridX = %(gx)s AND gridY = %(gy)s AND time = toDate(%(day)s) {no_bottom}
                 ORDER BY depth ASC
             """
             rows = client.query(query, parameters={"gx": grid_x, "gy": grid_y, "day": day}).result_rows
@@ -135,8 +138,8 @@ def extract_profile(
             month_start = target_dt.replace(day=1).date().isoformat()
             query = f"""
                 SELECT depth, avg({var}_mean) AS value
-                FROM SalishSeaCast_daily
-                WHERE gridX = %(gx)s AND gridY = %(gy)s AND toStartOfMonth(time) = toDate(%(month)s)
+                FROM {daily_table}
+                WHERE gridX = %(gx)s AND gridY = %(gy)s AND toStartOfMonth(time) = toDate(%(month)s) {no_bottom}
                 GROUP BY depth
                 ORDER BY depth ASC
             """
@@ -151,7 +154,7 @@ def extract_profile(
 
 def main(argv: Optional[list] = None) -> int:
     p = argparse.ArgumentParser(description="Extract a vertical profile for an ocean variable at a coordinate/datetime from ClickHouse")
-    p.add_argument("--source", default="SalishSeaCast", choices=sorted(DATA_TABLE_BY_SOURCE), help="Data source")
+    p.add_argument("--source", default="SalishSeaCast", choices=sorted(SOURCES), help="Data source")
     p.add_argument("--var", "-v", required=True, choices=sorted(ALLOWED_VARIABLES), help="Variable name to extract")
     p.add_argument("--lat", "-a", type=float, required=True, help="Latitude (required)")
     p.add_argument("--lon", "-o", type=float, required=True, help="Longitude (required)")

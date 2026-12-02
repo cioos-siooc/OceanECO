@@ -24,7 +24,7 @@ def _clean(v):
     return None if (math.isnan(f) or math.isinf(f)) else round(f, 6)
 
 
-def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bin_mode='daily'):
+def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bin_mode='daily', source='SalishSeaCast'):
     """
     Returns [{requested_date, mean, min, max}, ...] with climatological stats
     aggregated across all available years in SalishSeaCast_daily.
@@ -40,29 +40,33 @@ def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bi
     view's own coarse bins instead of overlaying a much finer day-of-year
     cycle stretched across the 20-year window.
     """
-    from modules.extractTimeseries import ALLOWED_VARIABLES, _find_nearest_grid_point
+    from modules.extractTimeseries import (
+        DAILY_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, SOURCES, _find_nearest_grid_point, check_source_var,
+    )
 
     # `variable` becomes a column name in the SQL below, so only known ones pass.
-    if variable not in ALLOWED_VARIABLES:
-        raise ValueError(f"Unknown variable '{variable}'. Supported variables: {sorted(ALLOWED_VARIABLES)}")
+    check_source_var(source, variable)
+    if not SOURCES[source].get("capabilities", {}).get("climatology", False):
+        raise ValueError(f"A climatology isn't available for {source}: its record is too short.")
+    daily_table = DAILY_TABLE_BY_SOURCE[source]
 
     client = _get_ch_client()
 
     # Nearest grid cell; raises OutsideDomainError, which SERVER.py renders as a 400.
-    grid_x, grid_y, _, _, _ = _find_nearest_grid_point(client, "grid_SSC", lat, lon)
+    grid_x, grid_y, _, _, _ = _find_nearest_grid_point(client, GRID_TABLE_BY_SOURCE[source], lat, lon, source=source)
 
     # Resolve nearest available depth
     depth_float = float(depth)
     if depth_float == -1.0:
-        r = client.query("SELECT max(depth) FROM SalishSeaCast_daily")
+        r = client.query(f"SELECT max(depth) FROM {daily_table}")
         depth_sel = float(r.result_rows[0][0])
     else:
         r = client.query(
-            f"SELECT depth FROM SalishSeaCast_daily "
+            f"SELECT depth FROM {daily_table} "
             f"WHERE abs(depth - {depth_float}) < 0.1 LIMIT 1"
         )
         if not r.result_rows:
-            logger.warning("No depth near %s found in SalishSeaCast_daily", depth_float)
+            logger.warning("No depth near %s found in %s", depth_float, daily_table)
             return []
         depth_sel = float(r.result_rows[0][0])
 
@@ -91,7 +95,7 @@ def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bi
                 avg({col_mean}),
                 min({col_min}),
                 max({col_max})
-            FROM SalishSeaCast_daily
+            FROM {daily_table}
             WHERE gridX = {grid_x}
               AND gridY = {grid_y}
               AND depth = {depth_sel}
@@ -141,7 +145,7 @@ def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bi
             avg({col_mean}),
             min({col_min}),
             max({col_max})
-        FROM SalishSeaCast_daily
+        FROM {daily_table}
         WHERE gridX = {grid_x}
           AND gridY = {grid_y}
           AND depth = {depth_sel}

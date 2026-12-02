@@ -18,9 +18,9 @@ from typing import Optional
 from cachetools import TTLCache, cached
 
 from modules.clickhouse_helpers import get_ch_client
-from modules.extractTimeseries import ALLOWED_VARIABLES, DATA_TABLE_BY_SOURCE, OutsideDomainError
+from modules.extractTimeseries import ALLOWED_VARIABLES, SOURCES, OutsideDomainError
 from modules.extract_profile import extract_profile
-from shared.variable_config import get_source, load_variable_config
+from shared.variable_config import load_variable_config
 
 # A period's points go to the map in one response; past this many the map
 # keeps the latest and the period picker says how many it left out.
@@ -33,7 +33,6 @@ def variable_meta() -> dict:
     """Labels for every variable a cast can carry: the model registry plus its
     observation-only section (shared/variable_config.yml)."""
     config = load_variable_config()
-    modelled = set(get_source("SalishSeaCast")["variables"])
     out = {}
     for section in ("variables", "observed_variables"):
         for var, meta in (config.get(section) or {}).items():
@@ -42,7 +41,7 @@ def variable_meta() -> dict:
                 "short": meta.get("short", meta.get("name", var)),
                 "unit": meta.get("unit", ""),
                 "precision": meta.get("precision"),
-                "modelled": var in modelled,
+                "modelled": var in ALLOWED_VARIABLES,
             }
     return out
 
@@ -148,9 +147,9 @@ def list_casts(from_date: Optional[str] = None, to_date: Optional[str] = None,
 
 
 def _model_profile(source: str, var: str, lat: float, lon: float, t: datetime) -> tuple[Optional[dict], Optional[dict]]:
-    """(model, error): the model's profile at the cast — the nearest hour when
-    one is within an hour, else that day's mean — or why there is none."""
-    if source not in DATA_TABLE_BY_SOURCE or var not in ALLOWED_VARIABLES:
+    """(model, error): the model's profile at the cast — the nearest output
+    when one is within a model step, else that day's mean — or why there is none."""
+    if source not in SOURCES or var not in SOURCES[source]["variables"]:
         return None, {"code": "not_modelled", "message": "This variable isn't modelled."}
     for bin_mode in ("hourly", "daily"):
         try:

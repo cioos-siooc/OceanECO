@@ -1,13 +1,13 @@
 """Database-backed helpers for the `/variables` API endpoint.
 
-Returns SalishSeaCast metadata from shared/variable_config.yml + this
-server's own ClickHouse. No Postgres involved — LiveOcean is out of scope
-entirely (not returned by this endpoint at all).
+Returns one entry per (source, variable): metadata from
+shared/variable_config.yml plus the instants this server's own ClickHouse
+holds for that source. A source with nothing synced is left out.
 """
 from __future__ import annotations
 
 import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from shared.variable_config import get_source, load_variable_config
 
@@ -34,11 +34,6 @@ def _get_ssc_variables() -> List[Dict]:
     the exact same available-datetimes list — computed once here, not per
     variable.
     """
-    registry = load_variable_config()['variables']
-    src = get_source('SalishSeaCast')
-    bounds = src['bounds']
-    depths = src['depths']
-
     client = get_ch_client()
     try:
         _ensure_sync_schema(client)
@@ -55,6 +50,35 @@ def _get_ssc_variables() -> List[Dict]:
         for h in range(24)
     )
 
+    return _entries('SalishSeaCast', dts)
+
+
+def _get_lo_variables() -> List[Dict]:
+    """LiveOcean entries, or none until a day has synced. Instants come from
+    LiveOcean_days (one row per valid day, written by the sync import): each
+    day's `steps` 4-hourly outputs from 00Z, so the newest run's 3-day
+    forecast ends on its last day's 00Z."""
+    step = datetime.timedelta(hours=get_source('LiveOcean')['step_hours'])
+    client = get_ch_client()
+    try:
+        if not int(client.command("EXISTS TABLE LiveOcean_days")):
+            return []
+        days = client.query(
+            "SELECT day, argMax(steps, run_date), max(run_date) FROM LiveOcean_days GROUP BY day ORDER BY day"
+        ).result_rows
+    finally:
+        client.close()
+    if not days:
+        return []
+    dts = [datetime.datetime.combine(d, datetime.time()) + i * step for d, steps, _ in days for i in range(steps)]
+    return _entries('LiveOcean', dts, run_date=max(r for _, _, r in days).isoformat())
+
+
+def _entries(source: str, dts: list, run_date: Optional[str] = None) -> List[Dict]:
+    """One `/variables` entry per variable of `source`. Each carries its
+    source's metadata too, so the frontend can read it off any entry."""
+    registry = load_variable_config()['variables']
+    src = get_source(source)
     return [
         {
             "var": var,
@@ -63,11 +87,17 @@ def _get_ssc_variables() -> List[Dict]:
             "dts": dts,
             "colormapMin": meta['colormapMin'],
             "colormapMax": meta['colormapMax'],
-            "depths": depths,
+            "depths": src['depths'],
             "precision": meta['precision'],
             "colormap": meta['colormap'],
-            "bounds": bounds,
-            "source": 'SalishSeaCast',
+            "bounds": src['bounds'],
+            "source": source,
+            "sourceLabel": src.get('label', source),
+            "stepHours": src['step_hours'],
+            "forecast": bool(src.get('forecast')),
+            # Newest run behind the instants; null for a hindcast.
+            "runDate": run_date,
+            "capabilities": src.get('capabilities', {}),
             "unit": meta['unit'],
             "alt_units": meta.get('alt_units', []),
         }
@@ -77,4 +107,4 @@ def _get_ssc_variables() -> List[Dict]:
 
 
 def get_variables() -> List[Dict]:
-    return _get_ssc_variables()
+    return _get_ssc_variables() + _get_lo_variables()
