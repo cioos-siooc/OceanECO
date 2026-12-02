@@ -494,7 +494,6 @@ function applyResponse(resp: DepthProfileResponse) {
   })
   grid.value = next
   sensorGrid.value = nextSensor
-  snapDepthToData(next)
 
   gridCell.value = resp.grid ?? null
   mainStore.setModelDomainStatus({ inDomain: true, distanceKm: resp.grid?.distanceKm ?? null })
@@ -695,19 +694,6 @@ const depthLabel = computed(() => {
 })
 const depthHasData = computed(() => (grid.value[selectedDepthIdx.value] ?? []).some(v => v != null))
 
-/**
- * True when `snapDepthToData` has pulled the chart off the map's own depth
- * because that level is below the seabed at this cell. The map layer keeps its
- * depth (deliberately — see snapDepthToData), so the two readouts legitimately
- * differ and the bar has to account for the gap.
- */
-const depthSnappedFromMap = computed(() => {
-  const mapDepth = mainStore.selected_variable.depth_nc
-  if (mapDepth == null || mapDepth < 0) return false
-  const shown = depths.value[selectedDepthIdx.value]
-  return shown != null && Math.abs(shown - mapDepth) > 0.01
-})
-
 // The old wording ("No model data at 442 m here") blamed the depth for what is
 // usually a location problem. In-domain that is the right diagnosis — the level
 // sits below the seabed at this cell — so name the seabed rather than leaving
@@ -740,15 +726,6 @@ const contextItems = computed<ContextItem[]>(() => {
   } else if (!showSection.value) {
     if (!depthHasData.value) {
       items.push({ label: 'Model', value: `${depthLabel.value} — no data`, tone: 'muted', title: `The model has no values at ${depthLabel.value} here.` })
-    } else if (depthSnappedFromMap.value) {
-      // The one remaining way the chart's depth and the map box's depth can
-      // disagree, now that both are labelled. Say why rather than leaving two
-      // different numbers on screen with nothing joining them.
-      items.push({
-        label: 'Model',
-        value: `${depthLabel.value} — seabed`,
-        title: `The map layer is at ${mainStore.selected_variable.depth} m, which is below the seabed here. The chart shows the deepest level with data.`,
-      })
     } else {
       items.push({ label: 'Model', value: depthLabel.value })
     }
@@ -852,23 +829,9 @@ csvExport.register((): CsvDataset[] => {
   }]
 })
 
-/**
- * The selected depth is inherited from the map control, which is set for the
- * whole domain — at a shallow point it routinely sits below the seabed, where
- * the single-depth chart would render blank with no explanation. Fall back to
- * the deepest level that actually has data, i.e. the seabed here.
- *
- * Deliberately local: it does not write back to the store, so merely opening
- * this tab never moves the map's raster layer to a different depth. Only an
- * explicit cell click does that.
- */
-function snapDepthToData(g: (number | null)[][]) {
-  if (g[selectedDepthIdx.value]?.some(v => v != null)) return
-  for (let i = g.length - 1; i >= 0; i--) {
-    if (g[i]?.some(v => v != null)) { selectedDepthIdx.value = i; return }
-  }
-}
-
+// The chart stays at the map's depth even below the seabed here, where it
+// shows `emptyLineMessage`; snapping to the seabed drew data at a depth the
+// map (and a selected sensor) is not at.
 watch(depths, (ds) => {
   selectedDepthIdx.value = nearestLevelIdx(mainStore.selected_variable.depth_nc ?? 14, ds)
 }, { immediate: true })
@@ -1199,6 +1162,8 @@ onBeforeUnmount(() => {
 .line-empty {
   position: absolute;
   inset: 0;
+  /* Sits under TimeseriesChart's centred "No data available" as its reason. */
+  padding-top: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
