@@ -33,14 +33,14 @@ services:
   # Stopping it pauses the schedule; starting it re-applies RUN_SCHEDULE_PAUSED
   # — so the UI's pause toggle lasts only until the next restart. Replaces any
   # host cron running `SSC.cli run`: keep only one, or the two overlap.
-  scheduler:
+  scheduler: &scheduler
     build:
       context: .
       dockerfile: process/Dockerfile
     user: "${UID:-1000}:${GID:-1000}"
     profiles: ["tools"]
     command: ["uv", "run", "--no-sync", "python", "-m", "SSC.flows"]
-    environment:
+    environment: &scheduler-env
       # Python/uv
       UV_CACHE_DIR: /tmp/uv-cache
       UV_NO_SYNC: "1"
@@ -90,3 +90,22 @@ services:
         condition: service_started
     network_mode: "host"
     restart: unless-stopped
+
+  # The LiveOcean pipeline (process/LO/flows.py, deployment OceanECO-LO): the
+  # same image, server, SSH/sync and ClickHouse settings as `scheduler`, with
+  # its own schedule. Stop it alone to pause LiveOcean. CLI:
+  #   ... exec lo-scheduler uv run python -m LO.cli status
+  lo-scheduler:
+    <<: *scheduler
+    command: ["uv", "run", "--no-sync", "python", "-m", "LO.flows"]
+    environment:
+      <<: *scheduler-env
+      PREFECT_LOGGING_EXTRA_LOGGERS: LiveOcean,nc2tile
+      LO_NC_DIR: ${LO_NC_DIR:-/opt/data/LiveOcean/nc}
+      LO_IMAGE_DIR: ${LO_IMAGE_DIR:-/opt/data/LiveOcean/images}
+      LO_SYNC_STAGING_DIR: ${LO_SYNC_STAGING_DIR:-/opt/data/LiveOcean/sync_staging}
+      RUN_CRON: ${LO_RUN_CRON:-30 */3 * * *}
+      RUN_SCHEDULE_PAUSED: ${LO_RUN_SCHEDULE_PAUSED:-false}
+      RUN_LIMIT: ${LO_RUN_LIMIT:-10}
+      # Each ingest worker holds ~1-2 GB (see LO/config.py INGEST_WORKERS).
+      RUN_WORKERS: ${LO_RUN_WORKERS:-4}

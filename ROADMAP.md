@@ -7,8 +7,7 @@ detailed designs live in [notes/](notes/).
 
 ### LiveOcean in v2
 Served end to end: pipeline (`process/LO/`), every model endpoint, and the frontend's Model menu
-across all panes. Still to do: a Prefect flow and scheduler service for `LO.cli run`, the
-production backfill and sync, and filling the other nine variables (locally only temperature
+across all panes. Scheduled by `lo-scheduler` (`LO/flows.py`). Still to do: the production backfill and sync, and filling the other nine variables (locally only temperature
 spans the archive).
 
 ### Polygon / region queries

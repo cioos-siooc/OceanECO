@@ -124,8 +124,12 @@ python -m LO.cli status   [--date YYYY-MM-DD]
 | `LO_NC_DIR` / `LO_IMAGE_DIR` / `LO_SYNC_STAGING_DIR` | `/opt/data/LiveOcean/{nc,images,sync_staging}` | Working paths |
 | `LO_KEEP_NC` | off | Keep the run's NetCDF after sync |
 
-**Not scheduled yet:** there is no Prefect flow or compose service for LiveOcean, so run it from
-the CLI.
+**Scheduling:** `python -m LO.flows` serves `run` as the `oceaneco-lo-pipeline` flow (deployment
+`OceanECO-LO`, artifact `oceaneco-lo-status`), the same way as SSC above. The `lo-scheduler`
+service in `docker-compose.prod.process.yml` runs it with the scheduler's settings plus
+`LO_RUN_CRON` (default `30 */3 * * *`), `LO_RUN_SCHEDULE_PAUSED`, `LO_RUN_LIMIT` (10) and
+`LO_RUN_WORKERS` (4). A backfill is a custom run with `backfill` (and `start`) set; CLI:
+`exec lo-scheduler uv run python -m LO.cli …`.
 
 **Storage** (all 10 variables, every level): about 250 MiB/day in `LiveOcean_4h`, 130 MiB/day in
 `LiveOcean_daily` and 380 MB/day of tiles, roughly 275 GB/year on the API machine. The PROCESS
