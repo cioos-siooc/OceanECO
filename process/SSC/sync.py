@@ -7,9 +7,10 @@ machine. Once a date finishes ingest, this stage:
   1. Exports that date's SalishSeaCast_hourly rows to a Native-format file.
   2. rsyncs the export file and the date's WebP image directories to the
      API machine.
-  3. Calls the API machine to import the export file into its own ClickHouse.
+  3. Calls the API machine to import the export file into its own ClickHouse
+     (curl run on the API machine over the same SSH connection; see _notify_api).
   4. Repeats 1-3 for that date's SalishSeaCast_daily row(s) — the per-cell
-     mean/min/max ingest.py derived from the same hourly NC read — against
+     daily means ingest.py derived from the same hourly NC read — against
      a separate native file and POST /admin/syncDaily.
 
 Idempotency: the API machine maintains its own sync log and is the source of
@@ -28,14 +29,13 @@ CF_TOKEN_SECRET + API_SSH_HOST), not a persistent tunnel container.
 from __future__ import annotations
 
 import fnmatch
+import json
 import logging
 import os
 import shlex
 import shutil
 import subprocess
 from datetime import date, datetime, timedelta
-
-import requests
 
 from .config import (
     ALL_VARIABLES, IMAGE_BASE_DIR, API_SSH_HOST, API_SSH_KEY_PATH,
@@ -138,16 +138,24 @@ def _export_native(client, date_val: date, out_path: str) -> int:
         'SELECT count() FROM SalishSeaCast_hourly WHERE time >= %(start)s AND time < %(end)s',
         parameters=params,
     ).result_rows[0][0]
-    data = client.raw_query(
-        'SELECT * FROM SalishSeaCast_hourly WHERE time >= %(start)s AND time < %(end)s',
-        parameters=params,
-        fmt='Native',
-    )
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, 'wb') as f:
-        f.write(data)
-    logger.info('Exported %s (%d bytes, %d rows) for %s', out_path, len(data), row_count, date_val)
+    n_bytes = _stream_native(
+        client, 'SELECT * FROM SalishSeaCast_hourly WHERE time >= %(start)s AND time < %(end)s',
+        params, out_path)
+    logger.info('Exported %s (%d bytes, %d rows) for %s', out_path, n_bytes, row_count, date_val)
     return row_count
+
+
+def _stream_native(client, sql: str, params: dict, out_path: str) -> int:
+    """Write the query's Native-format result to out_path without holding it
+    in memory (a day of hourly rows is several GB). SELECT * leaves out the
+    ALIAS columns, so only the stored `_q` columns go out. Returns bytes written."""
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    n = 0
+    with client.raw_stream(sql, parameters=params, fmt='Native') as src, open(out_path, 'wb') as f:
+        for chunk in iter(lambda: src.read(16 * 1024 * 1024), b''):
+            f.write(chunk)
+            n += len(chunk)
+    return n
 
 
 def _daily_native_path(date_val: date) -> str:
@@ -155,8 +163,8 @@ def _daily_native_path(date_val: date) -> str:
 
 
 def _export_native_daily(client, date_val: date, out_path: str) -> int:
-    """Export this date's SalishSeaCast_daily row(s) — written by ingest.py's
-    per-cell mean/min/max accumulation, one row set per date (time is a Date
+    """Export this date's SalishSeaCast_daily row(s) — ingest.py's per-cell
+    daily means, one row set per date (time is a Date
     column there, not DateTime), so an equality match is enough. Returns the
     row count, same purpose as _export_native's."""
     params = {'d': date_val}
@@ -164,15 +172,9 @@ def _export_native_daily(client, date_val: date, out_path: str) -> int:
         'SELECT count() FROM SalishSeaCast_daily WHERE time = %(d)s',
         parameters=params,
     ).result_rows[0][0]
-    data = client.raw_query(
-        'SELECT * FROM SalishSeaCast_daily WHERE time = %(d)s',
-        parameters=params,
-        fmt='Native',
-    )
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, 'wb') as f:
-        f.write(data)
-    logger.info('Exported %s (%d bytes, %d rows) for %s', out_path, len(data), row_count, date_val)
+    n_bytes = _stream_native(client, 'SELECT * FROM SalishSeaCast_daily WHERE time = %(d)s',
+                             params, out_path)
+    logger.info('Exported %s (%d bytes, %d rows) for %s', out_path, n_bytes, row_count, date_val)
     return row_count
 
 
@@ -195,15 +197,17 @@ def _rsync_native_file(local_path: str) -> None:
 
 
 def _date_image_dirs(date_val: date, image_base_dir: str) -> list[str]:
-    """Relative paths (under image_base_dir) of every per-hour image dir for date_val."""
-    pattern = date_val.strftime('%Y-%m-%d') + 'T*'
+    """Relative paths (under image_base_dir) of date_val's image dirs: the
+    per-hour ones ({date}T*) and the daily one ({date}, surface tiles)."""
+    day = date_val.strftime('%Y-%m-%d')
     dirs = []
     for var in ALL_VARIABLES:
         var_dir = os.path.join(image_base_dir, var)
         if not os.path.isdir(var_dir):
             continue
         for name in sorted(os.listdir(var_dir)):
-            if fnmatch.fnmatch(name, pattern) and os.path.isdir(os.path.join(var_dir, name)):
+            if ((name == day or fnmatch.fnmatch(name, day + 'T*'))
+                    and os.path.isdir(os.path.join(var_dir, name))):
                 dirs.append(os.path.join(var, name))
     return dirs
 
@@ -232,26 +236,44 @@ def _rsync_images(date_val: date, image_base_dir: str) -> None:
 # ---------------------------------------------------------------------------
 
 def _notify_api(date_val: date, expected_rows: int, endpoint: str = '/admin/syncHourly') -> None:
+    """POST the import trigger from the API machine itself, over SSH.
+
+    Not through the public hostname: Cloudflare's proxy 524s any request
+    still open after ~100 s, and a day's hourly import takes minutes.
+    SYNC_API_BASE_URL is therefore the API as seen from its own host
+    (e.g. http://127.0.0.1:4000).
+    """
     url = f'{SYNC_API_BASE_URL.rstrip("/")}{endpoint}'
-    resp = requests.post(
-        url,
-        json={'date': date_val.isoformat(), 'expected_rows': expected_rows},
-        headers={'Authorization': f'Bearer {SYNC_API_TOKEN}'},
-        # Must exceed the API's own ClickHouse client timeout
-        # (api/modules/clickhouse_helpers.py's _SEND_RECEIVE_TIMEOUT) — otherwise
-        # this request gives up first and reports a false failure for a
-        # multi-GB insert that's still legitimately in progress server-side.
-        timeout=1800,
+    body = json.dumps({'date': date_val.isoformat(), 'expected_rows': expected_rows})
+    # Must exceed the API's own ClickHouse client timeout
+    # (api/modules/clickhouse_helpers.py's _SEND_RECEIVE_TIMEOUT) — otherwise
+    # this gives up first and reports a false failure for a multi-GB insert
+    # that's still legitimately in progress server-side.
+    timeout = 1800
+    # The token goes in on stdin (-H @-), never on the remote command line
+    # where `ps` on the API machine would show it. -w appends the status code.
+    remote_cmd = (
+        f'curl -sS --max-time {timeout} -X POST -H @- '
+        f'-H "Content-Type: application/json" --data-raw {shlex.quote(body)} '
+        f"-w '\\n%{{http_code}}' {shlex.quote(url)}"
     )
-    if resp.status_code == 409:
+    proc = subprocess.run(
+        _ssh_opts_parts() + [_API_TARGET, remote_cmd],
+        input=f'Authorization: Bearer {SYNC_API_TOKEN}\n',
+        capture_output=True, text=True, timeout=timeout + 60,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f'{endpoint} call over ssh failed (exit {proc.returncode}): {proc.stderr.strip()}'
+        )
+    text, _, code = proc.stdout.rpartition('\n')
+    status = int(code)
+    if status == 409:
         logger.info('API machine already has %s synced via %s (409) — treating as success', date_val, endpoint)
         return
-    if not resp.ok:
-        # raise_for_status()'s own exception text doesn't include the response
-        # body, so the actual SyncError detail (api/SERVER.py's HTTPException)
-        # would otherwise be lost — log it explicitly before raising.
-        logger.error('API machine rejected %s via %s (%d): %s', date_val, endpoint, resp.status_code, resp.text)
-    resp.raise_for_status()
+    if not 200 <= status < 300:
+        logger.error('API machine rejected %s via %s (%d): %s', date_val, endpoint, status, text)
+        raise RuntimeError(f'API machine rejected {date_val} via {endpoint} ({status})')
 
 
 def _delete_local_hourly(client, date_val: date) -> None:
@@ -324,6 +346,10 @@ def sync_date(client, date_val: date, image_base_dir: str = IMAGE_BASE_DIR) -> b
     daily_native_path = _daily_native_path(date_val)
     try:
         hourly_rows = _export_native(client, date_val, native_path)
+        if not hourly_rows:
+            # Nothing ingested locally: syncing would "succeed" and delete the
+            # local images while the API machine gets no data.
+            raise RuntimeError(f'No local {date_val} rows in SalishSeaCast_hourly to sync — re-run ingest')
         _rsync_native_file(native_path)
         _rsync_images(date_val, image_base_dir)
         _notify_api(date_val, hourly_rows)

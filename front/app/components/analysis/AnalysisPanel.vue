@@ -63,7 +63,6 @@ import { useMainStore } from '../../stores/main'
 import { useModelSource } from '~~/composables/useModelSource'
 import { fetchAnalysisSeries, type SeriesPoint, type AnalysisLocation } from '~~/composables/useAnalysisFetch'
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
-import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
@@ -76,7 +75,7 @@ import Correlation from './Correlation.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
-const seasonItems = [{ value: 'full_year', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
+const seasonItems = [{ value: 'full_year', label: 'All', title: 'All months' }, { value: 'mam', label: 'MAM', title: 'Spring: March, April, May' }, { value: 'jja', label: 'JJA', title: 'Summer: June, July, August' }, { value: 'son', label: 'SON', title: 'Autumn: September, October, November' }, { value: 'djf', label: 'DJF', title: 'Winter: December, January, February' }]
 // Trend and Anomaly need a multi-year record, which a model like LiveOcean
 // (archive from mid-2025) doesn't have; a sensor's own series still can.
 const shortRecord = computed(() => source.value === 'model' && !(hasCapability('trend') && hasCapability('climatology')))
@@ -118,14 +117,14 @@ const sourceModel = computed<string>({
 })
 
 const variable = computed(() => mainStore.selected_variable.var)
-const varName = computed(() => availableVariables.find(v => v.id === variable.value)?.name || variable.value || 'Variable')
+const varName = computed(() => variable.value ? variableLabel(variable.value) : 'Variable')
 
 // What can be added or compared: the sensor's own variables when analysing a
 // sensor, every model variable otherwise.
-const { variableLabel, modelVariablesOf, displayUnit } = useVariableRegistry()
+const { variableLabel, modelVariablesOf, displayUnit, modelVariables } = useVariableRegistry()
 const variableChoices = computed(() => source.value === 'sensor' && sensorInfo.value
   ? modelVariablesOf(sensorInfo.value.variables).map(id => ({ id, name: variableLabel(id) }))
-  : availableVariables)
+  : modelVariables.value)
 
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
 const depth = computed(() => {
@@ -225,7 +224,7 @@ function fetchSeriesFor(variableId: string, depthVal: number, loc: AnalysisLocat
     return fetchSensorAnalysisSeries(loc.sensorId, variableId, 'mean', depthVal, from, to,
       isVariableDepth.value ? mainStore.selected_variable.source : null)
   }
-  return fetchAnalysisSeries({ variable: variableId, stat: 'mean', depth: depthVal, location: loc, yearRange: yearRange.value })
+  return fetchAnalysisSeries({ variable: variableId, depth: depthVal, location: loc, yearRange: yearRange.value })
 }
 
 async function fetchPrimary() {

@@ -74,6 +74,16 @@ export function useModelRasterLayer(
         const src = map?.getSource('png-image') as any;
         if (!src) return;
         if (e.type === 'sourcedata' && !src.loaded?.()) return;
+        // A failed load (e.g. a 404 for a date with no data) leaves the previous
+        // image in place, which would pass the old date's field off as this one,
+        // so hide the layer until a load succeeds. Only a failure for the URL
+        // currently requested counts: a superseded request's error must not
+        // hide the image that replaced it.
+        const failedUrl = e?.error?.url;
+        const failedCurrent = e.type === 'error' && (!failedUrl || failedUrl === src.url);
+        if (map?.getLayer('png-image-layer') && (e.type !== 'error' || failedCurrent)) {
+            map.setPaintProperty('png-image-layer', 'raster-opacity', failedCurrent ? 0 : 1);
+        }
         endMapLayerLoad(src.url);
     }
 

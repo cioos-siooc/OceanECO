@@ -1,10 +1,11 @@
-import type moment from 'moment';
+import moment from 'moment';
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue';
 import { chart as chartPalette } from '@/config/palette';
 import { trackEvent } from '~~/composables/useAnalytics';
 import { mergeSensors, resolveMergedId, type MergeableSensor } from '@/utils/sensorMerge';
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
+import { utc2pst } from '~~/composables/useUTC2PST';
 
 // Depths are plain numbers (the WebP filename stem too, e.g. 18.0 -> "18.0.webp")
 // — -1 is the synthetic bottom-layer sentinel ("bottom.webp").
@@ -315,6 +316,8 @@ function createInitialState() {
         mapCenter: null as { lat: number, lng: number } | null,
 
         snackMessages: [] as Array<{ color: string, text: string }>,
+        // One-off notice about the map layer, shown above selectedInfo.vue.
+        mapLayerNotice: null as string | null,
 
         controlPanel_width: 300,
         isControlPanelOpen: true,
@@ -907,6 +910,16 @@ export const useMainStore = defineStore('main', {
         // exclusions for high-frequency, non-navigational state changes).
         setExploreBinMode(mode: 'hourly' | 'daily' | 'monthly') {
             this.exploreBinMode = mode;
+            // Hourly data only covers the retention window (`dts`); an instant picked
+            // in daily/monthly history would leave the map tile and profile empty.
+            const dt = this.selected_variable.dt;
+            const dts = this.variables.find(v => v.source === this.selected_variable.source && v.var === this.selected_variable.var)?.dts;
+            if (mode !== 'hourly' || !dt || !dts?.length) return;
+            const ms = dt.valueOf();
+            if (ms >= dts[0]! && ms <= dts[dts.length - 1]!) return;
+            const latest = moment.utc(dts[dts.length - 1]!);
+            this.updateSelectedVariable({ dt: latest });
+            this.mapLayerNotice = `Hourly data covers only recent months — moved to the latest, ${utc2pst(latest)}.`;
         },
 
         setExploreWindowEnd(ms: number | null) {

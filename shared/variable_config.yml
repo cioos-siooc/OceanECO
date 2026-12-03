@@ -66,7 +66,7 @@ sources:
     capabilities: {climatology: true, trend: true}
     # Native sigma depth levels (meters), shared by every variable — process/
     # SSC/ingest.py already assumes a single depth axis across variables when
-    # it builds its meshgrid from one variable's file and reuses it for all 8.
+    # it builds its meshgrid from one variable's file and reuses it for all of them.
     # Each value is also the WebP filename stem (e.g. 18.0 -> "18.0.webp").
     # -1 is a synthetic sentinel for the bottom layer ("bottom.webp"), not
     # part of the native depth axis.
@@ -120,6 +120,9 @@ sources:
       - ph_total
       - omega_arag
       - omega_cal
+      - nitrate
+      - diatoms
+      - flagellates
 
   LiveOcean:
     label: LiveOcean
@@ -226,7 +229,9 @@ variables:
     colormapMin: 0.0001
     colormapMax: 6.5
     precision: 0.0001
-  # LiveOcean only (both below); ship casts also measure nitrate.
+  # Nitrate: SalishSeaCast (ERDDAP biology hindcast) and LiveOcean; ship casts
+  # also measure it. Phytoplankton is LiveOcean only; diatoms and flagellates
+  # SalishSeaCast only. colormapMin/Max for the SSC biology are first guesses.
   nitrate:
     name: "Nitrate + Nitrite"
     short: "NO₃"
@@ -243,6 +248,22 @@ variables:
     colormapMin: 0.01
     colormapMax: 6
     precision: 0.01
+  diatoms:
+    name: "Diatoms"
+    short: "Diat"
+    unit: "mmol N/m³"
+    colormap: algae
+    colormapMin: 0.001
+    colormapMax: 10
+    precision: 0.001
+  flagellates:
+    name: "Flagellates"
+    short: "Flag"
+    unit: "mmol N/m³"
+    colormap: algae
+    colormapMin: 0.001
+    colormapMax: 5
+    precision: 0.001
 
 # Observation-only variables: measured by ship casts (and some sensors) but
 # no model has them. Same label fields as `variables`; no tile/colormap

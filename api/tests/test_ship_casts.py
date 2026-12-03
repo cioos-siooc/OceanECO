@@ -79,7 +79,7 @@ def test_outside_domain_returns_null_model_with_reason(monkeypatch):
 def test_unmodelled_variable_skips_the_model(monkeypatch):
     monkeypatch.setattr(ship_casts, "get_ch_client", lambda: FakeClient(META, VALUES))
     monkeypatch.setattr(ship_casts, "extract_profile", lambda **kw: pytest.fail("model queried"))
-    out = ship_casts.cast_profile("2024-002-0001", "SalishSeaCast", "nitrate")
+    out = ship_casts.cast_profile("2024-002-0001", "SalishSeaCast", "phytoplankton")  # LiveOcean only
     assert out["model"] is None and out["modelError"]["code"] == "not_modelled"
 
 
@@ -90,7 +90,7 @@ def test_listing_truncates_and_labels_observed_variables(monkeypatch):
     out = ship_casts.list_casts("2024-01-01", "2025-01-01")
     assert out["truncated"] and len(out["casts"]) == 2 and out["total"] == 3
     assert out["casts"][0]["minDepth"] == 2.0
-    assert out["variables"]["nitrate"]["modelled"] is True  # LiveOcean has it
+    assert out["variables"]["nitrate"]["modelled"] is True
     assert out["variables"]["silicate"]["modelled"] is False
     assert out["variables"]["temperature"]["modelled"] is True
 

@@ -4,20 +4,16 @@ services:
       context: .
       dockerfile: api/Dockerfile
     user: "${UID:-1000}:${GID:-1000}"
+    # Public traffic reaches the API only through the `tunnel` service below
+    # (http://api:4000 on the compose network). The host port is bound to
+    # loopback for on-box debugging (curl localhost:$API_PORT/health) only.
     ports:
-      - "${API_PORT:-9011}:4000"
+      - "127.0.0.1:${API_PORT:-9011}:4000"
     volumes:
       - ./shared:/app/shared
-      - /home/cioos/OA_data:/opt/data
-      # Optional deep-archive mount (older data outside the normal retention
-      # window) — uncomment and set ARCHIVE_DIR once this machine actually
-      # has that storage; SSC_*_ARCHIVE below are no-ops without it.
-      # - ${ARCHIVE_DIR}:/opt/archive
+      - ${DATA_DIR:-/home/cioos/OA_data}:/opt/data
     environment:
-      - SSC_NC_DIR=${SSC_NC_DIR:-/opt/data/SSC/nc}
-      - SSC_NC_DIR_ARCHIVE=${SSC_NC_DIR_ARCHIVE:-/opt/archive/SSC/nc}
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
-      - SSC_IMAGE_DIR_ARCHIVE=${SSC_IMAGE_DIR_ARCHIVE:-/opt/archive/SSC/images}
       - LO_NC_DIR=${LO_NC_DIR:-/opt/data/LiveOcean/nc}
       - LO_IMAGE_DIR=${LO_IMAGE_DIR:-/opt/data/LiveOcean/images}
       # Bathymetry contour vector tiles (GET /vector/{z}/{x}/{y}.pbf), built by
@@ -46,6 +42,25 @@ services:
     depends_on:
       db-ch:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Cloudflare Tunnel — the API's only public ingress (frontend requests and
+  # the PROCESS machine's POST /admin/sync*). Remotely-managed tunnel: the
+  # public hostname's service is set in the Cloudflare dashboard (Zero Trust →
+  # Networks → Tunnels → Public hostnames) and must be http://api:4000 — the
+  # compose service name, not localhost. Replaces the host systemd unit
+  # cloudflared-api-oceaneco.service; run only one, or both connect as replicas.
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.7
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN (Cloudflare dashboard → the tunnel → Install connector) — did you pass --env-file?}
+    # Lets the SSH route (oceaneco-ssh → ssh://host.docker.internal:22) reach
+    # the host's sshd; `localhost` here is this container, which has none.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - api
     restart: unless-stopped
 
   # Sensor ingestion — fetches from ONC/ERDDAP and writes directly to db-ch.
@@ -97,7 +112,7 @@ services:
       # restart loop of opaque "All connection attempts failed" errors.
       - PREFECT_API_URL=${PREFECT_API_URL:?set PREFECT_API_URL (e.g. https://pipelines.cioospacific.ca/api) — did you pass --env-file?}
       # The server's basic auth (user:password). Blank sends none.
-      - PREFECT_API_AUTH_STRING=${PREFECT_AUTH_STRING:-}
+      - PREFECT_API_AUTH_STRING=${PREFECT_API_AUTH_STRING:-}
       # The container runs as the host UID, whose home isn't writable here.
       - PREFECT_HOME=/tmp/prefect
       - ERDDAP_CRON=${ERDDAP_CRON:-0 * * * *}
@@ -108,15 +123,52 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Nightly backup of db-ch and the SSC tiles to the backup host: serves
+  # backup/flows.py (deployment OceanECO-backup, BACKUP_CRON, default 03:00),
+  # which runs scripts/backup.sh — FREEZE + rsync, so db-ch stays up and only
+  # new parts are sent. Runs as root (frozen parts belong to ClickHouse's UID);
+  # host dirs are mounted read-only at their host paths, so the script's paths
+  # are the same in here as on the host. BACKUP_SSH_DIR is the host user's
+  # ~/.ssh holding BACKUP_SSH's key and a known_hosts entry for the backup host.
+  # Stopping it pauses the schedule; starting it re-applies BACKUP_SCHEDULE_PAUSED.
+  backup-scheduler:
+    build:
+      context: .
+      dockerfile: backup/Dockerfile
+    environment:
+      - CH_HOST=db-ch
+      - CH_PORT=8123
+      - CH_USER=${CH_USER:-default}
+      - CH_PASSWORD=${CH_PASSWORD:-}
+      - CH_DATA_DIR=${CH_DATA_DIR:-/home/cioos/clickhouse_data}
+      - DATA_DIR=${DATA_DIR:-/home/cioos/OA_data}
+      - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
+      - BACKUP_DEST=${BACKUP_DEST:-}
+      # BatchMode: fail instead of prompting; known_hosts from the mounted dir (root's has none).
+      - BACKUP_SSH=${BACKUP_SSH:-ssh} -o BatchMode=yes -o UserKnownHostsFile=${BACKUP_SSH_DIR}/known_hosts
+      - PREFECT_API_URL=${PREFECT_API_URL:?set PREFECT_API_URL (e.g. https://pipelines.cioospacific.ca/api) — did you pass --env-file?}
+      - PREFECT_API_AUTH_STRING=${PREFECT_API_AUTH_STRING:-}
+      - BACKUP_CRON=${BACKUP_CRON:-0 3 * * *}
+      - BACKUP_SCHEDULE_PAUSED=${BACKUP_SCHEDULE_PAUSED:-false}
+    volumes:
+      - ${CH_DATA_DIR:-/home/cioos/clickhouse_data}:${CH_DATA_DIR:-/home/cioos/clickhouse_data}:ro
+      - ${DATA_DIR:-/home/cioos/OA_data}:${DATA_DIR:-/home/cioos/OA_data}:ro
+      - ${BACKUP_SSH_DIR:?set BACKUP_SSH_DIR to the host user's .ssh dir holding the backup key}:${BACKUP_SSH_DIR}:ro
+    depends_on:
+      db-ch:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Canonical ClickHouse — receives the PROCESS machine's synced
   # SalishSeaCast_hourly data (see api/modules/sync_hourly.py) and serves
   # extractTimeseries/analysis queries. Not the same as the PROCESS
   # machine's own db-ch, which only tracks that machine's pipeline status.
   db-ch:
-    image: clickhouse/clickhouse-server:latest
+    # Pinned: the cloned data dir was written by this version.
+    image: clickhouse/clickhouse-server:26.5.1.882
     ports:
       - "8123:8123"
-      - "9000:9000"
+      - "9013:9000"
     volumes:
       - ${CH_DATA_DIR:-/home/cioos/clickhouse_data}:/var/lib/clickhouse
     environment:

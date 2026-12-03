@@ -175,7 +175,7 @@ def extract_sensor_timeseries(
 
     # Request strings are bound server-side, never pasted into the SQL.
     params = {"v": variable, **({"inst": instrument} if instrument is not None else {})}
-    safe_id  = str(sensor_id).replace("'", "")
+    safe_id  = ",".join(sensor_ids(sensor_id))
     where_id = id_filter(sensor_id)
 
     if is_merged(sensor_id):

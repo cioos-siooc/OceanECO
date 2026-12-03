@@ -5,8 +5,10 @@
       <NuxtLink to="/" class="app-brand">
         <iconsOceanECOLogo :size="22" :loop="false" style="display:block;" />
         <span class="app-brand__name">OceanECO</span>
-        <span class="app-brand__ver oe-num">v{{ versionLabel }}</span>
+        <span class="app-brand__ver oe-num">v{{ useAppConfig().version }}</span>
       </NuxtLink>
+
+      <ApiStatusIndicator />
 
       <AppNav v-if="route.path === '/'" />
 
@@ -23,12 +25,16 @@
         <UButton variant="ghost">Case Studies</UButton>
       </NuxtLink> -->
 
+      <UButton variant="ghost" color="neutral" size="xs" to="/guide" target="_blank">User Guide</UButton>
+
       <UButton variant="ghost" color="neutral" size="xs" to="/about" target="_blank">About</UButton>
 
       <a href="https://cioospacific.ca/" target="_blank" rel="noopener noreferrer" class="partner-link" title="CIOOS Pacific">
         <img src="/cioos_pacific.png" alt="CIOOS Pacific" class="partner-logo" >
       </a>
     </header>
+
+    <ApiStatusBanner />
 
     <NuxtRouteAnnouncer />
     <NuxtPage v-if="!isMobile" />
@@ -39,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onMounted, onBeforeUnmount, ref } from 'vue'
+import { onBeforeMount, onMounted, onBeforeUnmount, ref } from 'vue'
 import moment from 'moment'
 import axios from 'axios'
 
@@ -48,15 +54,14 @@ import { useMainStore, formatDepthLabel } from './stores/main'
 import { readShareHash, decodeShareState, applyShareState, applySharedVariable } from '~~/composables/useShareState'
 import ShareButton from './components/ShareButton.vue'
 import AppNav from './components/AppNav.vue'
+import ApiStatusIndicator from './components/status/ApiStatusIndicator.vue'
+import ApiStatusBanner from './components/status/ApiStatusBanner.vue'
+import { useApiStatus } from '~~/composables/useApiStatus'
 const mainStore = useMainStore();
 const route = useRoute();
 const config = useRuntimeConfig();
-// NUXT_PUBLIC_* env values are JSON-parsed at runtime, so "1.0" arrives as the number 1.
-const versionLabel = computed(() => {
-  const v = String(config.public.version ?? '');
-  return /^\d+$/.test(v) ? `${v}.0` : v;
-});
 const apiBaseUrl = config.public.apiBaseUrl;
+const apiStatus = useApiStatus();
 
 // A shared link's payload is decoded before anything is fetched, so
 // `getVariables()` below can honour it instead of the cold-start default.
@@ -99,10 +104,12 @@ onMounted(() => {
   mql = window.matchMedia(MOBILE_QUERY);
   updateIsMobile();
   mql.addEventListener('change', updateIsMobile);
+  apiStatus.start();
 });
 
 onBeforeUnmount(() => {
   mql?.removeEventListener('change', updateIsMobile);
+  apiStatus.stop();
 });
 
 async function getVariables() {

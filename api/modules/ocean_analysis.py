@@ -18,8 +18,6 @@ from modules.extractTimeseries import (
     _resolve_depth, check_source_var,
 )
 
-DAILY_STATS = {"mean", "min", "max"}
-
 logger = logging.getLogger(__name__)
 
 
@@ -56,13 +54,15 @@ def query_region_timeseries(
     applied here — the frontend derives climatology, trend, threshold
     counts, streaks, and extremes from this flat series.
 
+    SalishSeaCast_daily stores only daily means, so `stat` must be "mean".
+
     Returns: {"data": [{"time": "YYYY-MM-DD", "value": ...}, ...]}
     """
     # Both go into the SQL as a column name, so only known values pass.
     check_source_var(source, variable)
-    if stat not in DAILY_STATS:
-        raise ValueError(f"Unknown stat '{stat}'.")
-    column_name = f"{variable}_{stat}"
+    if stat != "mean":
+        raise ValueError(f"Unsupported statistic '{stat}': the model archive stores daily means only")
+    column_name = f"{variable}_mean"
     daily_table = DAILY_TABLE_BY_SOURCE[source]
 
     client = _get_ch_client()

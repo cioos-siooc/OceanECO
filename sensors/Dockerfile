@@ -4,8 +4,7 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir uv
 
-# Point uv cache and venv to /tmp so any UID can write there
-# (the container runs as the host user who has no home dir in the image)
+# Writable uv cache for whatever host UID the container runs as
 ENV UV_CACHE_DIR=/app/.cache/uv \
     UV_NO_SYNC=1
 
@@ -15,10 +14,11 @@ RUN groupadd -g 1000 appuser \
     && useradd -u 1000 -g 1000 -m -s /bin/bash appuser
 
 COPY sensors/pyproject.toml ./
-RUN uv sync --no-dev
+RUN uv sync --no-dev --no-cache
 
 COPY sensors/*.py ./
 COPY sensors/catalog_*.yml ./
 
-# Allow any UID (e.g. host UID passed via docker-compose user:) to run uv
-RUN chmod -R a+rwX /app
+# Only the uv cache must be writable by the host UID; a chmod -R over /app
+# would copy the whole .venv into a new layer (very slow).
+RUN mkdir -p /app/.cache/uv && chmod -R a+rwX /app/.cache

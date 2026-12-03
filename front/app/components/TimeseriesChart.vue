@@ -28,6 +28,7 @@ import { computeNightRanges } from '~~/composables/useSunCalc';
 import moment from 'moment-timezone';
 import { APP_TIMEZONE } from '@/config/app';
 import { chart as chartPalette } from '@/config/palette';
+import { floorToBin } from '~~/composables/useTimeDepthWindow';
 import timeseriesChartHelpImg from '../../public/timeseriesChartHelp.png';
 
 import { useMainStore } from '../stores/main';
@@ -330,6 +331,8 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
 
     const startLocal = windowStartLocal.value.clone();
     const endLocal = windowEndLocal.value.clone();
+    // ~110 px per label keeps 'DD MMM YYYY' from colliding.
+    const xTicks = timeTicks(startLocal, endLocal, props.binMode ?? 'hourly', Math.max(2, Math.floor(chart.getWidth() / 110)));
 
     // Night mark areas
     const markAreaData: any[] = [];
@@ -366,9 +369,7 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
         }
     }
 
-    const selectedXLocal = mainStore.selected_variable.dt
-        ? moment.utc(mainStore.selected_variable.dt).tz(tz).format()
-        : null;
+    const selectedXLocal = mapLineX(mainStore.selected_variable.dt);
 
     // Determine y-axis decimal precision from data range
     const axisDecimals = (() => {
@@ -416,6 +417,8 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
     }
 
     const option: any = {
+        // New data replaces the old in one frame, when the loading spinner clears; a tween reads as a late update.
+        animation: false,
         graphic: [{
             type: 'text',
             right: 10,
@@ -458,10 +461,15 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
             type: 'time',
             min: startLocal.format(),
             max: endLocal.format(),
-            // Midnight ticks name the day; any other tick only needs the time.
+            axisTick: { customValues: xTicks },
             axisLabel: {
+                customValues: xTicks,
                 formatter: (v: any) => {
-                    const m = moment.parseZone(v);
+                    const m = moment.tz(v, APP_TIMEZONE);
+                    const mode = props.binMode ?? 'hourly';
+                    if (mode === 'monthly') return m.format('MMM YYYY');
+                    if (mode === 'daily') return m.format('DD MMM YYYY');
+                    // Hourly: midnight ticks name the day; any other tick only needs the time.
                     return m.hours() === 0 && m.minutes() === 0 ? m.format('DD MMM') : m.format('HH:mm');
                 }
             }
@@ -705,6 +713,41 @@ watch(() => JSON.stringify(mainStore.obsResolved), () => {
     const p = lastPlot.value;
     if (p) plot(p.model, p.climate, p.sensor, p.instruments);
 });
+// ECharts aligns time ticks to the browser's zone (e.g. Edmonton midnight =
+// 23:00 Vancouver), so build them in APP_TIMEZONE: the coarsest-fitting round
+// step no finer than the bin.
+const TICK_STEPS: [number, 'hour' | 'day' | 'month' | 'year'][] = [
+    [1, 'hour'], [3, 'hour'], [6, 'hour'], [12, 'hour'],
+    [1, 'day'], [2, 'day'], [7, 'day'],
+    [1, 'month'], [3, 'month'], [6, 'month'],
+    [1, 'year'], [2, 'year'], [5, 'year'], [10, 'year'],
+];
+function timeTicks(start: moment.Moment, end: moment.Moment, mode: 'hourly' | 'daily' | 'monthly', maxTicks: number): number[] {
+    const steps = TICK_STEPS.slice({ hourly: 0, daily: 4, monthly: 7 }[mode]);
+    let out: number[] = [];
+    for (const [n, unit] of steps) {
+        const t = start.clone().tz(APP_TIMEZONE).startOf(unit);
+        if (unit === 'hour') t.hour(t.hour() - (t.hour() % n));
+        else if (unit === 'month') t.month(t.month() - (t.month() % n));
+        else if (unit === 'year') t.year(t.year() - (t.year() % n));
+        out = [];
+        for (; !t.isAfter(end) && out.length <= maxTicks; t.add(n, unit)) {
+            if (!t.isBefore(start)) out.push(t.valueOf());
+        }
+        if (out.length <= maxTicks) break;
+    }
+    return out;
+}
+
+// The MAP marker's x. Daily/monthly points sit at their bin start, so the
+// marker snaps there too; otherwise an hourly instant (e.g. 23:30 of the last
+// day) draws it most of a bin past the point the map is actually showing.
+function mapLineX(dt: any): string | null {
+    if (!dt) return null;
+    const mode = props.binMode ?? 'hourly';
+    const t = mode === 'hourly' ? moment.utc(dt).toDate() : floorToBin(moment.utc(dt).toDate(), mode);
+    return moment.utc(t).tz(APP_TIMEZONE).format();
+}
 
 // Update only the vertical "Map" marker when selected dt changes (no full re-plot)
 watch(() => mainStore.selected_variable.dt, (newDt) => {
@@ -716,7 +759,7 @@ watch(() => mainStore.selected_variable.dt, (newDt) => {
     const plotted = (chart.getOption()?.series as any[]) || [];
     if (!plotted.some((s: any) => s?.name === 'Day/Night')) return;
     const tz = APP_TIMEZONE;
-    const sel = newDt ? moment.utc(newDt).tz(tz).format() : null;
+    const sel = mapLineX(newDt);
     try {
         chart.setOption({
             series: [{

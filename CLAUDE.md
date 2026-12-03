@@ -16,7 +16,9 @@ Host ports come from `docker-compose.dev.yml`'s `${VAR:-default}` fallbacks, ove
 | `process` | Data pipeline worker (the CLI) — dev only | — |
 | `scheduler` | Prod only (`docker-compose.prod.process.yml`): `process` image serving `SSC/flows.py` to Prefect | — |
 | `lo-scheduler` | Prod only (`docker-compose.prod.process.yml`): same image and settings as `scheduler`, serving `LO/flows.py` (LiveOcean) | — |
+| `tunnel` | Prod only (`docker-compose.prod.api.yml`): cloudflared, the API's only public ingress (`CLOUDFLARE_TUNNEL_TOKEN`; dashboard hostname → `http://api:4000`); `api`'s host port is loopback-only | — |
 | `sensors-scheduler` | Prod only (`docker-compose.prod.api.yml`): `sensors` image serving `sensors/flows.py` (hourly ERDDAP/ONC ingestion) | — |
+| `backup-scheduler` | Prod only (`docker-compose.prod.api.yml`): serves `backup/flows.py` (deployment `OceanECO-backup`, `BACKUP_CRON` default `0 3 * * *`), running `scripts/backup.sh`: FREEZE + rsync of every `default` MergeTree table, plus the SSC tiles, to `BACKUP_DEST` (`BACKUP_SSH`, key in the mounted `BACKUP_SSH_DIR`). Runs as root, host dirs mounted read-only at their host paths. `DRY=1` / flow param `dry_run` = rsync dry run | — |
 
 `docker-compose.staging.api.yml` runs a second `api` only (project `oa-staging`, port `STAGING_API_PORT`, default 9021; prod is 9011) from a separate clone, for example a v2 branch. It shares prod's `db-ch` via the external network `PROD_NETWORK` and has no sensors or sync.
 
@@ -27,19 +29,28 @@ Prefect is **prod-only**: all schedulers report to the shared https://pipelines.
 ```bash
 docker compose -f docker-compose.dev.yml --env-file .env.dev up
 ```
-**Always pass `--env-file`** (dev and prod). Without it, dev falls back to in-file defaults (front 3000, api 4000) and recreates dependent services on wrong ports; prod compose files `:?`-require `PREFECT_API_URL` and fail.
+**Always pass `--env-file`** (dev and prod). Without it, dev falls back to in-file defaults (front 3000, api 4000) and recreates dependent services on wrong ports; prod compose files `:?`-require `PREFECT_API_URL` and fail. Env files are gitignored; start from the committed `.env.dev.example` / `.env.prod.api.example` / `.env.process.remote.example` (keep them in sync when adding a variable).
 
 ```bash
 cd front && npm run dev | npm run build | npm run lint   # lint errors fail CI (.github/workflows/lint.yml)
 cd api && pytest tests/                      # or a single file, e.g. tests/test_extract_timeseries_all.py
 docker compose -f docker-compose.dev.yml exec db-ch clickhouse-client --query "SHOW TABLES"
-./deploy.sh dev | prod                       # frontend → dev / master branch
 ```
 
 **Process CLI** — dev: the `process` container or uv; prod: `docker compose -f docker-compose.prod.process.yml --env-file .env.process.remote exec scheduler uv run python -m SSC.cli …` (or `run --rm scheduler …` while it's stopped):
 ```bash
 python -m SSC.cli {check|download|compute|image|ingest|sync|run|status} [--date YYYY-MM-DD] [--limit N] [--workers N]
-# check: [--init-days N]; download/image: [--variable VAR]; run = all steps in order
+# check: [--init-days N]; download/image: [--variable VAR]; image: [--surface-only] (needs --date); run = all steps in order
+# ingest backfill (bypasses SalishSeaCast_status; needs --date): [--variables temperature,V,...] [--daily-only]; reads per-day NC, else
+#   the yearly {var}_{YYYY}.nc; replaces the date's rows (variables left out become NULL)
+# rebuild-daily --year YYYY [--init] [--workers N] [--stage all|read|repair|insert] [--days N]
+# rebuild-hourly --start D --end D [--workers N] [--init]
+#   Bulk loads from the NC archive on the external drives, dev only: docker-compose.archive.yml (project -p oa-archive, service
+#   `rebuild`, writes into the dev db-ch; dev stack up). rebuild-daily streams each yearly NC once into /scratch memmaps, then
+#   inserts; rebuild-hourly runs ingest_day per date. Resumable via rebuild_log / rebuild_hourly_log.
+#   Corrupt NC chunks ("NetCDF: HDF error") are logged in {var}.done; repair re-fetches them from the SSC ERDDAP,
+#   rewrites them in the NC file in place (drives mounted rw), re-reads those variables. pH/Ω aren't on ERDDAP, so a
+#   corrupt chunk there blocks the insert
 ```
 
 ## Architecture in brief
@@ -61,10 +72,14 @@ python -m SSC.cli {check|download|compute|image|ingest|sync|run|status} [--date 
 `process/`, `scripts/` use **uv** (`pyproject.toml` + `uv.lock`); `api/` uses pip + `requirements.txt`. Each has its own `.venv`.
 
 ## Version Logging
-When asked to log a new version or update changes:
-- Update `CHANGELOG.md` (Keep a Changelog: Added, Changed, Fixed).
-- Bump the version in `package.json` per SemVer.
-- Summarize key user-facing updates in ≤3 bullets.
+Releases are **git tags, not branches** (old `v*` release branches became tags on 2026-11-27). `front/package.json`'s `version` is the only version source: `nuxt.config.ts` puts it in `appConfig` for the header badge (no env var).
+- **Every commit with a notable change** (feature, fix, removal, infra): add a bullet under `## [Unreleased]` at the top of `CHANGELOG.md` (Keep a Changelog: Added, Changed, Fixed, Removed) in the same commit. Docs-only commits need none.
+- **When asked to release / tag vX.Y.Z** (SemVer; suggest the bump from `[Unreleased]`'s contents if not given):
+  1. Rename `## [Unreleased]` to `## [X.Y.Z] — YYYY-MM-DD`, adding entries for any commits since the last tag (`git log vPREV..main`) that it misses.
+  2. Set `version` in `front/package.json` and both root `version` fields in `front/package-lock.json` by hand (`npm install` rewrites unrelated lines).
+  3. Commit on `main` as `chore(release): vX.Y.Z`, `git tag -a vX.Y.Z -m "vX.Y.Z"`, `git push origin main vX.Y.Z`.
+  4. Summarize the key user-facing updates in ≤3 bullets.
+- Never create a `vX.Y.Z` branch, and never move a pushed tag; a commit after a tag goes into the next release. A `release/X.Y` branch from a tag only when an old release needs a patch after `main` moved on.
 
 ## Roadmap
 Feature ideas and planned work live in `ROADMAP.md` (Next / Later / Parked). When a roadmap item ships, remove it there and log it in `CHANGELOG.md`.

@@ -5,7 +5,6 @@ services:
       context: ./front
       args:
         - NUXT_PUBLIC_API_BASE_URL=${NUXT_PUBLIC_API_BASE_URL:-http://localhost:9011}
-        - NUXT_PUBLIC_VERSION=${NUXT_PUBLIC_VERSION:-unknown}
     ports:
       - "${FRONT_PORT:-3000}:3000"
     volumes:
@@ -13,7 +12,6 @@ services:
       - /app/node_modules
     environment:
       - NUXT_PUBLIC_API_BASE_URL=${NUXT_PUBLIC_API_BASE_URL:-http://localhost:9011}
-      - NUXT_PUBLIC_VERSION=${NUXT_PUBLIC_VERSION:-unknown}
     depends_on:
       - api
     env_file:
@@ -34,8 +32,6 @@ services:
     env_file:
       - .env.dev
     environment:
-      - HDF5_USE_FILE_LOCKING=FALSE
-      - SSC_NC_DIR=${SSC_NC_DIR:-/opt/data/SSC/nc}
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
       # ClickHouse: local docker-compose instance (db-ch service) by default
       - CH_HOST=${CH_HOST:-db-ch}
@@ -53,13 +49,15 @@ services:
     restart: unless-stopped
 
   db-ch:
-    image: clickhouse/clickhouse-server:latest
+    # Pinned: the data dir was written by this version; don't let `latest` move it.
+    image: clickhouse/clickhouse-server:26.5.1.882
     ports:
       - "9013:8123"
       - "9014:9000"
     volumes:
-      - ./clickhouse/data:/var/lib/clickhouse
-      - ./clickhouse/logs:/var/log/clickhouse-server
+      # CH_DATA_DIR / CH_LOGS_DIR in .env.dev to use a database kept elsewhere.
+      - ${CH_DATA_DIR:-./clickhouse/data}:/var/lib/clickhouse
+      - ${CH_LOGS_DIR:-./clickhouse/logs}:/var/log/clickhouse-server
       - ./clickhouse/users.d:/etc/clickhouse-server/users.d
     environment:
       CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD:-}"
@@ -98,6 +96,8 @@ services:
     env_file:
       - .env.dev
     environment:
+      - CH_HOST=db-ch
+      - CH_PORT=8123
       - SSC_NC_DIR=${SSC_NC_DIR:-/opt/data/SSC/nc}
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
       - CH_HOST=${CH_HOST:-db-ch}

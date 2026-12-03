@@ -49,6 +49,8 @@ SNAPSHOT_VARIABLES = [
     "total_alkalinity",
     "nitrate",
     "phytoplankton",
+    "diatoms",
+    "flagellates",
 ]
 assert set(SNAPSHOT_VARIABLES) == ALLOWED_VARIABLES
 

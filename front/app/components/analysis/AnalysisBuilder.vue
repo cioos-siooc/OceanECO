@@ -71,7 +71,7 @@ import { fetchAnalysisSeries, type SeriesPoint } from '~~/composables/useAnalysi
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
 import {
 
-  availableVariables, filterBySeason, groupByYear, breakDataGaps, yearColor, computeYearBandStats,
+  filterBySeason, groupByYear, breakDataGaps, yearColor, computeYearBandStats,
 } from '~~/composables/useAnalysisStatistics'
 import { csvMeta, useCsvExport, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
 import { useChartZoom } from '~~/composables/useViewState'
@@ -83,7 +83,7 @@ const analysisSource = computed(() => props.source ?? 'model')
 const isSensor = computed(() => analysisSource.value === 'sensor')
 
 const mainStore = useMainStore()
-const { displayUnit, formatDisplayValue } = useVariableRegistry()
+const { displayUnit, formatDisplayValue, variableLabel } = useVariableRegistry()
 
 // ── SENSOR CONTEXT (unused in model mode) ────────────────────────────────────
 const selectedSensor = computed(() => mainStore.selectedSensor)
@@ -153,7 +153,7 @@ const polygonFromClick = computed<[number, number][]>(() => {
 })
 
 const varName = computed(() =>
-  availableVariables.find(v => v.id === variable.value)?.name || variable.value || 'Variable'
+  variable.value ? variableLabel(variable.value) : 'Variable'
 )
 const varUnit = computed(() => variable.value ? displayUnit(variable.value) : '')
 
@@ -525,7 +525,7 @@ async function fetchRegionTimeseries(): Promise<SeriesPoint[]> {
   // cancellation — fetchAnalysisSeries's cache can be shared across callers,
   // so aborting it here would cancel other callers waiting on the same request.
   return fetchAnalysisSeries(
-    { variable: variable.value, stat: 'mean', depth: depth.value, location, yearRange: [minYear.value, maxYear.value] },
+    { variable: variable.value, depth: depth.value, location, yearRange: [minYear.value, maxYear.value] },
   )
 }
 

@@ -2,6 +2,7 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from typing import List, Literal, Optional, Tuple
 from functools import partial
@@ -114,6 +115,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# User-guide clips (front/app/pages/guide), kept off the frontend's git/Vercel deploy. Range requests work, so seeking does.
+app.mount("/videos", StaticFiles(directory=os.environ.get("GUIDE_VIDEO_DIR", "/opt/data/videos"), check_dir=False), name="videos")
+
 
 # Explicit PNG route that sets cache-control for compatibility with Mapbox and browsers
 SSC_IMAGE_DIR = os.environ.get("SSC_IMAGE_DIR", "/opt/data/SalishSeaCast/images")
@@ -122,16 +126,10 @@ LO_IMAGE_DIR = os.environ.get("LO_IMAGE_DIR", "/opt/data/LiveOcean/images")
 
 
 def _get_image_roots(source: str) -> list:
-    """Return list of image root directories to search when serving tiles,
-    in order: the source's own directory, then (SalishSeaCast) its optional
-    archive counterpart. Empty for an unknown source."""
-    if source == "SalishSeaCast":
-        roots = [SSC_IMAGE_DIR, os.getenv("SSC_IMAGE_DIR_ARCHIVE", "")]
-    elif source == "LiveOcean":
-        roots = [LO_IMAGE_DIR]
-    else:
-        roots = []
-    return [r for r in roots if r]
+    """Return the image root directories to search when serving tiles; empty
+    for an unknown source."""
+    root = {"SalishSeaCast": SSC_IMAGE_DIR, "LiveOcean": LO_IMAGE_DIR}.get(source)
+    return [root] if root else []
 
 
 
@@ -159,6 +157,30 @@ def _format_timeseries_result(result):
 async def read_root():
     print("DEBUG: Root endpoint hit (async)")
     return {"message": "Hello from OAH API!"}
+
+#######################################
+
+_HEALTH_DB_TIMEOUT_S = 5
+
+
+def _ping_clickhouse():
+    from modules.clickhouse_helpers import get_ch_client
+    get_ch_client().command("SELECT 1")
+
+
+@app.get("/health")
+async def health():
+    """Liveness for the frontend's status indicator: 200 when ClickHouse answers, else 503.
+
+    Every data endpoint reads ClickHouse, so an API that is up with the
+    database down still serves no data — the frontend reports the two apart.
+    """
+    try:
+        await asyncio.wait_for(run_in_threadpool(_ping_clickhouse), timeout=_HEALTH_DB_TIMEOUT_S)
+    except Exception as exc:
+        logger.warning("health: ClickHouse unreachable: %s", exc)
+        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable"})
+    return {"status": "ok", "database": "ok"}
 
 #######################################
 
@@ -623,13 +645,15 @@ async def get_cross_section(request: crossSectionRequest):
 
 def _png_file_response(full_path: str) -> FileResponse:
     ext = os.path.splitext(full_path)[1]
+    # Not immutable: a tile can be re-rendered in place (re-ingest, a deleted
+    # bad tile regenerated on demand), so browsers must revalidate. The ETag
+    # FileResponse derives from mtime+size changes whenever the file does.
     headers = {
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "public, max-age=3600",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, OPTIONS",
         "Access-Control-Allow-Headers": "*",
         "Vary": "Origin",
-        "ETag": f'"{full_path}-v1"',
     }
     media_type = "image/webp" if ext == '.webp' else "image/png"
     return FileResponse(full_path, media_type=media_type, headers=headers)
@@ -669,8 +693,8 @@ async def get_png(source: str, var: str, dt: str, depth: str):
                 return _png_file_response(full_path)
 
     # Not pre-generated — try rendering it on demand from ClickHouse. Writes
-    # into the first (primary, non-archive) image root so it's found by the
-    # fast path above on every later request.
+    # into the image root so it's found by the fast path above on every
+    # later request.
     generated_path = None
     async with extract_slot("get_png"):
         try:

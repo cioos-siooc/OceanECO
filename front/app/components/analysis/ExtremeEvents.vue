@@ -7,7 +7,7 @@
           <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" aria-label="How events are detected" class="-mt-1" />
           <template #content>
             <div class="p-3 text-sm" style="max-width:280px;">
-              Flags days past each threshold: the 90th (above) or 10th (below) percentile of a day-of-year
+              Flags days past each threshold: a percentile of a day-of-year
               climatological baseline (marine-heatwave-style methodology), or a fixed value. Merges nearby runs
               and keeps events lasting at least the minimum duration.
               <p class="mt-2">Add a second variable to find compound events: only days when both conditions hold count.</p>
@@ -48,6 +48,8 @@ v-if="conds.length < MAX_CONDITIONS" variant="soft" color="neutral" size="xs" ic
         @click="addCond" />
 
       <template v-if="conds.some(c => c.mode === 'percentile')">
+        <div class="ctrl-label" title="10 means the 90th percentile above, the 10th below">Percentile tail (%)</div>
+        <UInput v-model.number="tailPct" type="number" class="mb-3" min="0.1" max="50" step="any" />
         <div class="ctrl-label">Baseline window (± days)</div>
         <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />
       </template>
@@ -145,6 +147,15 @@ const direction = field<'above' | 'below'>('direction', defaultDirection(props.v
 const thresholdMode = field<'percentile' | 'fixed'>('thresholdMode', 'percentile')
 const fixedThreshold = field('fixedThreshold', 0)
 const windowDays = field('windowDays', 5)
+// Stored as the tail size (10 = p90 above / p10 below) so flipping direction mirrors the
+// percentile instead of e.g. keeping 90 and flagging nearly every day as "below".
+const tailPct = field('tailPct', 10)
+const tail = computed(() => Number.isFinite(tailPct.value) ? Math.min(50, Math.max(0.1, tailPct.value)) : 10)
+const condPercentile = (c: { direction: 'above' | 'below' }) => c.direction === 'above' ? 100 - tail.value : tail.value
+const ordinal = (n: number) => {
+  const r = n % 100, s = (r >= 11 && r <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
+  return `${n}${s}`
+}
 const minDurationDays = field('minDurationDays', 5)
 const maxGapDays = field('maxGapDays', 2)
 
@@ -219,7 +230,7 @@ watch(
 
 function lookupFor(c: Cond, series: SeriesPoint[]): ThresholdLookup {
   return c.mode === 'percentile'
-    ? climatologyThresholdLookup(computeClimatologyBaseline(series, windowDays.value), c.direction)
+    ? climatologyThresholdLookup(computeClimatologyBaseline(series, windowDays.value, tail.value), c.direction)
     : fixedThresholdLookup(c.fixed)
 }
 const crosses = (dir: Cond['direction'], v: number, t: number) => dir === 'above' ? v > t : v < t
@@ -306,7 +317,7 @@ const csv = useCsvExport()
 
 function condText(c: Cond) {
   return c.mode === 'percentile'
-    ? `${variableLabel(c.variable)} ${c.direction} its ${c.direction === 'above' ? '90th' : '10th'} percentile of a day-of-year climatology`
+    ? `${variableLabel(c.variable)} ${c.direction} its ${ordinal(condPercentile(c))} percentile of a day-of-year climatology`
     : `${variableLabel(c.variable)} ${c.direction === 'above' ? '>' : '<'} ${c.fixed}${withUnit(c.variable)}`
 }
 const csvCommonMeta = computed(() => [

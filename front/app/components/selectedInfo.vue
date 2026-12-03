@@ -1,5 +1,16 @@
 <template>
   <div class="colorbar readout">
+    <UAlert
+      v-if="mapLayerNotice"
+      class="layer-notice"
+      color="warning"
+      variant="solid"
+      icon="i-mdi-alert-outline"
+      :title="mapLayerNotice"
+      :close="true"
+      @update:open="mainStore.mapLayerNotice = null"
+    />
+
     <!-- Says whose depth this is. Without it the box reads as a description
          of whatever the user just clicked, and a sensor at 1257 m sitting
          beside a model level at 441.5 m looks like a contradiction rather
@@ -25,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import moment from 'moment';
 
 import { useMainStore } from '../stores/main'
@@ -49,6 +60,13 @@ const outsideDomain = computed(() => mainStore.modelDomain?.inDomain === false);
 const mapLayerLoading = computed(() => mainStore.mapLayerLoading);
 
 const forecast = computed(() => isForecast(selectedVariable.value.dt?.valueOf()));
+// Each new notice restarts the auto-dismiss timer.
+const mapLayerNotice = computed(() => mainStore.mapLayerNotice);
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+watch(mapLayerNotice, (text) => {
+  clearTimeout(noticeTimer);
+  if (text) noticeTimer = setTimeout(() => { mainStore.mapLayerNotice = null; }, 10000);
+});
 
 // selected_variable.dt is a real model instant in hourly mode (PST display
 // makes sense there), but a UTC calendar-day/month bin start in daily/monthly
@@ -135,6 +153,14 @@ const formattedDt = computed(() => {
 
 @keyframes map-layer-loading {
   to { --loading-angle: 360deg; }
+}
+
+.layer-notice {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 280px;
+  font-family: initial;
 }
 
 .layer-empty {

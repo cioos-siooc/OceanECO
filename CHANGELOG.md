@@ -4,10 +4,10 @@ All notable changes to OceanECO are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Releases have historically been tracked as long-lived `vX.Y` branches rather than
-git tags; the dates below are the last commit on each version branch.
+Releases are git tags (`vX.Y.Z`). Before v1.2.5 they were long-lived branches, converted
+to tags on 2026-11-27; the dates below for those are the last commit on each branch.
 
-## [Unreleased] — v0.4.1
+## [Unreleased]
 
 ### Added
 - **Area tab**: draw a circle on the map, set a depth range, and get every visible
@@ -39,6 +39,174 @@ git tags; the dates below are the last commit on each version branch.
   `/casts`, `/castProfile`), clustered on the map for the observation period, with a
   vertical-profile drawer view of any variable's profile (incl. nutrients and chlorophyll) and the
   model's profile overlaid where the model has data.
+- Extremes: the percentile threshold is adjustable (one tail size for every condition: 10 = the 90th percentile above, the 10th below).
+
+### Changed
+- The header's version badge is read from `front/package.json` at build time
+  (`NUXT_PUBLIC_VERSION` removed).
+- The point-snapshot cards always show the last 72 h up to the latest model data, whatever
+  date the map is on.
+- **Colours**: the interface no longer has an amber accent; selection and main buttons are
+  neutral, so colour always means data. Model series are back to v1's soft red; sensors stay blue.
+- Labels are sentence case instead of small capitals, and monospace is kept for plain numbers.
+
+### Removed
+- Cloudflare Pages deploy workflow (`.github/workflows/deploy.yml`); the frontend deploys on Vercel.
+- The first-visit "Beta Version Notice" dialog.
+
+### Fixed
+- Anomaly's day-of-year climatology CSV had empty p10/p90 columns.
+
+## [1.2.5] — 2026-11-27
+
+### Added
+- **Nightly backup** of the API machine's ClickHouse tables and SSC tiles (`scripts/backup.sh`:
+  FREEZE + rsync, so the database stays online), run as the `OceanECO-backup` Prefect flow by
+  the new `backup-scheduler` service.
+- Sample env files without secrets (`.env.dev.example`, `.env.prod.api.example`,
+  `.env.process.remote.example`).
+
+### Fixed
+- SSC sync no longer fails on long imports: `/admin/syncHourly` and `/admin/syncDaily` are
+  triggered over SSH on the API host instead of through Cloudflare, whose proxy timed out (524)
+  after ~100 s.
+
+### Removed
+- `deploy.sh` and its branch-based deploy flow.
+
+## [1.2.4] — 2026-11-27
+
+### Fixed
+- **Explore timeseries** plots model, sensor and climatology together again.
+- **SQL injection** closed in the sensor and climatology reads.
+- `/getProfile` drops NaN values instead of failing to serialise the response.
+- Sensors image: only the uv cache is made writable, not all of `/app`.
+
+## [1.2.3] — 2026-11-25
+
+### Changed
+- Season buttons show the full month names on hover.
+
+### Fixed
+- Explore: switching to hourly jumps to the latest data, with a notice above the map info box;
+  the range label shows the year in every bin mode.
+
+## [1.2.2] — 2026-11-24
+
+### Fixed
+- Explore timeseries x-axis ticks fall on the app timezone, with labels suited to the bin mode.
+
+## [1.2.1] — 2026-11-24
+
+### Added
+- Adjustable percentile threshold in Analysis → Extreme Events.
+- Feedback Survey link on the About page.
+
+### Fixed
+- Switching bin mode in Explore keeps the selected instant in view.
+- Colour bar "Reset to Defaults" also restores the default palette.
+
+## [1.2.0] — 2026-11-24
+
+### Added
+- **In-app User Guide** (`/guide`) with tutorial videos served by the API.
+- **API/database status** in the header: `GET /health`, an indicator and an outage/recovery banner.
+- **Nitrate, diatoms and flagellates** — downloaded, stored and served alongside the other
+  eight SalishSeaCast variables (ERDDAP biology dataset), back to 2007.
+- **Daily surface tiles** — the pipeline renders each date's 0.5 m daily-mean tile per
+  variable after ingest and syncs it with the hourly ones.
+- **Hourly retention** — the API keeps 92 days of hourly rows and tiles
+  (`SSC_HOURLY_RETENTION_DAYS`), pruning after each successful hourly sync; `/variables`
+  offers only those hours. Daily data is kept.
+- Ingest backfill (`--variables`, `--daily-only`) with a fallback to the yearly NC archive;
+  `image --surface-only`.
+- Dissolved oxygen and salinity sources for ONC profilers.
+- Cloudflare tunnel as the API's public ingress, and a Vercel maintenance-mode middleware.
+
+### Changed
+- **Integer model storage** — `SalishSeaCast_hourly`/`_daily` store each variable as
+  `{var}_q` Int32 = round(value / precision) with decoding ALIAS columns, so readers are
+  unchanged. Daily keeps means only, partitioned by year; 2007–2026 rebuilt from the NC
+  archive in ~200 GB. One DDL for process and API in `shared/ssc_schema.py`.
+- **Ingest rewritten** — block reads and Native inserts (~90 s, ~5 GB a day); rerunning a
+  date replaces its rows instead of duplicating them. Sync exports stream to disk.
+- **Compressed downloads** — ERDDAP NetCDF is stored as netCDF-4 deflate 4 (lossless,
+  ~8× smaller).
+- **Climatology** — min/max are now the range of daily means across years, computed on the
+  fly from the daily table.
+- **Model statistics are daily means** — Analysis Overview offers Min/Max only for sensor
+  series, and Comparison drops the model min/max lines and CSV columns;
+  `/analysis/timeseries` returns 400 for any other model statistic. Analysis variable
+  pickers and labels come from `variable_config.yml`, so the three new variables appear.
+- ClickHouse host port moved from 9000 to 9013.
+
+### Fixed
+- Model tiles: NC `(gridY, gridX)` slices aligned with the `(gridX, gridY)` grid.
+- Explore's time-depth window includes the latest data bin.
+- Sync no longer reports success when no local rows were ingested.
+- Map layers stay consistent when a tile image fails to load.
+- ONC profiler backfill fetches one day per request with a longer timeout; ERDDAP 404
+  "no matching results" is treated as empty.
+
+## [1.0.1] — 2026-10-27
+
+### Added
+- `ROADMAP.md` for tracking feature ideas.
+
+### Fixed
+- Explore plots sensor data past the model's last timestamp.
+
+## [1.0.0] — 2026-10-20
+
+### Added
+- **Compare instruments** — every ONC instrument is stored as its own series
+  (`sensor_timeseries.source`); readers merge them by priority, and a toggle on the selected
+  sensor's card overlays each instrument in Explore with a difference panel.
+- **Cursor Value** overlay — reads the model value under the mouse from the map tile.
+- Yarrow Point profiler (variable-depth sensors in `onc_to_ch.py`).
+- Bin mode on `TimeseriesChart` for time formatting.
+
+### Changed
+- **Usage analytics moved to Umami** — the frontend now reports to the shared CIOOS
+  Pacific Umami server (`NUXT_PUBLIC_UMAMI_WEBSITE_ID`); same custom events as before.
+- Sensors are defined only in `sensors/catalog_*.yml` (`catalog.yaml` retired).
+- DFO MEDS sensors marked inactive.
+- Chart polish in Timeseries, Climatology, Correlation, Trend and Comparison.
+
+### Fixed
+- ONC fetches no longer drop the oldest history past 100k rows.
+- Depth of the Profiling Instrument Package; Fraser River Delta sensor ID on the About page.
+
+### Removed
+- **PostHog** on both frontend (`posthog-js`, `X-PostHog-Distinct-Id` header) and API
+  (`posthog_helpers.py`, per-endpoint `capture_event`); the API no longer sends analytics.
+
+## [0.4.4] — 2026-09-29
+
+### Changed
+- Sensor information layout and loading indicators; restyled About and case study pages.
+
+### Fixed
+- Prefect API URL points at the new pipeline endpoint.
+
+## [0.4.3] — 2026-09-25
+
+### Added
+- **Prefect scheduling** — flow `oceaneco-ssc-pipeline` runs the SSC pipeline on a cron
+  with overlapping runs cancelled, reporting to the shared CIOOS Pacific Prefect server;
+  sensor ingestion flows for ERDDAP and ONC.
+
+## [0.4.2] — 2026-09-16
+
+### Added
+- Model and sensor layer toggles in the map overlays.
+
+### Fixed
+- Depth of the Bamfield Marine Sciences Centre CO2 sensor (20 m, was −1).
+
+## [0.4.1] — 2026-09-08
+
+### Added
 - **Share links** — the entire view (tab, coordinate, variable, depth, instant, drawn
   cross-section line, per-tab control state) encodes into a `#s=` URL fragment via
   `composables/useShareState.ts`, compressed with the platform's own `CompressionStream`.
@@ -49,11 +217,6 @@ git tags; the dates below are the last commit on each version branch.
 - Disabled states and explanatory tooltips across controls that require a prior selection.
 
 ### Changed
-- The point-snapshot cards always show the last 72 h up to the latest model data, whatever
-  date the map is on.
-- **Colours**: the interface no longer has an amber accent; selection and main buttons are
-  neutral, so colour always means data. Model series are back to v1's soft red; sensors stay blue.
-- Labels are sentence case instead of small capitals, and monospace is kept for plain numbers.
 - **Variable-aware value rounding** — `formatDisplayValue()` is now the single rounding
   answer for every tooltip, axis label and readout, derived from `variable_config.yml`
   precision in the currently displayed unit.
@@ -61,13 +224,6 @@ git tags; the dates below are the last commit on each version branch.
   two-column CSV, with `latitude`/`longitude` on their own rows and units moved to a
   second header row instead of being baked into column names.
 - Legend swatches pinned to one style app-wide via the shared ECharts dark theme.
-- **Usage analytics moved to Umami** — the frontend now reports to the shared CIOOS
-  Pacific Umami server (`NUXT_PUBLIC_UMAMI_WEBSITE_ID`); same custom events as before.
-
-### Removed
-- The first-visit "Beta Version Notice" dialog.
-- **PostHog** on both frontend (`posthog-js`, `X-PostHog-Distinct-Id` header) and API
-  (`posthog_helpers.py`, per-endpoint `capture_event`); the API no longer sends analytics.
 
 ## [0.4.1-nuxtui] — 2026-08-28
 

@@ -47,7 +47,7 @@
           :disabled="loading"
           aria-label="Time bin resolution"
         />
-        <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
+        <UIcon v-if="busy" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
 
         <div class="grow" />
 
@@ -152,10 +152,10 @@ ref="lineChart" :window-start="windowStart" :window-end="chartWindowEnd"
             :grid-left="AXIS_LEFT_PX" :grid-right="DATAZOOM_RIGHT_PX" legend-layout="top" :bin-mode="binMode" />
           <!-- Out-of-domain already has the alert above; repeating it across the
                plot labels a chart that is drawing real sensor data as empty. -->
-          <div v-if="!depthHasData && !loading && !outOfDomain" class="line-empty">{{ emptyLineMessage }}</div>
+          <div v-if="!depthHasData && !busy && !outOfDomain" class="line-empty">{{ emptyLineMessage }}</div>
         </div>
 
-        <div v-if="loading" class="loading-overlay">
+        <div v-if="busy" class="loading-overlay">
           <UIcon name="i-mdi-loading" class="animate-spin size-[42px] text-primary" />
         </div>
       </div>
@@ -170,7 +170,7 @@ import moment from 'moment'
 import { useMainStore, formatDepthLabel } from '../stores/main'
 import { fetchDepthProfile, parseCoverageBound, asOutsideDomainError, type DepthProfileResponse, type OutsideDomainError, dataDepthCount } from '~~/composables/useDepthProfileFetch'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
-import { BIN_CONFIG, useTimeDepthWindow, toApiIso, binSeries, floorToBin, nearestLevelIdx, type BinMode } from '~~/composables/useTimeDepthWindow'
+import { BIN_CONFIG, useTimeDepthWindow, toApiIso, binSeries, floorToBin, nearestLevelIdx, addBins, type BinMode } from '~~/composables/useTimeDepthWindow'
 import { fetchClimateTimeseries } from '~~/composables/useClimateTimeseries'
 import { useModelSource } from '~~/composables/useModelSource'
 import { getSensorTimeseries, sensorInstruments } from '~~/composables/useSensorTimeseries'
@@ -280,7 +280,7 @@ const dataCeil = computed(() => coverage.value.to ?? latestKnownDt.value)
 
 const {
   binCount, gridlineBins, windowEnd, windowStart, binStarts,
-  canPageBack, canPageForward, page, clampWindowEnd, rangeLabel,
+  canPageBack, canPageForward, page, clampWindowEnd, latestWindowEnd, rangeLabel,
   dateMenuOpen, pickedDate, minDateStr, maxDateStr, confirmDatePick,
 } = useTimeDepthWindow({
   binMode, dataFloor, dataCeil,
@@ -295,7 +295,16 @@ const {
 // wrapped page()/confirmDatePick() below, and re-set if paging happens to
 // land back on the live edge.
 const pinnedToLatest = ref(true)
-watch([binMode, point, source, varId], () => { pinnedToLatest.value = true })
+watch([point, source, varId], () => { pinnedToLatest.value = true })
+// A mode switch keeps the selected instant in view instead of jumping to latest.
+// Registered after useTimeDepthWindow's own binMode reset, so this one wins.
+watch(binMode, (mode: BinMode) => {
+  const dt = mainStore.selected_variable.dt
+  if (!dt) { pinnedToLatest.value = true; return }
+  const centred = addBins(floorToBin(moment.utc(dt).toDate(), mode), Math.ceil(binCount.value / 2), mode)
+  windowEnd.value = clampWindowEnd(centred)
+  pinnedToLatest.value = !canPageForward.value
+})
 
 // The section's own highlighted cell — replaces the old horizontal depth
 // line now that there's no companion line chart below the section for a
@@ -365,7 +374,7 @@ watch(coverage, () => {
     windowEnd.value = clampWindowEnd(new Date(restored))
     return
   }
-  const next = pinnedToLatest.value ? clampWindowEnd(dataCeil.value) : clampWindowEnd(windowEnd.value)
+  const next = pinnedToLatest.value ? latestWindowEnd.value : clampWindowEnd(windowEnd.value)
   if (next.getTime() !== windowEnd.value.getTime()) windowEnd.value = next
 })
 
@@ -380,6 +389,10 @@ const sensorGrid = ref<(number | null)[][] | null>(null)
 const bottomRow = ref<(number | null)[]>([])
 const atBottom = computed(() => mainStore.selected_variable.depth_nc === -1)
 const loading = ref(false)
+// The line chart plots model + sensor + climatology in one go; the spinner covers all three.
+const sensorLoading = ref(false)
+const climLoading = ref(false)
+const busy = computed(() => loading.value || (viewMode.value === 'series' && (sensorLoading.value || climLoading.value)))
 const loadError = ref<string | null>(null)
 
 /**
@@ -574,6 +587,9 @@ function toSensorApiDate(d: Date) {
 let sensorFetchSeq = 0
 
 async function fetchSensorOverlay() {
+  // Bumped before the early returns too, so an older in-flight request can't land after a deselect.
+  const reqId = ++sensorFetchSeq
+  sensorLoading.value = false
   const sel = mainStore.selectedSensor
   const meta = sel?.id ? mainStore.sensors.find(s => s.id === sel.id) : null
   if (!sel?.id || !meta) { sensorSeries.value = null; instrumentSeries.value = null; return }
@@ -587,9 +603,12 @@ async function fetchSensorOverlay() {
   // captured values — would bin the response against whatever window is
   // current when the response lands, not the one it was actually fetched
   // for, silently mislabelling every point if the window moved meanwhile.
-  const reqId = ++sensorFetchSeq
+  // Runs to `chartWindowEnd`, not `windowEnd`: at the live edge the model's
+  // ceiling lags real time by days, and the sensor keeps reporting past it.
   const mode = binMode.value
-  const starts = binStarts.value
+  const end = chartWindowEnd.value
+  const starts = [...binStarts.value]
+  for (let b = windowEnd.value; b < end; b = addBins(b, 1, mode)) starts.push(b)
 
   const binned = (resp: { data?: { time?: string[]; value?: (number | null)[] } } | null) => {
     const rawTime: string[] = resp?.data?.time ?? []
@@ -600,11 +619,12 @@ async function fetchSensorOverlay() {
   }
   const fetchOne = (instrument: string | null) => getSensorTimeseries(
     sel.id, varId.value,
-    toSensorApiDate(windowStart.value), toSensorApiDate(windowEnd.value),
+    toSensorApiDate(windowStart.value), toSensorApiDate(end),
     d, isProfiler ? source.value : null, instrument,
   )
   const compared = compareInstruments.value && canCompareInstruments.value ? instruments.value : []
 
+  sensorLoading.value = true
   try {
     const [merged, ...each] = await Promise.all([
       fetchOne(null),
@@ -619,6 +639,8 @@ async function fetchSensorOverlay() {
   } catch {
     // overlay is supplementary; never blank the model line for it
     if (reqId === sensorFetchSeq) { sensorSeries.value = null; instrumentSeries.value = null }
+  } finally {
+    if (reqId === sensorFetchSeq) sensorLoading.value = false
   }
 }
 
@@ -898,7 +920,7 @@ watch([selectedDepthIdx, viewMode, atBottom], updateLineChart)
 // and a watcher's source array is evaluated during setup, so it has to come
 // after that ref is declared.
 watch(
-  [windowEnd, binMode, varId, () => mainStore.selectedSensor?.id, selectedDepthIdx, () => props.active, () => mainStore.unitPreference[varId.value], compareInstruments, canCompareInstruments],
+  [chartWindowEnd, binMode, varId, () => mainStore.selectedSensor?.id, selectedDepthIdx, () => props.active, () => mainStore.unitPreference[varId.value], compareInstruments, canCompareInstruments],
   async () => {
     if (!props.active) return
     await fetchSensorOverlay()
@@ -970,6 +992,9 @@ async function updateLineChart() {
   // (its `v-if` unmounts the component), but guard on viewMode directly too so
   // an in-flight call from just before the switch doesn't race the teardown.
   if (!lineChart.value || viewMode.value !== 'series') return
+  // A model or sensor fetch still in flight calls back here when it lands; plotting now
+  // would draw one source a beat before the others.
+  if (loading.value || sensorLoading.value) return
   // Calls overlap (window change, then its fetch landing) and each awaits the
   // climate fetch; without this a slower, older call plots last — the previous
   // window's values on the new window's axis (seen when opening a share link).
@@ -990,6 +1015,7 @@ async function updateLineChart() {
   let clim: any = null
   // A source whose record is too short (LiveOcean) has no climatology.
   if (point.value && !atBottom.value && depths.value[d] != null && hasCapability('climatology')) {
+    climLoading.value = true
     try {
       // Pad a day on each side: the API places each calendar day's point at
       // noon UTC (extract_climate_timeseries.py), but the chart's axis bounds
@@ -1011,7 +1037,10 @@ async function updateLineChart() {
     } catch {
       clim = null  // envelope is supplementary; a failure must not blank the model line
     }
+    if (seq === lineSeq) climLoading.value = false
   }
+  // A fetch started while the climatology was loading will call back here with fresh data.
+  if (loading.value || sensorLoading.value) return
 
   const sensor = sensorSeries.value?.time.length
     ? { ...sensorSeries.value, depth: depths.value[d] }

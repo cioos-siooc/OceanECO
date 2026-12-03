@@ -246,6 +246,7 @@ const config = useRuntimeConfig();
 const apiBaseUrl = config.public.apiBaseUrl
 
 const mapContainer = ref<HTMLDivElement | null>(null);
+let mapResizeObserver: ResizeObserver | null = null;
 let map: mapboxgl.Map | null = null;
 const getMap = () => map;
 const drawerOpen = computed({
@@ -413,6 +414,10 @@ onMounted(async () => {
 
     // Zoom in/out plus a compass that resets bearing and pitch to north-up.
     map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
+    // Mapbox only tracks window resizes; layout changes above the map (the
+    // API status banner in app.vue) shrink its container without one.
+    mapResizeObserver = new ResizeObserver(() => map?.resize());
+    mapResizeObserver.observe(mapContainer.value);
 
     // When the map finishes loading the style, add the PNG overlay and chart
     map.on('load', () => {
@@ -474,6 +479,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+    mapResizeObserver?.disconnect();
     clearMapLoadTimers();
     mainStore.setMapLayerLoading(false);
     if (map) {

@@ -63,7 +63,6 @@ import { chart as chartPalette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../../stores/main'
 import { useModelSource } from '~~/composables/useModelSource'
-import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import {
   filterBySeason,
@@ -82,7 +81,7 @@ import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import { depth2txt } from '~~/composables/useSensorFormat'
-const seasonItems = [{ value: 'all', label: 'All' }, { value: 'mam', label: 'MAM' }, { value: 'jja', label: 'JJA' }, { value: 'son', label: 'SON' }, { value: 'djf', label: 'DJF' }]
+const seasonItems = [{ value: 'all', label: 'All', title: 'All months' }, { value: 'mam', label: 'MAM', title: 'Spring: March, April, May' }, { value: 'jja', label: 'JJA', title: 'Summer: June, July, August' }, { value: 'son', label: 'SON', title: 'Autumn: September, October, November' }, { value: 'djf', label: 'DJF', title: 'Winter: December, January, February' }]
 
 /**
  * Comparison pane — model vs the selected sensor, a footer pane like Analysis
@@ -95,7 +94,7 @@ const props = defineProps<{ active?: boolean }>()
 
 const mainStore = useMainStore()
 const { sourceLabel: modelLabel } = useModelSource()
-const { displayUnit, formatDisplayValue } = useVariableRegistry()
+const { displayUnit, formatDisplayValue, variableLabel } = useVariableRegistry()
 const varUnit = computed(() => displayUnit(mainStore.selected_variable.var))
 // Chart readouts (tooltips) round to the selected variable's own precision; the
 // stat cards below keep `fmt`'s 3 decimals, where the extra digits are the point.
@@ -127,7 +126,7 @@ const tabItems = computed(() => [
     { value: 'seasonal', label: 'Seasonal Cycle' },
 ])
 const varName = computed(() =>
-  availableVariables.find(v => v.id === mainStore.selected_variable.var)?.name || mainStore.selected_variable.var || 'Variable')
+  mainStore.selected_variable.var ? variableLabel(mainStore.selected_variable.var) : 'Variable')
 
 type Tab = 'overview' | 'sections' | 'scatter' | 'seasonal'
 // On the store, not a local ref: a share link restores which comparison tab
@@ -240,8 +239,6 @@ csvExport.register((): CsvDataset[] => {
   const withDifference = (points: typeof rawData.value) => points.map(p => ({
     date: p.date,
     model: p.model,
-    modelMin: p.modelMin,
-    modelMax: p.modelMax,
     sensor: p.sensor,
     difference: (p.model != null && p.sensor != null) ? p.model - p.sensor : null,
   }))
@@ -251,12 +248,7 @@ csvExport.register((): CsvDataset[] => {
     return [{
       label: 'Model vs sensor (daily)',
       slug: 'comparison-daily',
-      columns: [
-        ...pairColumns.slice(0, 2),
-        { header: 'model_min', unit: u, accessorKey: 'modelMin' },
-        { header: 'model_max', unit: u, accessorKey: 'modelMax' },
-        ...pairColumns.slice(2),
-      ],
+      columns: pairColumns,
       rows: withDifference(rawData.value),
       meta: csvMeta(csvContext.value, [
         ['note', 'the full daily record, including days where only one of the two has a value'],

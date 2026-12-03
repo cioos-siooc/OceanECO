@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from modules.clickhouse_helpers import get_ch_client
-from modules.extractSensorTimeseries import id_filter, series_query
+from modules.extractSensorTimeseries import id_filter, sensor_ids, series_query
 from modules.extractTimeseries import (
     BOTTOM_DEPTH,
     has_bottom_rows,
@@ -277,7 +277,7 @@ def extract_depth_profile(
             return {**base, "sensor": None}
 
         # ── SENSOR: raw casts, snapped to nearest model level + time bucket ───────
-        safe_id = str(sensor_id).replace("'", "")
+        safe_id = ",".join(sensor_ids(sensor_id))
         sensor_rows = client.query(series_query(
             client, safe_id, var, None,
             f"{id_filter(sensor_id)} AND variable = {{v:String}} "

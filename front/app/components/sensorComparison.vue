@@ -107,7 +107,6 @@ import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useMainStore } from '../stores/main'
 import { fetchAnalysisSeries } from '~~/composables/useAnalysisFetch'
 import { getSensorTimeseries } from '~~/composables/useSensorTimeseries'
-import { availableVariables } from '~~/composables/useAnalysisStatistics'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useChartZoom } from '~~/composables/useViewState'
 import {
@@ -127,7 +126,7 @@ const props = defineProps<{ active?: boolean }>()
 // pairs — emitting them keeps this component the single fetch owner.
 const emit = defineEmits<{ data: [ComparisonPoint[]] }>()
 const mainStore = useMainStore()
-const { displayUnit, formatDisplayValue } = useVariableRegistry()
+const { displayUnit, formatDisplayValue, variableLabel } = useVariableRegistry()
 
 // --- STORE-DERIVED STATE ---
 const variable = computed(() => mainStore.selected_variable.var)
@@ -145,7 +144,7 @@ const sensorInfo = computed(() => {
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
 
 const varName = computed(() =>
-  availableVariables.find(v => v.id === variable.value)?.name || variable.value || 'Variable'
+  variable.value ? variableLabel(variable.value) : 'Variable'
 )
 
 
@@ -215,8 +214,6 @@ function renderTimeseriesChart() {
 
   const data = chartData.value
   const modelMean = data.map(p => [p.date, p.model])
-  const modelMin  = data.map(p => [p.date, p.modelMin])
-  const modelMax  = data.map(p => [p.date, p.modelMax])
   const sensor    = data.map(p => [p.date, p.sensor])
   // Split by sign into two clipped series so each fills in its own colour
   // (a piecewise visualMap did this but throws on some gappy data). The raw
@@ -233,7 +230,7 @@ function renderTimeseriesChart() {
       confine: true,
       formatter: (params: any) => {
         const items = (Array.isArray(params) ? params : [params])
-          .filter((p: any) => !['Model min', 'Model max', RESID_UNDER].includes(p.seriesName) && p.value?.[1] != null)
+          .filter((p: any) => p.seriesName !== RESID_UNDER && p.value?.[1] != null)
         if (!items.length) return ''
         const rawDate = items[0]?.axisValue ?? items[0]?.value?.[0]
         const date = rawDate != null ? new Date(rawDate).toISOString().slice(0, 10) : ''
@@ -282,28 +279,6 @@ function renderTimeseriesChart() {
       { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 16, ...zoom.current() },
     ],
     series: [
-      {
-        name: 'Model min',
-        type: 'line',
-        data: modelMin,
-        symbol: 'none',
-        lineStyle: { color: chartPalette.model, width: 0.8, type: 'dashed', opacity: 0.45 },
-        itemStyle: { color: chartPalette.model },
-        emphasis: { disabled: true },
-        legendHoverLink: false,
-        silent: true,
-      },
-      {
-        name: 'Model max',
-        type: 'line',
-        data: modelMax,
-        symbol: 'none',
-        lineStyle: { color: chartPalette.model, width: 0.8, type: 'dashed', opacity: 0.45 },
-        itemStyle: { color: chartPalette.model },
-        emphasis: { disabled: true },
-        legendHoverLink: false,
-        silent: true,
-      },
       {
         name: 'Model (mean)',
         type: 'line',
@@ -374,15 +349,11 @@ async function loadData() {
     const location = { lat: sensorInfo.value.latitude, lon: sensorInfo.value.longitude }
     const base = { variable: variable.value, depth: depth.value, location, yearRange: [firstYear, lastYear] as [number, number] }
 
-    const [meanData, minData, maxData] = await Promise.all([
-      fetchAnalysisSeries({ ...base, stat: 'mean' }),
-      fetchAnalysisSeries({ ...base, stat: 'min' }),
-      fetchAnalysisSeries({ ...base, stat: 'max' }),
-    ])
+    const meanData = await fetchAnalysisSeries(base)
 
     loadingStep.value = 'Processing…'
     const sensorDaily = aggregateSensorToDaily(sensorTimes, sensorValues)
-    rawComparisonData.value = buildComparisonSeries(meanData, minData, maxData, sensorDaily)
+    rawComparisonData.value = buildComparisonSeries(meanData, sensorDaily)
     emit('data', rawComparisonData.value)
     hasData.value = true
     lastLoadedSig = sig

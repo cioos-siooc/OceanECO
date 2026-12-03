@@ -56,6 +56,9 @@ def test_resolve_depth_no_data_returns_none():
 @pytest.mark.parametrize("variable, stat", [
     ("temperature_mean), (SELECT 1", "mean"),
     ("temperature", "mean) FROM system.users --"),
+    # Daily tables store means only; anything else must 400 (ValueError), not 500.
+    ("temperature", "min"),
+    ("temperature", "max"),
 ])
 def test_region_timeseries_rejects_unknown_columns(monkeypatch, variable, stat):
     monkeypatch.setattr(ocean_analysis, "_get_ch_client", lambda: pytest.fail("queried the database"))

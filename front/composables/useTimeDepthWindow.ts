@@ -124,14 +124,22 @@ export function useTimeDepthWindow(opts: TimeDepthWindowOptions) {
         return Array.from({ length: binCount.value }, (_, i) => addBins(start, i, mode))
     })
 
+    // Start of the last bin with data, and the exclusive window end that
+    // includes it. Anchoring `windowEnd` (exclusive) at the last bin's *start*
+    // drops that bin, so the latest instant (the map's default time) fell one
+    // bin past the chart's right edge.
     const flooredCeil = computed(() => floorToBin(dataCeil.value, binMode.value))
+    const ceilEnd = computed(() => addBins(flooredCeil.value, 1, binMode.value))
     const flooredFloor = computed(() => dataFloor.value ? floorToBin(dataFloor.value, binMode.value) : null)
 
     const canPageBack = computed(() => !flooredFloor.value || windowStart.value.getTime() > flooredFloor.value.getTime())
-    const canPageForward = computed(() => windowEnd.value.getTime() < flooredCeil.value.getTime())
+    const canPageForward = computed(() => windowEnd.value.getTime() < ceilEnd.value.getTime())
 
     function clampWindowEnd(proposed: Date): Date {
-        const ceil = flooredCeil.value.getTime()
+        // Floored so a raw instant (e.g. a caller passing dataCeil) still
+        // lands on a bin boundary; consumers match bins by exact timestamp.
+        proposed = floorToBin(proposed, binMode.value)
+        const ceil = ceilEnd.value.getTime()
         // The earliest legal windowEnd is one full window past the data floor,
         // so paging back never scrolls into a range with nothing in it...
         const floorBound = flooredFloor.value ? addBins(flooredFloor.value, binCount.value, binMode.value).getTime() : -Infinity
@@ -156,23 +164,15 @@ export function useTimeDepthWindow(opts: TimeDepthWindowOptions) {
     // Switching bin mode resets the window to "latest" rather than trying to
     // preserve the prior window's centre — simpler, and consistent with how
     // every other context change (sensor/source/variable) already behaves.
-    function resetWindowToLatest() { windowEnd.value = flooredCeil.value }
+    function resetWindowToLatest() { windowEnd.value = ceilEnd.value }
     watch([binMode, ...(opts.resetOn ?? [])], resetWindowToLatest, { immediate: true })
 
-    // A plain month/day label was unambiguous while the window was always a
-    // 14-day span within one year, but the wider modes can span a year boundary
-    // (or land almost exactly a year apart), where "Jul 22 – Jul 22" would
-    // misread as a zero-length window — include the year once it stops being
-    // implied. Monthly drops the day entirely: bins are whole months.
-    const rangeLabel = computed(() => {
-        const crossesYear = windowStart.value.getUTCFullYear() !== windowEnd.value.getUTCFullYear()
-        const opts: Intl.DateTimeFormatOptions = binMode.value === 'monthly'
-            ? { month: 'short', year: 'numeric', timeZone: 'UTC' }
-            : { month: 'short', day: 'numeric', timeZone: 'UTC' }
-        if (crossesYear || binMode.value !== 'hourly') opts.year = 'numeric'
-        const fmt = (d: Date) => d.toLocaleDateString('en-US', opts)
-        return `${fmt(windowStart.value)} – ${fmt(windowEnd.value)}`
-    })
+    // formatRange shares the year when both ends agree ("Oct 29 – Nov 12, 2026")
+    // and repeats it across a boundary. Monthly drops the day: bins are whole months.
+    const rangeLabel = computed(() => new Intl.DateTimeFormat('en-US', binMode.value === 'monthly'
+        ? { month: 'short', year: 'numeric', timeZone: 'UTC' }
+        : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' },
+    ).formatRange(windowStart.value, windowEnd.value))
 
     // ── JUMP-TO-DATE PICKER — pick a day, centre the window on it ───────────
     const dateMenuOpen = ref(false)
@@ -209,6 +209,8 @@ export function useTimeDepthWindow(opts: TimeDepthWindowOptions) {
     return {
         binCount, gridlineBins, windowEnd, windowStart, binStarts,
         canPageBack, canPageForward, page, clampWindowEnd, resetWindowToLatest,
+        /** The window end that shows the latest bin with data. */
+        latestWindowEnd: ceilEnd,
         rangeLabel, dateMenuOpen, pickedDate, minDateStr, maxDateStr, confirmDatePick,
     }
 }

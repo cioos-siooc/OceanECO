@@ -2,6 +2,7 @@
   "name": "front",
   "type": "module",
   "private": true,
+  "version": "1.2.5",
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
@@ -17,8 +18,9 @@
     "@nuxt/ui": "4.10.0",
     "@pinia/nuxt": "^0.11.3",
     "axios": "^1.13.2",
-    "echarts": "^6.0.0",
+    "echarts": "^6.1.0",
     "mapbox-gl": "3.2.0",
+    "marked": "^17.0.6",
     "moment": "^2.29.4",
     "moment-timezone": "^0.5.40",
     "nuxt": "^4.5.2",
