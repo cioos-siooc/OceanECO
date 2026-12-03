@@ -14,6 +14,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   `.env.staging.api` brings up api, db-ch and its own tunnel, with no schedulers, backup or
   sync. The two schedulers moved to the `scheduled` profile, so prod's env file now needs
   `COMPOSE_PROFILES=scheduled`. Replaces the shared-db `docker-compose.staging.api.yml`.
+  db-ch's host ports (`CH_HTTP_PORT`, `CH_NATIVE_PORT`) and memory cap (`CH_MEM_LIMIT`) are
+  now settable, so staging can run beside prod on one machine.
 - **Area tab**: draw a circle on the map, set a depth range, and get every visible
   observation of a variable inside it for the observation period: moorings and sensors,
   gliders and ship casts together (`/obsArea`). Plot every platform's points, or a mean

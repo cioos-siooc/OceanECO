@@ -1,6 +1,6 @@
 # API machine (prod), and the staging copy of it:
 #   prod:    docker compose -f docker-compose.prod.api.yml --env-file .env.prod.api up -d
-#   staging: docker compose -p oa-staging -f docker-compose.prod.api.yml --env-file .env.staging.api up -d --build
+#   staging: docker compose -f docker-compose.prod.api.yml --env-file .env.staging.api up -d --build  (sets COMPOSE_PROJECT_NAME)
 # sensors-scheduler and backup-scheduler are in the `scheduled` profile, which
 # only prod's env file turns on (COMPOSE_PROFILES=scheduled). Staging gets
 # api, db-ch and tunnel: a frozen copy of the data, nothing scheduled or synced.
@@ -175,8 +175,11 @@ services:
     # Pinned: the cloned data dir was written by this version.
     image: clickhouse/clickhouse-server:26.5.1.882
     ports:
-      - "8123:8123"
-      - "9013:9000"
+      - "${CH_HTTP_PORT:-8123}:8123"
+      - "${CH_NATIVE_PORT:-9013}:9000"
+    # ClickHouse caps itself at 90% of this (or of host RAM when 0 = unlimited);
+    # set it for a second instance (staging) on prod's machine.
+    mem_limit: ${CH_MEM_LIMIT:-0}
     volumes:
       - ${CH_DATA_DIR:-/home/cioos/clickhouse_data}:/var/lib/clickhouse
     environment:
