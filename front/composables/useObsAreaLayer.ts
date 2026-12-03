@@ -102,8 +102,9 @@ export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => v
         const c = { ...start, radiusKm: r < 0.1 ? DEFAULT_RADIUS_KM : r }
         start = null
         map.dragPan.enable()
-        arm(false)
+        // Before arm(false), which resets `target` to the end and would preview a redraw as a new circle.
         draw(withPreview(c))
+        arm(false)
         onDrawn(c)
     }
 
