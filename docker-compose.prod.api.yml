@@ -1,3 +1,9 @@
+# API machine (prod), and the staging copy of it:
+#   prod:    docker compose -f docker-compose.prod.api.yml --env-file .env.prod.api up -d
+#   staging: docker compose -p oa-staging -f docker-compose.prod.api.yml --env-file .env.staging.api up -d --build
+# sensors-scheduler and backup-scheduler are in the `scheduled` profile, which
+# only prod's env file turns on (COMPOSE_PROFILES=scheduled). Staging gets
+# api, db-ch and tunnel: a frozen copy of the data, nothing scheduled or synced.
 services:
   api:
     build:
@@ -95,6 +101,7 @@ services:
   # SENSORS_SCHEDULE_PAUSED — so the UI's pause toggle lasts only until the
   # next restart.
   sensors-scheduler:
+    profiles: [scheduled]
     build:
       context: .
       dockerfile: sensors/Dockerfile
@@ -132,6 +139,7 @@ services:
   # ~/.ssh holding BACKUP_SSH's key and a known_hosts entry for the backup host.
   # Stopping it pauses the schedule; starting it re-applies BACKUP_SCHEDULE_PAUSED.
   backup-scheduler:
+    profiles: [scheduled]
     build:
       context: .
       dockerfile: backup/Dockerfile

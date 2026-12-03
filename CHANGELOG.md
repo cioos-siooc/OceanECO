@@ -10,6 +10,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Staging deploy**: `docker-compose.prod.api.yml` run as project `oa-staging` with
+  `.env.staging.api` brings up api, db-ch and its own tunnel, with no schedulers, backup or
+  sync. The two schedulers moved to the `scheduled` profile, so prod's env file now needs
+  `COMPOSE_PROFILES=scheduled`. Replaces the shared-db `docker-compose.staging.api.yml`.
 - **Area tab**: draw a circle on the map, set a depth range, and get every visible
   observation of a variable inside it for the observation period: moorings and sensors,
   gliders and ship casts together (`/obsArea`). Plot every platform's points, or a mean
