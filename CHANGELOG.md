@@ -14,6 +14,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   deepest value per variable), like LiveOcean, and the image step renders `bottom.webp` again.
   "Bottom" is back in SSC's depth list, and daily/monthly bottom maps render on demand. Ingest
   writes the rows; `python -m shared.ssc_schema` backfills existing data.
+- **Near-bottom sensors open on the bottom map**: selecting a fixed sensor whose nearest model
+  level is its cell's deepest one (or under the model seabed, as before) moves the map layer to
+  the bottom, for both models.
 
 ### Changed
 - The API reads the bottom from the stored -1 rows for every source; the SSC-only per-cell

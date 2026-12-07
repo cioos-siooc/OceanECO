@@ -751,20 +751,27 @@ const depthLabel = computed(() => {
 })
 const depthHasData = computed(() => selectedRow.value.some(v => v != null))
 
-// A mooring snaps to the nearest model level, which on a coarse z-level grid
-// (LiveOcean: 100 m, then 500 m) can lie under the seabed at its cell — the
-// Barkley Upper Slope mooring at 397 m snapped to 500 m where the cell is
-// 400 m deep. The water just above the seabed is the like-for-like comparison,
-// so move the map there, once per sensor so a level picked afterwards sticks.
+// A near-bottom mooring belongs on the bottom layer: its nearest model level is
+// either the cell's deepest one with data or, on a coarse z-level grid
+// (LiveOcean: 100 m, then 500 m), under the seabed — the Barkley Upper Slope
+// mooring at 397 m snapped to 500 m where the cell is 400 m deep. The bottom
+// map also fills every cell, where a deep level is blank over shallower ones.
+// Once per sensor, so a level picked afterwards sticks.
 let bottomSnappedFor: string | null = null
 function snapSensorToBottom() {
   const sel = mainStore.selectedSensor
   if (!sel?.id || sel.depth === -1 || bottomSnappedFor === sel.id || atBottom.value) return
-  if (depthHasData.value || !bottomRow.value.some(v => v != null)) return
+  if (!depths.value.length || !bottomRow.value.some(v => v != null)) return
+  const sensorIdx = nearestLevelIdx(sel.depth, depths.value)
+  const deepestIdx = dataDepthCount(-1, grid.value) - 1
+  if (deepestIdx >= 0 && sensorIdx < deepestIdx) return
   bottomSnappedFor = sel.id
+  const level = depths.value[sensorIdx]!
   mainStore.snackMessages.push({
     color: 'warning',
-    text: `Map layer moved to the bottom — ${depthLabel.value} is under the seabed at this sensor's model cell`,
+    text: sensorIdx > deepestIdx
+      ? `Map layer moved to the bottom — ${formatDepthLabel(level)} m is under the seabed at this sensor's model cell`
+      : `Map layer moved to the bottom — ${formatDepthLabel(level)} m is the deepest model level at this sensor's cell`,
   })
   mainStore.updateSelectedVariable({ depth: formatDepthLabel(-1), depth_nc: -1 })
 }
