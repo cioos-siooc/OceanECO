@@ -17,6 +17,13 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - **Near-bottom sensors open on the bottom map**: selecting a fixed sensor whose nearest model
   level is its cell's deepest one (or under the model seabed, as before) moves the map layer to
   the bottom, for both models.
+- **Profilers open at a depth they cover**: selecting a profiling sensor (e.g. NPBY2) from a level
+  it has no readings at in the chart's window moves the map layer to the level where it has the
+  most. If a level is picked later that it misses, Explore's context bar says so, with a button
+  back to that level.
+- **Sensor with no data in the chart's range**: Explore's context bar says so and gives the
+  sensor's record span (e.g. "no data in this range — has Feb 2012 – Oct 2025"); the window
+  stays where it is. A historic profiler's depth snap now waits for a window with casts.
 
 ### Changed
 - **Point snapshot follows the map's time**: each variable card now shows the model and sensor
@@ -92,6 +99,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- A profiler's overlay in hourly bins was invisible: its few casts a day are lone points
+  between empty bins, which a line draws nothing through. They now show as dots.
 - Point snapshot cards no longer clip the sensor value against the card border: card rows grow to fit both values instead of squeezing to 44 px.
 - Anomaly's day-of-year climatology CSV had empty p10/p90 columns.
 

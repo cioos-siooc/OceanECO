@@ -7,7 +7,8 @@
           <!-- A pane may make an item editable by passing a slot named after it
                (lowercased label, e.g. #point): the value becomes its own trigger. -->
           <slot :name="item.label.toLowerCase()" :item="item">
-            <span class="ctx-value">{{ item.value }}</span>
+            <button v-if="item.action" type="button" class="ctx-edit" @click="item.action">{{ item.value }}</button>
+            <span v-else class="ctx-value">{{ item.value }}</span>
           </slot>
         </span>
       </UTooltip>
@@ -38,6 +39,8 @@ export type ContextItem = {
   tone?: 'normal' | 'muted' | 'warn'
   /** Native tooltip for the long-form explanation the bar has no room for. */
   title?: string
+  /** Renders the value as a button that fixes what the item reports (e.g. a depth with no readings). */
+  action?: () => void
 }
 
 defineProps<{ items: ContextItem[] }>()
@@ -55,7 +58,7 @@ defineProps<{ items: ContextItem[] }>()
 .ctx-value { color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums; }
 .ctx-item--muted .ctx-value { color: rgba(255,255,255,0.4); font-style: italic; }
 .ctx-item--warn .ctx-label { color: var(--oe-warn); opacity: 0.65; }
-.ctx-item--warn .ctx-value { color: var(--oe-warn); }
+.ctx-item--warn .ctx-value, .ctx-item--warn .ctx-edit { color: var(--oe-warn); }
 .ctx-sep { color: rgba(255,255,255,0.2); }
 </style>
 

@@ -624,12 +624,17 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
         ];
     } else if (hasSensorData) {
         const sensor_ts = sensorData.time.map((t: any) => moment.utc(t).valueOf());
+        // Values are binned, so a profiler's casts (a few a day) sit alone between
+        // empty hourly bins: a line draws nothing through a lone point.
+        const vals = sensorData.value
+        const present = vals.filter((v: number | null) => v != null).length
+        const lone = vals.filter((v: number | null, i: number) => v != null && vals[i - 1] == null && vals[i + 1] == null).length
         seriesArr.push({
             name: 'Sensor',
             type: 'line',
             data: sensor_ts.map((t: number, i: number) => [moment.utc(t).tz(tz).format(), sensorData.value[i]]),
             // Sparse records (a few casts) need their points, or one value is invisible.
-            showSymbol: sensorData.time.length < 40,
+            showSymbol: present < 40 || lone * 2 > present,
             lineStyle: { width: 1.5, color: mainStore.colors.observation.line },
             itemStyle: { color: mainStore.colors.observation.line },
             z: 4

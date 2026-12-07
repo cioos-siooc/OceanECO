@@ -744,7 +744,8 @@ export const useMainStore = defineStore('main', {
             // sentinel (see sensorComparison.vue's isVariableDepth) — a different meaning
             // than the model's own -1 "bottom" pseudo-level in `depthsArray` below. There's
             // no single fixed depth to snap the model view to for a profiler, so skip it;
-            // the model's currently-selected depth is left untouched.
+            // the model's currently-selected depth is left untouched here. ExplorePanel
+            // moves it once the profiler's casts are known, if they miss this level.
             if (depth !== -1) {
                 const variable = this.selected_variable.var;
                 const depthsArray = this.variables.find((v) => v.source === this.selected_variable.source && v.var === variable)?.depths;

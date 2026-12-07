@@ -183,6 +183,7 @@ import { getSensorTimeseries, sensorInstruments } from '~~/composables/useSensor
 import { useViewState } from '~~/composables/useViewState'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
+import { formatDataRange } from '~~/composables/useSensorFormat'
 import DownloadButton from './ui/DownloadButton.vue'
 import CoordinateEntry from './ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
@@ -459,7 +460,7 @@ const sensorMeta = computed(() => {
   const depthLabel = sel.depth === -1
     ? 'full column'
     : sel.depth === 0 ? 'surface' : `${sel.depth.toFixed(0)} m`
-  return { name: rec?.name ?? 'Sensor', depth: sel.depth, depthLabel }
+  return { name: rec?.name ?? 'Sensor', depth: sel.depth, depthLabel, span: rec ? formatDataRange(rec) : '' }
 })
 
 const viewMode = computed(() => mainStore.exploreView)
@@ -777,6 +778,48 @@ function snapSensorToBottom() {
 }
 watch([depthHasData, bottomRow, () => mainStore.selectedSensor?.id], snapSensorToBottom)
 
+// A profiler only overlays readings at the map's level, and most don't reach the
+// surface (NPBY2 starts a few metres down), so picking one from the surface map
+// drew the model line alone. Its casts on model levels (`sensorGrid`) say where
+// it does have readings in this window: the level with the most, ties going shallower.
+const profilerCounts = computed(() => sensorGrid.value?.map(r => r.filter(v => v != null).length) ?? [])
+const profilerBestIdx = computed(() => profilerCounts.value.reduce((best, n, i, c) => n > (c[best] ?? 0) ? i : best, -1))
+const profilerMissesDepth = computed(() => !!sensorId.value && !atBottom.value
+  && profilerBestIdx.value >= 0 && !profilerCounts.value[selectedDepthIdx.value])
+const profilerRangeLabel = computed(() => {
+  const c = profilerCounts.value
+  const lo = depths.value[c.findIndex(n => n > 0)], hi = depths.value[c.findLastIndex(n => n > 0)]
+  return lo == null || hi == null ? '' : lo === hi ? `${formatDepthLabel(lo)} m` : `${formatDepthLabel(lo)}–${formatDepthLabel(hi)} m`
+})
+function goToProfilerDepth() {
+  const d = depths.value[profilerBestIdx.value]
+  if (d != null) mainStore.updateSelectedVariable({ depth: formatDepthLabel(d), depth_nc: d })
+}
+// Once per sensor, on its first section, so a level picked afterwards sticks.
+let profilerSnappedFor: string | null = null
+watch(sensorGrid, (g) => {
+  const id = sensorId.value
+  // Waits for a window with casts: a historic profiler snaps once paged back to its data.
+  if (!g || !id || profilerSnappedFor === id || profilerBestIdx.value < 0) return
+  profilerSnappedFor = id
+  if (!profilerMissesDepth.value) return
+  const name = sensorMeta.value?.name ?? 'This sensor'
+  const to = formatDepthLabel(depths.value[profilerBestIdx.value]!)
+  mainStore.snackMessages.push({
+    color: 'warning',
+    text: `Map layer moved to ${to} m — ${name} has no readings at ${depthLabel.value} in this window`,
+  })
+  goToProfilerDepth()
+})
+
+// A historic sensor (or one with a gap) has nothing in the window, which opens
+// on the latest weeks; say so and name its span rather than move the window.
+const sensorEmptyInWindow = computed(() => {
+  if (!sensorMeta.value || sensorLoading.value || loading.value) return false
+  if (sensorId.value) return !!sensorGrid.value && profilerBestIdx.value < 0
+  return !!sensorSeries.value && !sensorSeries.value.value.some(v => v != null)
+})
+
 // The old wording ("No model data at 442 m here") blamed the depth for what is
 // usually a location problem. In-domain that is the right diagnosis — the level
 // sits below the seabed at this cell — so name the seabed rather than leaving
@@ -819,11 +862,24 @@ const contextItems = computed<ContextItem[]>(() => {
 
   // Sensor — named whenever its series is the one on screen, or overlaid on it.
   if (sensorMeta.value && viewMode.value !== 'model-depth') {
-    items.push({
-      label: 'Sensor',
-      value: sensorMeta.value.depthLabel,
-      title: sensorMeta.value.name,
-    })
+    const miss = viewMode.value === 'series' && profilerMissesDepth.value
+    const to = miss ? formatDepthLabel(depths.value[profilerBestIdx.value]!) : ''
+    items.push(sensorEmptyInWindow.value
+      ? {
+          label: 'Sensor',
+          value: `no data in this range — has ${sensorMeta.value.span}`,
+          tone: 'warn',
+          title: `${sensorMeta.value.name} has no ${varName.value.toLowerCase()} data in this range. Its record spans ${sensorMeta.value.span}: page back or pick a date in that span to see it.`,
+        }
+      : miss
+      ? {
+          label: 'Sensor',
+          value: `no readings at ${depthLabel.value} — go to ${to} m`,
+          tone: 'warn',
+          title: `${sensorMeta.value.name} has readings at ${profilerRangeLabel.value} in this window. Click to move the map layer to ${to} m, where it has the most.`,
+          action: goToProfilerDepth,
+        }
+      : { label: 'Sensor', value: sensorMeta.value.depthLabel, title: sensorMeta.value.name })
   }
 
   items.push({ label: 'Range', value: rangeLabel.value })
