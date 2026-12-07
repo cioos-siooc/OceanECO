@@ -71,6 +71,11 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                     </UPopover>
                 </div>
                 <ObsPeriodFilter />
+                <!-- Casts are all historic, so no key there. -->
+                <div v-if="dotKey" class="sensors__key text-xs text-muted">
+                    <span><span class="srow__dot srow__dot--live" />{{ dotKey[0] }}</span>
+                    <span><span class="srow__dot srow__dot--historic" />{{ dotKey[1] }}</span>
+                </div>
             </div>
 
             <div v-if="kind !== 'casts' && kindCount === 0" class="text-center text-muted p-4 grid gap-2 justify-items-center">
@@ -86,7 +91,7 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                     role="button" tabindex="0" class="srow" :class="{ 'srow--on': sensor.id === selectedSensor?.id }"
                     @click="selectSensor(sensor.id)" @keydown.enter="selectSensor(sensor.id)"
                     @mouseenter="mainStore.hoveredSensorId = sensor.id" @mouseleave="mainStore.hoveredSensorId = null">
-                    <span class="srow__dot" :class="`srow__dot--${statusOf(sensor)}`" :title="statusTitle(sensor)" />
+                    <span class="srow__dot" :class="`srow__dot--${statusOf(sensor)}`" />
                     <span class="srow__name">{{ sensor.name }}</span>
                     <span class="srow__depth oe-num">{{ shortDepth(sensor) }}</span>
 
@@ -139,8 +144,7 @@ v-for="g in sortedGliders" :key="g.id" :ref="setSensorRef(`glider:${g.id}`)"
                     @click="mainStore.selectGlider(g.id)" @keydown.enter="mainStore.selectGlider(g.id)"
                     @mouseenter="mainStore.hoveredGliderId = g.id" @mouseleave="mainStore.hoveredGliderId = null">
                     <span
-class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'"
-                        :title="g.kind === 'argo' ? (g.active ? 'Live: a profile in the last 30 days' : 'No recent profile') : (g.active ? 'Live: on mission now' : 'Recovered')" />
+class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" />
                     <span class="srow__name">{{ g.kind === 'argo' ? `Float ${g.glider}` : g.id }}</span>
                     <span class="srow__depth oe-num" :title="mainStore.gliderClips ? 'Along-track distance inside the observation period, of the whole mission' : undefined">
                         <template v-if="mainStore.gliderClips?.[g.id]">{{ Math.round(mainStore.gliderClips[g.id]!.km) }} of </template>{{ Math.round(g.distanceKm) }} km
@@ -458,6 +462,13 @@ function searchOtherKind() {
 
 const kindLabel: Record<Kind, string> = { stations: 'Stations', gliders: 'Gliders', argo: 'Argo', casts: 'Casts' };
 const kindNoun = computed(() => (kind.value === 'argo' ? 'Argo floats' : kind.value));
+// What the live/hollow dots mean on each tab (sensorIsRealtime: 14 days; Argo `active`: 30 days).
+const DOT_KEY: Partial<Record<Kind, [string, string]>> = {
+    stations: ['Data in the last 14 days', 'Older data only'],
+    gliders: ['On mission now', 'Recovered'],
+    argo: ['Profile in the last 30 days', 'No recent profile'],
+};
+const dotKey = computed(() => DOT_KEY[kind.value]);
 const kindItems = computed(() => (['stations', 'gliders', 'argo', 'casts'] as Kind[])
     .filter(k => (k !== 'casts' || mainStore.castYears.length) && (k !== 'argo' || mainStore.gliders.some(g => g.kind === 'argo')))
     .map(k => ({
@@ -470,10 +481,6 @@ const kindItems = computed(() => (['stations', 'gliders', 'argo', 'casts'] as Ki
 function statusOf(sensor: Sensor): 'live' | 'historic' | 'inactive' {
     if (!sensor.active) return 'inactive';
     return sensorIsRealtime(sensor) ? 'live' : 'historic';
-}
-
-function statusTitle(sensor: Sensor): string {
-    return { live: 'Live: data in the last 14 days', historic: 'Active, historical data only', inactive: 'Inactive' }[statusOf(sensor)];
 }
 
 function isProfiler(sensor: Sensor): boolean {
@@ -651,6 +658,9 @@ function openInfoDialog(sensor: typeof mainStore.sensors[number]) {
     height: 7px;
     border-radius: 50%;
 }
+
+.sensors__key { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.sensors__key > span { display: inline-flex; align-items: center; gap: 5px; }
 
 .srow__dot--live { background: var(--oe-live); }
 .srow__dot--historic { box-shadow: inset 0 0 0 1.3px var(--oe-stale); }

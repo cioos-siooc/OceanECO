@@ -10,6 +10,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Sensor list key**: a line under the observation-period filter says what the filled and
+  hollow status dots mean on the current tab (stations: data in the last 14 days; gliders:
+  on mission; Argo: a profile in the last 30 days). It replaces the dots' hover text.
 - **Staging deploy**: `docker-compose.prod.api.yml` run as project `oa-staging` with
   `.env.staging.api` brings up api, db-ch and its own tunnel, with no schedulers, backup or
   sync. The two schedulers moved to the `scheduled` profile, so prod's env file now needs
