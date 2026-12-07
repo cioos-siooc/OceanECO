@@ -32,7 +32,8 @@ const depthLabel = (f: number) => { const d = f * f * props.bottom; return d.toF
 
 function option(): echarts.EChartsOption {
   const line = (pick: (r: BiasRow) => number) => props.rows.map(r => [pick(r), toFrac(r.depth)])
-  const band = { type: 'line' as const, symbol: 'none', silent: true, lineStyle: { color: palette.model, width: 1, type: 'dashed' as const, opacity: 0.5 }, itemStyle: { color: palette.model } }
+  // A model − obs difference, not model data: neutral, off the model/sensor hues.
+  const band = { type: 'line' as const, symbol: 'none', silent: true, lineStyle: { color: palette.muted, width: 1, type: 'dashed' as const }, itemStyle: { color: palette.muted } }
   const reach = Math.max(1e-9, ...props.rows.map(r => Math.abs(r.mean) + r.sd))
   return {
     animation: false,
@@ -55,7 +56,7 @@ function option(): echarts.EChartsOption {
       { ...band, name: '+1 SD', data: line(r => r.mean + r.sd) },
       {
         name: 'Bias', type: 'line', symbol: 'none', data: line(r => r.mean),
-        lineStyle: { color: palette.model, width: 1.5 }, itemStyle: { color: palette.model },
+        lineStyle: { color: palette.accent, width: 1.5 }, itemStyle: { color: palette.accent },
         markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: palette.axis, type: 'solid' }, data: [{ xAxis: 0 }] },
       },
     ],

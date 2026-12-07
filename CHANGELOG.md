@@ -42,6 +42,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - **Sensor with no data in the chart's range**: Explore's context bar says so and gives the
   sensor's record span (e.g. "no data in this range — has Feb 2012 – Oct 2025"); the window
   stays where it is. A historic profiler's depth snap now waits for a window with casts.
+- **Bias by depth** (Comparison sections) is drawn in neutral grey instead of the model's red, so
+  the model − observation difference no longer reads as a model series.
 
 ### Changed
 - **Point snapshot follows the map's time**: each variable card now shows the model and sensor
