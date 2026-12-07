@@ -54,6 +54,8 @@ export interface SensorVariable {
     conversion_factor?: number
 }
 
+export const DEFAULT_SENSOR_MERGE: SensorMergeOptions = { distanceM: 500, depthM: 5 }
+
 export const MERGE_ID_SEPARATOR = ','
 
 export function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {

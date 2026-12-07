@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { markRaw } from 'vue';
 import { chart as chartPalette } from '@/config/palette';
 import { trackEvent } from '~~/composables/useAnalytics';
-import { mergeSensors, resolveMergedId, type MergeableSensor } from '@/utils/sensorMerge';
+import { DEFAULT_SENSOR_MERGE, mergeSensors, resolveMergedId, type MergeableSensor } from '@/utils/sensorMerge';
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
 import { utc2pst } from '~~/composables/useUTC2PST';
 
@@ -236,7 +236,7 @@ function createInitialState() {
         // Display-time merge tolerance: deployments of one operator and dataset
         // within `distanceM` and ±`depthM` of a group's reference are shown as
         // one sensor. distanceM 0 shows every deployment on its own.
-        sensorMerge: { distanceM: 500, depthM: 5 },
+        sensorMerge: { ...DEFAULT_SENSOR_MERGE },
         selectedSensor: {} as { id: string, depth: number } | null,
         // Sensor under the pointer in the sensor list; the map highlights its marker.
         hoveredSensorId: null as string | null,

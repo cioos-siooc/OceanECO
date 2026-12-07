@@ -37,6 +37,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   data only, instead of green vs blue, which looked alike to colour-blind users and in
   greyscale. The map key, spiderfy, sensor list dots and sensor dialog follow suit; glider
   tracks are plain blue.
+- **Sensor list**: "Live first" now orders each group by most recent reading; the age reads
+  "25 days" instead of "25 d", and glider ages get a last-reading tooltip. The filter's
+  *Merge deployments* section is hidden while no listed sensors would merge.
 
 ### Added
 - **Sensor list key**: a line under the observation-period filter says what the filled and

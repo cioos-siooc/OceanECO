@@ -49,10 +49,11 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                                         Clear filters
                                     </UButton>
                                 </div>
-                                <USeparator />
                                 <!-- Not a filter: it changes what counts as one sensor
-                                     (utils/sensorMerge.ts), so it isn't in the badge count. -->
-                                <div class="flex flex-col gap-2">
+                                     (utils/sensorMerge.ts), so it isn't in the badge count.
+                                     Hidden while no listed sensors are redeployments to merge. -->
+                                <USeparator v-if="mergeApplies" />
+                                <div v-if="mergeApplies" class="flex flex-col gap-2">
                                     <span class="oe-label">Merge deployments</span>
                                     <p class="text-xs text-muted">
                                         Show one operator's redeployments of a site as one sensor when they lie
@@ -161,7 +162,9 @@ class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" 
                     <span class="srow__sub oe-tnum">
                         <span>{{ g.kind === 'argo' ? 'Argo' : 'C-PROOF' }}</span>
                         <span class="srow__vars">{{ g.variables.map(v => variableShort(v)).join(' ') }} · {{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
-                        <span class="srow__age">{{ gliderAge(g.end) }}</span>
+                        <UTooltip :text="`Last reading ${new Date(g.end).toLocaleString('en-CA')}`">
+                          <span class="srow__age">{{ gliderAge(g.end) }}</span>
+                        </UTooltip>
                     </span>
                     <div v-if="g.id === mainStore.selectedGliderId" class="srow__detail" @click.stop>
                         <div class="srow__kv">
@@ -246,6 +249,7 @@ import { trackEvent } from '~~/composables/useAnalytics';
 import { sensorInstruments } from '~~/composables/useSensorTimeseries';
 import { useViewState } from '~~/composables/useViewState';
 import SegmentedControl from './ui/SegmentedControl.vue';
+import { DEFAULT_SENSOR_MERGE, mergeSensors } from '@/utils/sensorMerge';
 
 const mainStore = useMainStore();
 // Labels and the "is this a variable we show?" test both come from
@@ -299,6 +303,8 @@ function clearFilters() {
 }
 
 
+const mergeApplies = computed(() =>
+    mergeSensors(mainStore.rawSensors, DEFAULT_SENSOR_MERGE).length < mainStore.rawSensors.length);
 const mergeDistance = computed({
     get: () => mainStore.sensorMerge.distanceM,
     set: (v: number | null) => mainStore.setSensorMerge({ ...mainStore.sensorMerge, distanceM: v ?? 0 }),
@@ -361,7 +367,8 @@ const sortedSensors = computed(() => {
     if (sortMode.value === 'distance' && mainStore.lastClickedMapPoint) {
         return list.sort((a, b) => (distanceKm(a) ?? Infinity) - (distanceKm(b) ?? Infinity));
     }
-    return list.sort((a, b) => statusRank(a) - statusRank(b));
+    const t = (s: Sensor) => (s.latest_data_at ? Date.parse(s.latest_data_at) : 0);
+    return list.sort((a, b) => statusRank(a) - statusRank(b) || t(b) - t(a));
 });
 
 // Gliders and Argo floats share a search, which narrows the list only (the
@@ -518,14 +525,14 @@ function distanceOf(sensor: Sensor): string {
     return d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`;
 }
 
-/** Time since the last reading, compact: "3 h", "12 d", or the month for older records. */
+/** Time since the last reading, compact: "3 h", "12 days", or the month for older records. */
 function ageOf(sensor: Sensor): string {
     if (!sensor.latest_data_at) return '';
     const ms = Date.now() - new Date(sensor.latest_data_at).getTime();
     const h = ms / 3_600_000;
     if (h < 1) return 'now';
     if (h < 48) return `${Math.round(h)} h`;
-    if (h < 24 * 60) return `${Math.round(h / 24)} d`;
+    if (h < 24 * 60) return `${Math.round(h / 24)} days`;
     return new Date(sensor.latest_data_at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short' });
 }
 
