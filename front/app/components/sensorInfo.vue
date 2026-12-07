@@ -673,8 +673,8 @@ function openInfoDialog(sensor: typeof mainStore.sensors[number]) {
 .sensors__key { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .sensors__key > span { display: inline-flex; align-items: center; gap: 5px; }
 
-.srow__dot--live { background: var(--oe-live); }
-.srow__dot--historic { box-shadow: inset 0 0 0 1.3px var(--oe-stale); }
+.srow__dot--live { background: var(--oe-sensor); }
+.srow__dot--historic { box-shadow: inset 0 0 0 1.3px var(--oe-sensor); }
 .srow__dot--inactive { background: var(--ui-text-dimmed); opacity: 0.6; }
 
 .srow__name {

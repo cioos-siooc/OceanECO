@@ -9,6 +9,13 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 
 ## [Unreleased]
 
+### Changed
+- **Live vs historic markers are colour-blind safe**: every observation marker is now sensor
+  blue, filled when live and hollow (a blue outline on a white keyline) when it holds past
+  data only, instead of green vs blue, which looked alike to colour-blind users and in
+  greyscale. The map key, spiderfy, sensor list dots and sensor dialog follow suit; glider
+  tracks are plain blue.
+
 ### Added
 - **Sensor list key**: a line under the observation-period filter says what the filled and
   hollow status dots mean on the current tab (stations: data in the last 14 days; gliders:

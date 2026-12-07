@@ -47,8 +47,6 @@ html {
      sensor list so "model" and "sensor" read the same everywhere. */
   --oe-model: #ef9a9a;
   --oe-sensor: #5fb3d6;
-  --oe-live: #5cc28a;
-  --oe-stale: #7d868f;
   --oe-warn: #fbbf24;
 }
 

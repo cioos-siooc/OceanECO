@@ -2,9 +2,8 @@ import { chart } from '@/config/palette';
 
 // Observation marker sprites, shared by the map layers, the toolbar's Layers
 // buttons and the map key so all three always match. Shape says what the
-// instrument is; fill says whether it is reporting now (green) or holds past
-// data only (sensor blue, as in every chart).
-export const MARKER_LIVE = '#5cc28a';
+// instrument is; filled means reporting now, hollow means past data only. All
+// sensor blue, as in every chart; fill, not hue, so colour-blind users see it.
 export const MARKER_INK = '#d4d9de';
 
 export type MarkerShape = 'square' | 'diamond' | 'triangle' | 'capsule';
@@ -16,12 +15,18 @@ const SHAPES: Record<MarkerShape, string> = {
     capsule: '<rect x="9.5" y="4" width="13" height="24" rx="6.5"/>',
 };
 
-/** 32x32 marker SVG: white keyline inside a dark halo, so one of the two contrasts with any background. */
+/**
+ * 32x32 marker SVG inside a dark halo: live filled with a white keyline;
+ * historic hollow, a blue line on a white keyline so it stays findable over the model field.
+ */
 export function markerSvg(shape: MarkerShape, live: boolean): string {
     const s = SHAPES[shape];
-    const halo = s.replace('/>', ' fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="6" stroke-linejoin="round"/>');
-    const body = s.replace('/>', ` fill="${live ? MARKER_LIVE : chart.sensor}" stroke="${MARKER_INK}" stroke-width="2" stroke-linejoin="round"/>`);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}</svg>`;
+    const stroke = (color: string, width: number, fill = 'none') =>
+        s.replace('/>', ` fill="${fill}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`);
+    const body = live
+        ? stroke('rgba(0,0,0,0.7)', 6) + stroke(MARKER_INK, 2, chart.sensor)
+        : stroke('rgba(0,0,0,0.7)', 8) + stroke(MARKER_INK, 5) + stroke(chart.sensor, 2.5);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`;
 }
 
 /** Ship-cast dot: CTD filled, bottle a ring, as the cast layer draws them. */
@@ -32,8 +37,8 @@ export function castSvg(kind: 'ctd' | 'bottle'): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${dot}</svg>`;
 }
 
-// Protected-area outlines: warm off-white, apart from sensor blue, the live
-// green and the rasters' hues.
+// Protected-area outlines: warm off-white, apart from sensor blue and the
+// rasters' hues.
 export const PROTECTED_INK = '#e8e3d0';
 
 /** Protected-area swatch: a dashed outline over a faint fill, as the map draws them. */

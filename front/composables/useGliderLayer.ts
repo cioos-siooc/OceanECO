@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import { chart } from '@/config/palette';
-import { addSvgImage, MARKER_LIVE, markerSvg } from '@/utils/mapMarkers';
+import { addSvgImage, markerSvg } from '@/utils/mapMarkers';
 import type { GliderClip, GliderDeployment } from '@/stores/main';
 
 // C-PROOF glider deployments and Argo floats: a marker at each one's latest
@@ -130,7 +130,8 @@ export async function addGliderLayer(
             id: LAYER_TRACK, type: 'line', source: SOURCE_TRACKS,
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
-                'line-color': ['case', ['get', 'active'], MARKER_LIVE, chart.sensor],
+                // One blue; the head marker (filled vs hollow) says live vs recovered.
+                'line-color': chart.sensor,
                 'line-width': 2,
                 'line-opacity': 1,
             },

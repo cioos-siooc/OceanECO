@@ -5,7 +5,7 @@
         <template #content>
         <div v-if="sensor" class="bg-elevated rounded-lg">
             <div class="px-4 pt-4 pb-2 text-lg flex items-center">
-                <UIcon name="i-mdi-circle" :style="{ color: sensorStatusColor(sensor) }" class="size-[14px] mr-2" />
+                <UIcon :name="sensorStatusIcon(sensor).name" :style="{ color: sensorStatusIcon(sensor).color }" class="size-[14px] mr-2" />
                 {{ sensor.name }}
             </div>
             <div v-if="sensor.organization" class="px-4 pb-2 text-sm text-muted">{{ sensor.organization }}</div>
@@ -68,7 +68,7 @@ v-for="v in downloads.variables" :key="v.canonical"
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { useMainStore } from '@/stores/main';
-import { sensorStatusColor } from '~~/composables/useSensorStatus';
+import { sensorStatusIcon } from '~~/composables/useSensorStatus';
 import { sensorDownloads } from '~~/composables/useSensorDownloadLinks';
 import { useVariableRegistry } from '~~/composables/useVariableRegistry';
 import { coordTxt, depth2txt, formatDataRange } from '~~/composables/useSensorFormat';

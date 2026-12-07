@@ -12,10 +12,10 @@
       </li>
     </ul>
     <template v-if="hasStatus">
-      <span class="oe-label mt-1">Colour</span>
+      <span class="oe-label mt-1">Fill</span>
       <ul class="key__list">
-        <li class="key__row"><span class="key__chip" :style="{ background: MARKER_LIVE }" />Live: reporting now</li>
-        <li class="key__row"><span class="key__chip" :style="{ background: chart.sensor }" />Historic: past data only</li>
+        <li class="key__row"><span class="key__chip" :style="{ background: chart.sensor, borderColor: MARKER_INK }" />Filled: reporting now</li>
+        <li class="key__row"><span class="key__chip" :style="{ borderColor: chart.sensor, borderWidth: '2px' }" />Hollow: past data only</li>
       </ul>
     </template>
   </div>
@@ -26,7 +26,7 @@ import { computed } from "vue";
 
 import { chart } from "../config/palette";
 import { useMainStore } from "../stores/main";
-import { areaSvg, castSvg, MARKER_LIVE, markerSvg, siteSvg } from "../utils/mapMarkers";
+import { areaSvg, castSvg, MARKER_INK, markerSvg, siteSvg } from "../utils/mapMarkers";
 
 const mainStore = useMainStore();
 
@@ -93,6 +93,6 @@ const hasStatus = computed(() => mainStore.showSensorLayer || mainStore.showGlid
   width: 12px;
   height: 12px;
   margin: 0 4px;
-  border: 1.5px solid #d4d9de;
+  border: 1.5px solid;
 }
 </style>
