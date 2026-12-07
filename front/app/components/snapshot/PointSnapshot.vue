@@ -205,7 +205,7 @@ function select(varId: string) {
 .snap__cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-auto-rows: minmax(44px, 1fr);
+  grid-auto-rows: minmax(min-content, 1fr);
   gap: 4px;
   min-height: 0;
   overflow-y: auto;

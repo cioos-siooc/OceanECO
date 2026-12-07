@@ -92,6 +92,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- Point snapshot cards no longer clip the sensor value against the card border: card rows grow to fit both values instead of squeezing to 44 px.
 - Anomaly's day-of-year climatology CSV had empty p10/p90 columns.
 
 ## [1.2.5] — 2026-11-27
