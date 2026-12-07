@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -14,22 +14,21 @@ class FakeResult:
 class FakeClient:
     """Answers the handful of query shapes point_snapshot issues."""
 
-    def __init__(self, grid_row, model_rows=None, sensor_vars_json=None, last_row=None):
+    def __init__(self, grid_row, model_row=None, sensor_vars_json=None):
         self.grid_row = grid_row
-        self.model_rows = model_rows or []
+        self.model_row = model_row
         self.sensor_vars_json = sensor_vars_json
-        self.last_row = last_row
+        self.queries = []
         self.closed = False
 
     def query(self, query, parameters=None):
         q = " ".join(query.lower().split())
+        self.queries.append((q, parameters))
         if "from grid_ssc" in q:
             return FakeResult([self.grid_row])
         if "select variables from sensors" in q:
             return FakeResult([(self.sensor_vars_json,)] if self.sensor_vars_json else [])
-        if "argmax(value, time)" in q:
-            return FakeResult([self.last_row] if self.last_row else [])
-        return FakeResult(self.model_rows)
+        return FakeResult([self.model_row] if self.model_row else [])
 
     def close(self):
         self.closed = True
@@ -41,68 +40,68 @@ def no_depth_lookup(monkeypatch):
     monkeypatch.setattr(point_snapshot, "_resolve_depth", lambda client, table, gx, gy, depth: 0.5)
 
 
-def _row(t, base):
-    return (t, *[base + i for i in range(len(SNAPSHOT_VARIABLES))])
-
-
-def test_model_values_come_back_per_variable(monkeypatch, no_depth_lookup):
+def test_hourly_reads_the_model_step_at_the_instant(monkeypatch, no_depth_lookup):
     fake = FakeClient(
         grid_row=(10, 20, 49.2, -123.5, 300.0),
-        model_rows=[_row(datetime(2026, 10, 21, 15), 1.0), _row(datetime(2026, 10, 21, 16), 2.0)],
+        model_row=tuple(1.0 + i for i in range(len(SNAPSHOT_VARIABLES))),
     )
     monkeypatch.setattr(point_snapshot, "get_ch_client", lambda: fake)
 
     out = extract_point_snapshot(source="SalishSeaCast", lat=49.2, lon=-123.5, depth=0.5,
-                                 to="2026-10-21T16:00:00", hours=72)
+                                 dt="2026-10-21T163000")
 
+    assert out["binMode"] == "hourly"
     model = out["model"]
     assert model["depth"] == 0.5
-    assert model["time"] == ["2026-10-21T15:00:00", "2026-10-21T16:00:00"]
-    assert model["values"]["temperature"] == [1.0, 2.0]
-    assert model["values"]["total_alkalinity"] == [8.0, 9.0]
+    assert model["values"]["temperature"] == 1.0
+    assert model["values"]["total_alkalinity"] == 8.0
+    q, params = fake.queries[-1]
+    assert "from salishseacast_hourly" in q
+    assert (params["start"], params["end"]) == (datetime(2026, 10, 21, 16), datetime(2026, 10, 21, 17))
     assert out["sensor"] is None
     assert fake.closed
+
+
+def test_monthly_averages_the_daily_table(monkeypatch, no_depth_lookup):
+    fake = FakeClient(grid_row=(10, 20, 49.2, -123.5, 300.0),
+                      model_row=tuple([float("nan")] * len(SNAPSHOT_VARIABLES)))
+    monkeypatch.setattr(point_snapshot, "get_ch_client", lambda: fake)
+
+    out = extract_point_snapshot(source="SalishSeaCast", lat=49.2, lon=-123.5, depth=0.5, dt="2021-12")
+
+    q, params = fake.queries[-1]
+    assert "avg(temperature_mean)" in q and "from salishseacast_daily" in q
+    assert (params["start"], params["end"]) == (date(2021, 12, 1), date(2022, 1, 1))
+    # An empty bin is None, not NaN.
+    assert out["model"]["values"]["temperature"] is None
 
 
 def test_outside_domain_keeps_sensor_half(monkeypatch, no_depth_lookup):
     fake = FakeClient(
         grid_row=(10, 20, 60.0, -130.0, 80_000.0),
-        sensor_vars_json='{"temperature": {}, "chlorophyll": {}}',
+        sensor_vars_json='{"temperature": {}, "salinity": {}, "chlorophyll": {}}',
     )
     monkeypatch.setattr(point_snapshot, "get_ch_client", lambda: fake)
+    series = {"temperature": [9.0, None, 10.0], "salinity": []}
     monkeypatch.setattr(point_snapshot, "extract_sensor_timeseries",
-                        lambda *a, **k: {"time": ["2026-10-21T10:00:00"], "value": [9.6], "depth": 0.0})
+                        lambda sid, var, *a, **k: {"time": [], "value": series[var], "depth": 0.0})
 
     out = extract_point_snapshot(source="SalishSeaCast", lat=0.0, lon=0.0, depth=0.5,
-                                 to="2026-10-21T16:00:00", sensor_id="abc", sensor_depth=41.0)
+                                 dt="2026-10-21", sensor_id="abc", sensor_depth=41.0)
 
     assert out["model"] is None
     assert out["modelError"]["code"] == "outside_model_domain"
-    # Only variables the app models are reported, in snapshot order.
-    assert list(out["sensor"]["variables"]) == ["temperature"]
-    assert out["sensor"]["variables"]["temperature"]["last"] == {"time": "2026-10-21T10:00:00", "value": 9.6}
+    # Only variables the app models, in snapshot order; the bin's mean, None when empty.
+    assert out["sensor"]["variables"] == {"temperature": 9.5, "salinity": None}
     # The catalog depth, not whatever depth the rows were stored at.
     assert out["sensor"]["depth"] == 41.0
 
 
-def test_stale_sensor_falls_back_to_last_reading(monkeypatch, no_depth_lookup):
-    fake = FakeClient(
-        grid_row=(10, 20, 49.2, -123.5, 300.0),
-        sensor_vars_json='{"salinity": {}}',
-        last_row=(datetime(2025, 12, 14, 3), 30.1),
-    )
-    monkeypatch.setattr(point_snapshot, "get_ch_client", lambda: fake)
-    monkeypatch.setattr(point_snapshot, "extract_sensor_timeseries",
-                        lambda *a, **k: {"time": [], "value": [], "depth": 41.0})
-
-    out = extract_point_snapshot(source="SalishSeaCast", lat=49.2, lon=-123.5, depth=0.5,
-                                 to="2026-10-21T16:00:00", sensor_id="abc", sensor_depth=41.0)
-
-    sal = out["sensor"]["variables"]["salinity"]
-    assert sal["time"] == []
-    assert sal["last"] == {"time": "2025-12-14T03:00:00", "value": 30.1}
+def test_bad_dt_is_rejected():
+    with pytest.raises(ValueError):
+        extract_point_snapshot(source="SalishSeaCast", lat=49.2, lon=-123.5, depth=0.5, dt="yesterday")
 
 
 def test_unknown_source_is_rejected():
     with pytest.raises(ValueError):
-        extract_point_snapshot(source="NotAModel", lat=49.2, lon=-123.5, depth=0.5)
+        extract_point_snapshot(source="NotAModel", lat=49.2, lon=-123.5, depth=0.5, dt="2026-10-21")

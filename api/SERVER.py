@@ -792,16 +792,15 @@ class pointSnapshotRequest(BaseModel):
     lat: float
     lon: float
     depth: float                       # model depth (the map's level)
-    to: Optional[str] = None           # window end, ISO; default now
-    hours: int = 72
+    dt: str                            # the map tile's dt: hourly instant, YYYY-MM-DD or YYYY-MM
     sensorId: Optional[str] = None     # selected sensor, if any
     sensorDepth: Optional[float] = None  # its depth; -1/None = profiler (read at `depth`)
 
 @app.post("/pointSnapshot")
 async def fn_point_snapshot(request: pointSnapshotRequest):
     """Every variable at one point: the model's eight variables at `depth`
-    and the selected sensor's own variables, each over the trailing `hours`
-    ending at `to`. Out-of-domain points return `model: null` with
+    and the selected sensor's own variables, each one value for the map's
+    time bin `dt` (instant, day or month). Out-of-domain points return `model: null` with
     `modelError` (same payload as the 400s elsewhere) — the sensor half still
     answers, so this never 400s on location."""
     key = response_cache.make_key("pointSnapshot", request)
@@ -818,8 +817,7 @@ async def fn_point_snapshot(request: pointSnapshotRequest):
                         lat=request.lat,
                         lon=request.lon,
                         depth=request.depth,
-                        to=request.to,
-                        hours=request.hours,
+                        dt=request.dt,
                         sensor_id=request.sensorId,
                         sensor_depth=request.sensorDepth,
                     )

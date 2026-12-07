@@ -5,9 +5,21 @@
  * its way. Also registers the page's map-click handler alongside the image.
  */
 import type mapboxgl from 'mapbox-gl';
+import type moment from 'moment';
 import { computed, ref, watch } from 'vue';
 import { useMainStore } from '~/stores/main';
 import { resolveColormap, packedRasterPaint } from './useColormapResolver';
+
+/**
+ * The map's dt in the shape that tells the API which bin to read (see
+ * extract_image.resolve_bin_mode): full timestamp -> hourly, YYYY-MM-DD ->
+ * daily, YYYY-MM -> monthly. Keeps the map tile and the point snapshot in sync
+ * with the Explore panel's bin-mode toggle used by the timeseries/depth charts.
+ */
+export function mapBinDt(mode: 'hourly' | 'daily' | 'monthly', dt: moment.Moment | null): string {
+    const fmt = mode === 'daily' ? 'YYYY-MM-DD' : mode === 'monthly' ? 'YYYY-MM' : 'YYYY-MM-DDTHHmmss';
+    return dt?.format(fmt) || '';
+}
 
 export function useModelRasterLayer(
     getMap: () => mapboxgl.Map | null,
@@ -102,13 +114,7 @@ export function useModelRasterLayer(
 
         const source = mainStore.selected_variable.source.replace(/\s+/g, ''); // Remove spaces from source name for URL
         const varName = mainStore.selected_variable.var;
-        // dt's shape tells the API which bin mode to render (see extract_image.resolve_bin_mode):
-        // full timestamp -> hourly, YYYY-MM-DD -> daily, YYYY-MM -> monthly. Keeps the map layer's
-        // resolution in sync with the Explore panel's bin-mode toggle used by the timeseries/depth charts.
-        const dtFormat = mainStore.exploreBinMode === 'daily' ? 'YYYY-MM-DD'
-            : mainStore.exploreBinMode === 'monthly' ? 'YYYY-MM'
-                : 'YYYY-MM-DDTHHmmss';
-        const dt = mainStore.selected_variable.dt?.format(dtFormat) || '';
+        const dt = mapBinDt(mainStore.exploreBinMode, mainStore.selected_variable.dt);
         const depth = mainStore.selected_variable.depth
         const pngPath = `${apiBaseUrl}/png/${source}/${varName}/${dt}/${depth}`;
 

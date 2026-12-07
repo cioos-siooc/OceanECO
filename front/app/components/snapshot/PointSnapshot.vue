@@ -1,13 +1,13 @@
 <template>
   <!-- The map's model controls, then every variable at the clicked point at
-       once, model and sensor, so comparing latest pH and temperature doesn't
+       once, model and sensor, at the map's time and depth, so comparing pH and temperature doesn't
        mean switching fields. Clicking a card is how the field is picked for
        the map and the charts. -->
   <aside class="snap" :class="{ 'snap--loading': loading }" aria-label="Model and point snapshot">
     <ModelControls />
 
     <div class="snap__head oe-tnum">
-      <span class="snap__title">Point · last {{ hours }} h</span>
+      <span class="snap__title">Point · {{ timeLabel }}</span>
       <span class="snap__key"><i style="background: var(--oe-model)" />Model {{ modelDepthLabel }}</span>
       <span v-if="sensorName" class="snap__key"><i style="background: var(--oe-sensor)" />{{ sensorName }} {{ sensorDepthLabel }}</span>
     </div>
@@ -28,20 +28,19 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import moment from 'moment'
 import axios from 'axios'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
 import { fetchPointSnapshot, type PointSnapshot } from '~~/composables/usePointSnapshot'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { depth2txt } from '~~/composables/useSensorFormat'
 import { trackEvent } from '~~/composables/useAnalytics'
+import { mapBinDt } from '~~/composables/useModelRasterLayer'
+import { utc2pst } from '~~/composables/useUTC2PST'
 import SnapshotCard from './SnapshotCard.vue'
 import ModelControls from './ModelControls.vue'
 
 const mainStore = useMainStore()
 const { variableLabel, displayUnit, toDisplayValue, formatDisplayValue } = useVariableRegistry()
-
-const hours = 72
 
 const data = ref<PointSnapshot | null>(null)
 const loading = ref(false)
@@ -52,27 +51,26 @@ const selectedSensor = computed(() => mainStore.selectedSensor?.id
   ? mainStore.sensors.find(s => s.id === mainStore.selectedSensor!.id) ?? null
   : null)
 
-// The cards always end at the model's latest instant (never past now), not the
-// map's, so they read as current conditions whatever date the map is on.
-const windowEnd = computed(() => {
-  let latest = 0
-  for (const v of mainStore.variables) {
-    if (v.source !== mainStore.selected_variable.source) continue
-    for (const t of v.dts) if (t > latest) latest = t
-  }
-  return latest ? Math.min(latest, Date.now()) : null
+// The map's bin: the instant, day or month the map shows.
+const dt = computed(() => mapBinDt(mainStore.exploreBinMode, mainStore.selected_variable.dt))
+
+const timeLabel = computed(() => {
+  const d = mainStore.selected_variable.dt
+  if (!d) return ''
+  if (mainStore.exploreBinMode === 'daily') return `${d.format('D MMM YYYY')} daily mean`
+  if (mainStore.exploreBinMode === 'monthly') return `${d.format('MMM YYYY')} monthly mean`
+  return utc2pst(d)
 })
 
 const params = computed(() => {
   const sv = mainStore.selected_variable
-  if (!point.value || sv.depth_nc == null || windowEnd.value == null) return null
+  if (!point.value || sv.depth_nc == null || !dt.value) return null
   return {
     source: sv.source,
     lat: point.value.lat,
     lon: point.value.lng,
     depth: sv.depth_nc,
-    to: moment.utc(windowEnd.value).format('YYYY-MM-DDTHH:mm:ss'),
-    hours,
+    dt: dt.value,
     sensorId: selectedSensor.value?.id ?? null,
     sensorDepth: selectedSensor.value?.depth ?? null,
   }
@@ -129,25 +127,10 @@ const varIds = computed(() => {
   return fromConfig
 })
 
-function lastNonNull(values: (number | null)[]): number | null {
-  for (let i = values.length - 1; i >= 0; i--) if (values[i] != null) return values[i]!
-  return null
-}
-
-const windowStartMs = computed(() => data.value ? moment.utc(data.value.to).subtract(hours, 'hours').valueOf() : 0)
-
 const cards = computed(() => varIds.value.map(varId => {
-  const model = data.value?.model
-  const modelVals = model?.values[varId] ?? []
-  const modelSeries = (model?.time ?? []).map((t, i) => [t, toDisplayValue(varId, modelVals[i] ?? null)] as [string, number | null])
-  const modelLatest = toDisplayValue(varId, lastNonNull(modelVals))
-
-  const sv = data.value?.sensor?.variables[varId]
-  const sensorSeries = (sv?.time ?? []).map((t, i) => [t, toDisplayValue(varId, sv!.value[i] ?? null)] as [string, number | null])
-  const last = sv?.last ?? null
-  const lastMs = last ? moment.utc(last.time).valueOf() : null
-  const stale = lastMs != null && lastMs < windowStartMs.value
-  const sensorLatest = last ? toDisplayValue(varId, last.value) : null
+  const vars = data.value?.sensor?.variables
+  const hasSensor = !!vars && varId in vars
+  const sensorValue = hasSensor ? toDisplayValue(varId, vars[varId] ?? null) : null
 
   return {
     varId,
@@ -155,17 +138,14 @@ const cards = computed(() => varIds.value.map(varId => {
       label: variableLabel(varId),
       unit: displayUnit(varId),
       active: mainStore.selected_variable.var === varId,
-      modelText: formatDisplayValue(varId, modelLatest),
+      modelText: formatDisplayValue(varId, toDisplayValue(varId, data.value?.model?.values[varId] ?? null)),
       modelDepthLabel: modelDepthLabel.value,
       sensorSelected: !!selectedSensor.value,
-      hasSensor: !!sv,
-      sensorText: last ? formatDisplayValue(varId, sensorLatest) : '—',
-      sensorStale: stale,
-      sensorTitle: last
-        ? `${sensorName.value}, ${stale ? 'last reading' : 'latest'} ${moment.utc(last.time).local().format('D MMM YYYY HH:mm')}`
-        : `${sensorName.value}: no readings`,
-      model: modelSeries,
-      sensor: sensorSeries,
+      hasSensor,
+      sensorText: sensorValue == null ? '—' : formatDisplayValue(varId, sensorValue),
+      sensorTitle: sensorValue == null
+        ? `${sensorName.value}: no readings at ${timeLabel.value}`
+        : `${sensorName.value}, ${timeLabel.value}`,
     },
   }
 }))

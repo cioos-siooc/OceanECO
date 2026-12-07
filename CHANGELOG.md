@@ -19,6 +19,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   the bottom, for both models.
 
 ### Changed
+- **Point snapshot follows the map's time**: each variable card now shows the model and sensor
+  value for the map's selected instant (or its daily/monthly mean in those bin modes), depth and
+  point, instead of the latest values with a 72 h sparkline. `/pointSnapshot` takes the map's
+  `dt` in place of `to`/`hours` and returns one value per variable.
 - The API reads the bottom from the stored -1 rows for every source; the SSC-only per-cell
   "deepest level" fallbacks (timeseries, min/max, depth profile, climatology) are gone.
 - **Live vs historic markers are colour-blind safe**: every observation marker is now sensor
