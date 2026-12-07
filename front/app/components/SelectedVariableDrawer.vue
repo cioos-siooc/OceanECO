@@ -89,6 +89,16 @@ const isOpen = computed({
 const mainStore = useMainStore();
 const castMode = computed(() => !!mainStore.selectedCastId);
 const gliderMode = computed(() => !!mainStore.selectedGliderId);
+// A clicked profiler section column, while it still describes what's selected:
+// its own model and sensor values, so the profile matches the section exactly.
+const profilerCol = computed(() => {
+    const c = mainStore.profilerColumn;
+    const sv = mainStore.selected_variable;
+    if (!c || c.sensorId !== mainStore.selectedProfilerSensorId || c.var !== sv.var || c.source !== sv.source) return null;
+    return sv.dt && moment.utc(sv.dt).valueOf() === c.dt ? c : null;
+});
+const columnPoints = (vals: (number | null)[]) => profilerCol.value!.depths
+    .flatMap((depth, i) => vals[i] == null ? [] : [{ depth, value: vals[i]! }]);
 
 const { variableLabel, displayUnit, toDisplayValue, formatDisplayValue } = useVariableRegistry();
 
@@ -112,7 +122,7 @@ const timestamp = computed(() => {
     if (!dt) return 'Data timestamp: –';
     const parsed = moment.utc(dt);
     if (!parsed.isValid()) return 'Data timestamp: –';
-    const mode = mainStore.exploreBinMode;
+    const mode = profilerCol.value?.binMode ?? mainStore.exploreBinMode;
     if (mode === 'monthly') return `Monthly mean · ${parsed.format('MMMM YYYY')}`;
     if (mode === 'daily') return `Daily mean · ${parsed.format('MMM D, YYYY')}`;
     return `Data timestamp: ${utc2pst(parsed)}`;
@@ -131,6 +141,7 @@ const errorMessage = ref<string | null>(null);
 // user having clicked open water past the grid — not a failure of the request.
 const outOfDomain = ref<OutsideDomainError | null>(null);
 const profilePoints = ref<ProfilePoint[]>([]);
+const sensorPoints = ref<ProfilePoint[]>([]);
 let currentController: AbortController | null = null;
 let requestSequence = 0;
 
@@ -166,6 +177,7 @@ const requestParams = computed<ProfileRequest | null>(() => {
 });
 
 const statusMessage = computed(() => {
+    if (profilerCol.value) return profilePoints.value.length || sensorPoints.value.length ? '' : 'No model or sensor data in this bin';
     if (!requestParams.value) return 'Click anywhere on the map to load a profile';
     if (loading.value) return 'Loading profile...';
     if (outOfDomain.value) return `Outside the model domain — no profile here (nearest model cell is ${outOfDomain.value.distanceKm.toFixed(0)} km away)`;
@@ -192,8 +204,15 @@ onBeforeUnmount(() => {
     cancelRequest();
 });
 
-watch([requestParams, isOpen, castMode, gliderMode], ([params, open, cast, glider]) => {
-    if (open && params && !cast && !glider) {
+watch([requestParams, isOpen, castMode, gliderMode, profilerCol], ([params, open, cast, glider, col]) => {
+    if (open && col && !cast && !glider) {
+        cancelRequest();
+        loading.value = false;
+        errorMessage.value = null;
+        outOfDomain.value = null;
+        sensorPoints.value = columnPoints(col.sensor);
+        updateChart(columnPoints(col.model));
+    } else if (open && params && !cast && !glider) {
         fetchProfile(params);
     } else {
         clearChart();
@@ -217,22 +236,26 @@ function renderChart(points: ProfilePoint[]) {
     if (!profileChart) return;
 
     const varId = mainStore.selected_variable.var;
-    const sorted = [...points].sort((a, b) => a.depth - b.depth);
-    const data = sorted.map((point) => [toDisplayValue(varId, point.value), point.depth]);
+    const toData = (pts: ProfilePoint[]) => [...pts].sort((a, b) => a.depth - b.depth)
+        .map((point) => [toDisplayValue(varId, point.value), point.depth]);
+    const data = toData(points);
+    const sensorData = toData(sensorPoints.value);
+    const withSensor = sensorData.length > 0;
 
     const option = {
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'cross' },
             formatter: (params: any) => {
-                const entry = params?.[0];
-                if (!entry) return '';
-                const [value, depth] = entry.value ?? [];
-                const valueStr = value == null ? '–' : formatDisplayValue(varId, value, { unit: true });
-                return `${selectedVariableLabel.value}<br/>Value: ${valueStr}<br/>Depth: ${depth != null ? depth.toFixed(depth < 10 ? 1 : 0) : '–'} m`;
+                const entries = (params ?? []) as { seriesName: string, value: [number | null, number | null] }[];
+                if (!entries.length) return '';
+                const depth = entries[0]!.value?.[1];
+                const lines = entries.map(e => `${withSensor ? e.seriesName : 'Value'}: ${e.value?.[0] == null ? '–' : formatDisplayValue(varId, e.value[0], { unit: true })}`);
+                return `${selectedVariableLabel.value}<br/>${lines.join('<br/>')}<br/>Depth: ${depth != null ? depth.toFixed(depth < 10 ? 1 : 0) : '–'} m`;
             }
         },
-        grid: { left: 32, right: 20, top: 12, bottom: 12 },
+        legend: { show: withSensor, top: 0, itemWidth: 14, textStyle: { fontSize: 10 } },
+        grid: { left: 32, right: 20, top: withSensor ? 26 : 12, bottom: 12 },
         toolbox: {
             feature: {
                 saveAsImage: {}
@@ -259,7 +282,7 @@ function renderChart(points: ProfilePoint[]) {
         },
         series: [
             {
-                name: selectedVariableLabel.value,
+                name: withSensor ? 'Model' : selectedVariableLabel.value,
                 type: 'line',
                 // type: "scatter",
                 // showSymbol: false,
@@ -284,7 +307,12 @@ function renderChart(points: ProfilePoint[]) {
                 // },
                 lineStyle: { width: 1.5, color: mainStore.colors.model.line },
                 itemStyle: { color: mainStore.colors.model.line },
-            }
+            },
+            ...(withSensor ? [{
+                name: 'Sensor', type: 'line', showSymbol: true, symbolSize: 3, data: sensorData,
+                lineStyle: { width: 1.5, color: mainStore.colors.observation.line },
+                itemStyle: { color: mainStore.colors.observation.line },
+            }] : []),
         ],
         animation: false
     }
@@ -346,6 +374,7 @@ function toNumber(value: any): number | null {
 
 async function fetchProfile(params: ProfileRequest) {
     loading.value = true;
+    sensorPoints.value = [];
     errorMessage.value = null;
     outOfDomain.value = null;
     cancelRequest();
@@ -388,6 +417,7 @@ function clearChart() {
     errorMessage.value = null;
     outOfDomain.value = null;
     profilePoints.value = [];
+    sensorPoints.value = [];
     renderChart([]);
 }
 

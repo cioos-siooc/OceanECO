@@ -97,6 +97,18 @@ export interface GliderDeployment {
 
 /** A profile pinned from the glider/Argo section into the profile drawer. Its
  *  colour stays with it (section tick, map dot, line) until it is unpinned. */
+/** One time bin of a profiler's section: model and sensor down the same rows. */
+export interface ProfilerColumn {
+    sensorId: string
+    var: string
+    source: string
+    dt: number
+    binMode: 'hourly' | 'daily' | 'monthly'
+    depths: number[]
+    model: (number | null)[]
+    sensor: (number | null)[]
+}
+
 export interface GliderPin {
     profile: number
     color: string
@@ -250,6 +262,10 @@ function createInitialState() {
         // Profiles of the selected glider/float pinned into the profile drawer
         // (click the section; Shift-click to compare), and the column under the cursor.
         gliderPins: [] as GliderPin[],
+        // The profiler section column last clicked (Explore's Sensor depth or
+        // Comparison's Sections), drawn by the profile drawer while its instant
+        // is still the selected one. `dt` is ms, as set on selected_variable.
+        profilerColumn: null as ProfilerColumn | null,
         gliderHover: null as GliderHoverProfile | null,
         // Profile-number window [first, last] the glider section is zoomed to;
         // null = the whole deployment. The map highlights that stretch of the
@@ -433,6 +449,12 @@ export const useMainStore = defineStore('main', {
         focusedObsArea(state): ObsArea | null {
             return state.obsAreas[state.obsAreaFocus] ?? null;
         },
+        /** What the Comparison pane is comparing, which decides its tabs. */
+        observationKind(): 'glider' | 'profiler' | 'mooring' | null {
+            if (this.selectedGliderId) return 'glider';
+            if (!this.selectedSensor?.id) return null;
+            return this.selectedProfilerSensorId ? 'profiler' : 'mooring';
+        },
         // A *profiler* sensor (registry depth === -1) is the only kind that casts
         // through the whole water column, so it's the only kind with a "Sensor
         // depth" section to show. Centralised here rather than re-derived per
@@ -607,6 +629,9 @@ export const useMainStore = defineStore('main', {
                 this.hoveredSensorId = null;
             }
         },
+        setProfilerColumn(col: ProfilerColumn | null) {
+            this.profilerColumn = col;
+        },
         setSelectedSensor(sensor: { id: string, depth: number } | null) {
             this.selectedSensor = sensor;
             // One observation selected at a time: a sensor replaces the glider or cast.
@@ -668,6 +693,8 @@ export const useMainStore = defineStore('main', {
                 this.gliderPins = [];
                 this.gliderHover = null;
             }
+            // Another kind of platform opens Comparison on its first tab.
+            if (id && this.observationKind !== 'glider') this.comparisonTab = 'sections';
             this.selectedGliderId = id;
             if (id) {
                 if (this.selectedCastId) this.selectedCastId = null;
@@ -745,8 +772,8 @@ export const useMainStore = defineStore('main', {
             // sentinel (see sensorComparison.vue's isVariableDepth) — a different meaning
             // than the model's own -1 "bottom" pseudo-level in `depthsArray` below. There's
             // no single fixed depth to snap the model view to for a profiler, so skip it;
-            // the model's currently-selected depth is left untouched here. ExplorePanel
-            // moves it once the profiler's casts are known, if they miss this level.
+            // the model's currently-selected depth is left untouched here. ExplorePanel's
+            // Timeseries moves it once the profiler's casts are known, if they miss this level.
             if (depth !== -1) {
                 const variable = this.selected_variable.var;
                 const depthsArray = this.variables.find((v) => v.source === this.selected_variable.source && v.var === variable)?.depths;
@@ -774,11 +801,17 @@ export const useMainStore = defineStore('main', {
                     }
                 }
             }
+            // A profiler opens on its own depth section, as a glider does.
+            else this.setExploreView('sensor-depth');
             // Deliberately does not navigate. The sensor's series appears overlaid
             // on Explore's timeseries, which is the map-synced answer to "what did
             // I just click"; switching panes would yank the user out of the view
             // they're working in.
             this.showSensorLayer = true;
+            // Another kind of platform opens Comparison on its first tab (a share link
+            // sets the sensor directly, so its tab stays).
+            const kind = depth === -1 ? 'profiler' : 'mooring';
+            if (this.observationKind !== kind) this.comparisonTab = kind === 'profiler' ? 'sections' : 'overview';
             this.setSelectedSensor({ id: sensor_id, depth: depth });
         },
 

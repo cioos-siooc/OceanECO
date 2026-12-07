@@ -15,6 +15,19 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   (track and depth; the difference on a blue-white-red scale), with the bias by depth (±1 SD) and bias, r, RMSE and n over the zoomed window
   beside them, and a CSV of the matched cells. Picking another glider while comparing stays on
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
+
+### Changed
+- **Profiler depth sections** (Comparison) match the glider view: a model − sensor panel on the
+  blue-white-red scale under the model and sensor panels, and bias by depth with bias, r, RMSE and
+  n over the whole window beside them, in place of the stats at one marked depth. The panels now
+  share the pane's height (they were stuck at 200 px each).
+- **Comparison tabs follow the platform**: gliders and Argo floats get Sections and Scatter;
+  profilers Sections, Scatter, Timeseries and Seasonal Cycle; moorings Timeseries, Scatter and
+  Seasonal Cycle. Each kind opens on its first tab. The depth platforms' Scatter plots model vs
+  observation over every matched cell in the window, coloured by depth, with a 1:1 line, a fit and
+  bias, r, RMSE and n.
+- **Profilers open on their depth section** in Explore (Sensor depth), as gliders do. The map
+  depth only moves to the profiler's casts in Timeseries.
 - **SalishSeaCast bottom layer**: SSC now stores its bottom as `depth = -1` rows (each cell's
   deepest value per variable), like LiveOcean, and the image step renders `bottom.webp` again.
   "Bottom" is back in SSC's depth list, and daily/monthly bottom maps render on demand. Ingest
@@ -107,6 +120,12 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Profiler section clicks update the vertical profile**: a click on Comparison's Sections now
+  sets the map's instant and depth like Explore's, and on either view the profile drawer shows that
+  column's sensor cast beside the model.
+- **Glider and Argo section clicks move the map** like a profiler's: besides pinning the profile, a
+  click sets the map's time to that profile and its depth to the nearest model level, drawn as a
+  dashed line across the section. Comparison's profiler sections mark the clicked bin as Explore's do.
 - **Glider section zoom**: a second wheel-zoom on Explore's Glider section could set an inverted
   window (end before start), blanking the section and the map highlight; the window is now read
   from the zoom state instead of converted pixels.

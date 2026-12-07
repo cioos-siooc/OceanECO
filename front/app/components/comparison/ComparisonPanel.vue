@@ -1,13 +1,8 @@
 <template>
   <div class="flex flex-col h-full p-3" style="overflow:hidden;">
-    <!-- A glider or Argo float: its section against the model's, shared with Explore's Glider view. -->
-    <GliderSection v-if="mainStore.selectedGliderId" compare :active="active">
-      <template #actions><DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" /></template>
-    </GliderSection>
-    <template v-else>
     <div class="flex items-center mb-2 shrink-0" style="gap:8px; flex-wrap:wrap;">
-      <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
-      <SegmentedControl v-if="activeTab !== 'sections'" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
+      <SegmentedControl v-if="kind" v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
+      <SegmentedControl v-if="atOneDepth" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
       <ChartContextBar v-if="sensorInfo" :items="contextItems" class="!mb-0" />
       <UTooltip v-if="sensorInfo" text="Sensor details">
         <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" label="Details" class="shrink-0" @click="showSensorInfo = true" />
@@ -16,21 +11,30 @@
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>
 
-    <div v-if="!sensorInfo" class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
+    <div v-if="!kind" class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
       <UIcon name="i-mdi-compare-horizontal" class="size-[56px] text-gray-500" />
       <div class="text-gray-500 mt-2">Select a sensor, glider or Argo float on the map to compare it against the model.</div>
+    </div>
+
+    <!-- A glider or Argo float: its section against the model's, shared with Explore's Glider view. -->
+    <div v-else-if="kind === 'glider'" class="grow flex flex-col" style="min-height:0;">
+      <GliderSection compare :view="activeTab === 'scatter' ? 'scatter' : 'sections'" :active="active" />
     </div>
 
     <div v-else class="grow" style="min-height:0; overflow:hidden;">
       <!-- The pane owns the model/sensor fetch and the timeseries chart; the
            statistical views are derived from the same matched pairs, so they
-           live behind tabs on this one surface instead of a second dialog. -->
+           live behind tabs on this one surface instead of a second dialog.
+           It stays active on those tabs too, so they have pairs to show. -->
       <div v-show="activeTab === 'overview'" style="height:100%;">
-        <SensorComparison :active="active && activeTab === 'overview'" @data="onComparisonData" />
+        <SensorComparison :active="active && (activeTab === 'overview' || isStatsTab)" @data="onComparisonData" />
       </div>
 
-      <div v-show="activeTab === 'sections'" style="height:100%;">
-        <ComparisonSections v-if="isVariableDepth" :active="active && activeTab === 'sections'" />
+      <!-- A profiler's Sections and Scatter both read its depth sections. -->
+      <div v-show="usesSections" style="height:100%;">
+        <ComparisonSections
+          v-if="kind === 'profiler'" :active="active && usesSections"
+          :view="activeTab === 'scatter' ? 'scatter' : 'sections'" />
       </div>
 
       <div v-if="isStatsTab" class="h-full flex" style="overflow:hidden;">
@@ -58,7 +62,6 @@ class="adv-sidebar p-3 flex flex-col"
       </div>
     </div>
     <SensorInfoDialog v-model:open="showSensorInfo" :sensor="sensorInfo" />
-    </template>
   </div>
 </template>
 
@@ -91,10 +94,16 @@ import { depth2txt } from '~~/composables/useSensorFormat'
 const seasonItems = [{ value: 'all', label: 'All', title: 'All months' }, { value: 'mam', label: 'MAM', title: 'Spring: March, April, May' }, { value: 'jja', label: 'JJA', title: 'Summer: June, July, August' }, { value: 'son', label: 'SON', title: 'Autumn: September, October, November' }, { value: 'djf', label: 'DJF', title: 'Winter: December, January, February' }]
 
 /**
- * Comparison pane — model vs the selected sensor, a footer pane like Analysis
- * so picking another sensor retargets it in place. Kept apart from Analysis:
- * its lenses read matched model/sensor pairs, not one series. The footer's
- * maximize button gives the depth sections their room.
+ * Comparison pane — model vs the selected sensor, glider or Argo float, a
+ * footer pane like Analysis so picking another retargets it in place. Kept
+ * apart from Analysis: its lenses read matched model/observation pairs, not
+ * one series. The footer's maximize button gives the sections their room.
+ *
+ * Tabs follow what the platform can say. Anything that samples the water
+ * column (profiler, glider, float) gets Sections and a Scatter of their
+ * matched cells; what stays in one place (mooring, profiler) gets a
+ * Timeseries and Seasonal cycle at one depth, which a moving platform would
+ * confuse with where it went.
  */
 
 const props = defineProps<{ active?: boolean }>()
@@ -107,9 +116,13 @@ const varUnit = computed(() => displayUnit(mainStore.selected_variable.var))
 // stat cards below keep `fmt`'s 3 decimals, where the extra digits are the point.
 const fmtVar = (v: number | null | undefined) => formatDisplayValue(mainStore.selected_variable.var, v)
 
-const sensorInfo = computed(() => mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id) ?? null)
+// A glider replaces the sensor here; the store keeps the sensor selected behind it.
+const sensorInfo = computed(() => mainStore.selectedGliderId ? null : mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id) ?? null)
 const sensorName = computed(() => sensorInfo.value?.name ?? '')
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)
+type Kind = 'glider' | 'profiler' | 'mooring'
+const kind = computed<Kind | null>(() =>
+  mainStore.selectedGliderId ? 'glider' : !sensorInfo.value ? null : isVariableDepth.value ? 'profiler' : 'mooring')
 const showSensorInfo = ref(false)
 // One item per source (see ChartContextBar): the sensor's own depth can differ
 // from the model level it's compared at. Sections plot every depth, so no level.
@@ -120,18 +133,22 @@ const contextItems = computed<ContextItem[]>(() => {
     { label: 'Sensor', value: `${sensorName.value} · ${depth2txt(sensorInfo.value)}` },
   ]
   const d = mainStore.selected_variable.depth_nc
-  if (activeTab.value !== 'sections' && d != null)
+  if (atOneDepth.value && d != null)
     items.push({ label: 'Model', value: d === -1 ? 'bottom' : `${+d.toFixed(1)} m` })
   return items
 })
-// "Depth sections" only applies to variable-depth sensors, so the tab list is
-// computed rather than static (v-tabs used a v-if on the tab itself).
-const tabItems = computed(() => [
-    { value: 'overview', label: 'Timeseries' },
-    ...(isVariableDepth.value ? [{ value: 'sections', label: 'Depth sections' }] : []),
-    { value: 'scatter', label: 'Scatter' },
-    { value: 'seasonal', label: 'Seasonal Cycle' },
-])
+const TAB_ITEMS = {
+  sections: { value: 'sections', label: 'Sections' },
+  scatter: { value: 'scatter', label: 'Scatter' },
+  overview: { value: 'overview', label: 'Timeseries' },
+  seasonal: { value: 'seasonal', label: 'Seasonal Cycle' },
+} as const
+const TABS_BY_KIND: Record<Kind, Tab[]> = {
+  glider: ['sections', 'scatter'],
+  profiler: ['sections', 'scatter', 'overview', 'seasonal'],
+  mooring: ['overview', 'scatter', 'seasonal'],
+}
+const tabItems = computed(() => (kind.value ? TABS_BY_KIND[kind.value] : []).map(t => TAB_ITEMS[t]))
 const varName = computed(() =>
   mainStore.selected_variable.var ? variableLabel(mainStore.selected_variable.var) : 'Variable')
 
@@ -143,10 +160,18 @@ const activeTab = computed<Tab>({
   get: () => (mainStore.comparisonTab === 'residuals' ? 'overview' : mainStore.comparisonTab) as Tab,
   set: (t) => mainStore.setComparisonTab(t),
 })
-const isStatsTab = computed(() => ['scatter', 'seasonal'].includes(activeTab.value))
+// The pane's own chart: the seasonal cycle, and a mooring's scatter of daily pairs.
+const isStatsTab = computed(() => activeTab.value === 'seasonal' || (activeTab.value === 'scatter' && kind.value === 'mooring'))
+// A profiler's Sections and Scatter tabs, both drawn by ComparisonSections.
+const usesSections = computed(() => kind.value === 'profiler' && (activeTab.value === 'sections' || activeTab.value === 'scatter'))
+// Tabs that compare at the map's one model level, where the season filter and that level apply.
+const atOneDepth = computed(() => kind.value !== null && kind.value !== 'glider' && !usesSections.value)
 
-// A profiler losing its sections tab would strand the view on a blank pane.
-watch(isVariableDepth, (v) => { if (!v && activeTab.value === 'sections') activeTab.value = 'overview' })
+// The store opens each kind of platform on its first tab (selectSensor/selectGlider);
+// this only catches a tab that doesn't apply, e.g. from an old share link.
+watch([kind, activeTab], ([k, t]) => {
+  if (k && !TABS_BY_KIND[k].includes(t)) activeTab.value = TABS_BY_KIND[k][0]!
+}, { immediate: true })
 
 // ── MATCHED PAIRS — produced by the overview pane's own fetch and handed up,
 // so the statistical tabs never duplicate that request. ──────────────────────
@@ -236,6 +261,8 @@ const csvDatasets = csvExport.datasets
 const statsMeta = computed(() => currentStats.value.map(s => [s.label, s.value] as [string, unknown]))
 
 csvExport.register((): CsvDataset[] => {
+  // Sections and the depth scatter register their own file.
+  if (!atOneDepth.value) return []
   const u = varUnit.value || null
   const pairColumns = [
     { header: 'date', accessorKey: 'date' },

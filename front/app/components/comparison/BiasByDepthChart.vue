@@ -7,12 +7,12 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { chart as palette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
+import type { BiasRow } from '@/utils/residuals'
 
 /**
  * Mean model − observation per depth row, with ±1 SD either side, on the
- * section's sqrt depth scale so it lines up with the panels beside it.
+ * sections' sqrt depth scale so it lines up with the panels beside it.
  */
-export type BiasRow = { depth: number, mean: number, sd: number }
 
 const props = defineProps<{
   rows: BiasRow[]

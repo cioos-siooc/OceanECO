@@ -384,6 +384,7 @@ watch([selectedSensor, variable, depth, () => mainStore.unitPreference[variable.
   // marks this tab active while it is the visible one.
   hasData.value = false
   rawComparisonData.value = []
+  emit('data', [])  // or the pane's Scatter/Seasonal keep the previous sensor's pairs
   errorMessage.value = null
   if (tsChart) { tsChart.dispose(); tsChart = null }
 

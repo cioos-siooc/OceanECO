@@ -176,7 +176,7 @@ import moment from 'moment'
 import { useMainStore, formatDepthLabel } from '../stores/main'
 import { fetchDepthProfile, parseCoverageBound, asOutsideDomainError, type DepthProfileResponse, type OutsideDomainError, dataDepthCount } from '~~/composables/useDepthProfileFetch'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
-import { BIN_CONFIG, useTimeDepthWindow, toApiIso, binSeries, floorToBin, nearestLevelIdx, addBins, type BinMode } from '~~/composables/useTimeDepthWindow'
+import { BIN_CONFIG, useTimeDepthWindow, toApiIso, binSeries, floorToBin, nearestLevelIdx, addBins, binInstant, type BinMode } from '~~/composables/useTimeDepthWindow'
 import { fetchClimateTimeseries } from '~~/composables/useClimateTimeseries'
 import { useModelSource } from '~~/composables/useModelSource'
 import { getSensorTimeseries, sensorInstruments } from '~~/composables/useSensorTimeseries'
@@ -485,7 +485,7 @@ const exploreSubViews = computed(() => {
   ]
 })
 // Losing the profiler strands sensor-depth with nothing to draw.
-watch(hasSensorGrid, (has) => { if (!has && viewMode.value === 'sensor-depth') mainStore.setExploreView('model-depth') })
+watch(sensorId, (id) => { if (!id && viewMode.value === 'sensor-depth') mainStore.setExploreView('series') })
 
 const showSection = computed(() => viewMode.value === 'model-depth' || viewMode.value === 'sensor-depth')
 const showingSensor = computed(() => viewMode.value === 'sensor-depth' && hasSensorGrid.value)
@@ -795,12 +795,13 @@ function goToProfilerDepth() {
   const d = depths.value[profilerBestIdx.value]
   if (d != null) mainStore.updateSelectedVariable({ depth: formatDepthLabel(d), depth_nc: d })
 }
-// Once per sensor, on its first section, so a level picked afterwards sticks.
+// Once per sensor, on its first section in Timeseries (the only view drawn at
+// one level), so a level picked afterwards sticks.
 let profilerSnappedFor: string | null = null
-watch(sensorGrid, (g) => {
+watch([sensorGrid, viewMode], ([g]) => {
   const id = sensorId.value
   // Waits for a window with casts: a historic profiler snaps once paged back to its data.
-  if (!g || !id || profilerSnappedFor === id || profilerBestIdx.value < 0) return
+  if (!g || !id || viewMode.value !== 'series' || profilerSnappedFor === id || profilerBestIdx.value < 0) return
   profilerSnappedFor = id
   if (!profilerMissesDepth.value) return
   const name = sensorMeta.value?.name ?? 'This sensor'
@@ -1010,26 +1011,14 @@ function onCellClick({ binIdx, depthIdx }: { binIdx: number, depthIdx: number })
   // monthly clicks left dt frozen at its initial value and only refetched a
   // tile when the depth row also happened to change.
   if (start) {
-    if (binMode.value === 'hourly') {
-      // `start` is floored to the hour (the hourly table's own bin convention),
-      // but SalishSeaCast's raster tiles are keyed by the model's actual output
-      // instant — offset to :30 past the hour, not on it (see api/modules/
-      // variables.py). Snap to the nearest real timestamp instead of handing
-      // the raster layer an hour it has no tile for.
-      const dts = varMeta.value?.dts
-      if (dts?.length) {
-        const target = start.getTime()
-        let best = 0
-        for (let i = 1; i < dts.length; i++) {
-          if (Math.abs(dts[i] - target) < Math.abs(dts[best] - target)) best = i
-        }
-        partial.dt = moment.utc(dts[best])
-      } else {
-        partial.dt = moment.utc(start)
-      }
-    } else {
-      partial.dt = moment.utc(start)
-    }
+    const dt = binInstant(start, binMode.value, varMeta.value?.dts)
+    partial.dt = moment.utc(dt)
+    // On the sensor's section the drawer shows this column, the cast beside the model.
+    const g = sensorGrid.value
+    mainStore.setProfilerColumn(showingSensor.value && g && sensorId.value ? {
+      sensorId: sensorId.value, var: varId.value, source: source.value, dt, binMode: binMode.value,
+      depths: depths.value, model: grid.value.map(r => r[binIdx] ?? null), sensor: g.map(r => r[binIdx] ?? null),
+    } : null)
   }
   if (Object.keys(partial).length) mainStore.updateSelectedVariable(partial)
 }

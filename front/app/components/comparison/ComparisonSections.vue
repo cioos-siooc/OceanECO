@@ -5,10 +5,6 @@
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
         aria-label="Time bin resolution" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-teal-400" />
-      <span v-if="stats" class="stat-strip">
-        bias {{ stats.bias }} &#183; r {{ stats.r }} &#183; RMSE {{ stats.rmse }} &#183; n {{ stats.n }}
-        <span class="text-gray-500"> at {{ depthLabel }}</span>
-      </span>
       <div class="grow" />
       <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="shrink-0" :disabled="!canPageBack || loading" @click="page(-1)" />
       <span class="range-label">{{ rangeLabel }}</span>
@@ -32,19 +28,33 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
       @update:open="outOfDomainDismissed = true"
     />
 
-    <div class="grow" style="min-height:0;" @mouseleave="hoverCell = null">
+    <!-- Scatter: the same window's matched cells, model against sensor. -->
+    <div v-if="view === 'scatter'" class="grow" style="min-height:0;">
+      <SectionScatter
+        :depths="shownDepths" :model="shownModelGrid" :obs="shownSensorGrid" :format="fmtVal"
+        :obs-name="axisName('Sensor')" :model-name="axisName(sourceLabel())" />
+    </div>
+    <div v-show="view !== 'scatter'" class="flex grow" style="min-height:0; gap:12px;">
+    <div ref="columnRef" class="grow" style="min-height:0; min-width:0;" @mouseleave="hoverCell = null">
       <div class="hm-slot" :style="{ height: panelH + 'px' }">
         <TimeDepthHeatmap
 ref="modelPanel" label="MODEL" :depths="shownDepths" :values="shownModelGrid"
           :bin-count="binCount" :color-fn="colorFn" :gridline-bins="gridlineBins"
-          :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-label="depthLabel"
+          :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-label="depthLabel" :mark-cell="markCell"
           @cell-click="onCellClick" @hover="hoverCell = $event" />
       </div>
       <div class="hm-slot" :style="{ height: panelH + 'px' }">
         <TimeDepthHeatmap
 ref="sensorPanel" label="SENSOR &#183; BINNED" :depths="shownDepths" :values="shownSensorGrid"
           :bin-count="binCount" :color-fn="colorFn" :gridline-bins="gridlineBins"
-          :chart-group="CHART_GROUP" :mark-depth="markDepth"
+          :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-cell="markCell"
+          @cell-click="onCellClick" @hover="hoverCell = $event" />
+      </div>
+      <div class="hm-slot" :style="{ height: panelH + 'px' }">
+        <TimeDepthHeatmap
+ref="diffPanel" label="MODEL − SENSOR" :depths="shownDepths" :values="shownDiffGrid"
+          :bin-count="binCount" :color-fn="diffColorFn" :gridline-bins="gridlineBins"
+          :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-cell="markCell"
           show-x-axis :x-label="xLabel"
           @cell-click="onCellClick" @hover="hoverCell = $event" />
       </div>
@@ -52,42 +62,52 @@ ref="sensorPanel" label="SENSOR &#183; BINNED" :depths="shownDepths" :values="sh
       <div class="info-row">
         <template v-if="hoverInfo">
           <span class="hover-dt">{{ hoverInfo.dt }} &#183; {{ hoverInfo.depth }}</span>
-          <span class="hover-val"><span class="dot" style="background:#3987e5;" />Model <b>{{ hoverInfo.model }}</b></span>
-          <span class="hover-val"><span class="dot" style="background:#a5d6a7;" />Sensor <b>{{ hoverInfo.sensor }}</b></span>
+          <span class="hover-val"><span class="dot" :style="{ background: chartPalette.model }" />Model <b>{{ hoverInfo.model }}</b></span>
+          <span class="hover-val"><span class="dot" :style="{ background: chartPalette.sensor }" />Sensor <b>{{ hoverInfo.sensor }}</b></span>
           <span class="hover-val"><span class="dot" style="background:#c53030;" />Diff <b>{{ hoverInfo.diff }}</b></span>
         </template>
         <span v-else class="hover-placeholder">
-          Both panels share the map's colour scale, so the same value reads the same in each &#183; hover to inspect
+          Model and sensor share the map's colour scale; the difference has its own &#183; hover to inspect
         </span>
       </div>
+    </div>
+    <BiasSidebar :stats="stats" :reach="diffReach" :format="fmtVal" :bottom="shownDepths[shownDepths.length - 1] ?? 1" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import moment from 'moment'
+import { chart as chartPalette } from '@/config/palette'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
 import { useModelSource } from '~~/composables/useModelSource'
 import { fetchDepthProfile, asOutsideDomainError, type DepthProfileResponse, type OutsideDomainError, dataDepthCount } from '~~/composables/useDepthProfileFetch'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
-import { BIN_CONFIG, useTimeDepthWindow, toApiIso, nearestLevelIdx, type BinMode } from '~~/composables/useTimeDepthWindow'
+import { BIN_CONFIG, useTimeDepthWindow, toApiIso, nearestLevelIdx, binInstant, floorToBin, type BinMode } from '~~/composables/useTimeDepthWindow'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import BiasSidebar from './BiasSidebar.vue'
+import SectionScatter from './SectionScatter.vue'
+import { residualReach, residualRgb, residualStats } from '@/utils/residuals'
 import { useViewState } from '~~/composables/useViewState'
 const binModeItems = computed(() => AVAILABLE_MODES.map(m => ({ value: m, label: BIN_CONFIG[m].short, title: BIN_CONFIG[m].label })))
 
 /**
- * Model and sensor water columns side by side, for a profiler.
- *
- * No difference panel: with both sections on one shared colour scale the eye
- * does that comparison directly, and the numeric agreement (bias/r/RMSE) is
- * more useful stated than painted. The scale is the map's own, so a value here
- * reads the same colour as it does on the map.
+ * Model, sensor and model − sensor water columns stacked, for a profiler, with
+ * the bias by depth and bias/r/RMSE/n over the window beside them: the same
+ * layout as a glider's comparison (glider/GliderSection.vue), on time bins
+ * since a profiler stays put. Model and sensor use the map's own colour scale,
+ * so a value reads the same colour as it does on the map.
  */
 
-const props = defineProps<{ active?: boolean }>()
+const props = withDefaults(defineProps<{
+  active?: boolean
+  /** The stacked sections, or a scatter of the same window's matched cells. */
+  view?: 'sections' | 'scatter'
+}>(), { view: 'sections' })
 
 const mainStore = useMainStore()
 const { sourceLabel } = useModelSource()
@@ -212,6 +232,14 @@ const { colorFn } = useFieldColorRamp()
 // ── DEPTH / HOVER / STATS ────────────────────────────────────────────────────
 const selectedDepthIdx = field('selectedDepthIdx', 0)
 const markDepth = computed(() => depths.value[selectedDepthIdx.value] ?? null)
+// The map's instant and depth as a cell, crosshaired like Explore's sections.
+const markCell = computed(() => {
+  const dt = mainStore.selected_variable.dt
+  if (!dt || selectedDepthIdx.value >= shownDepthCount.value) return null
+  const target = floorToBin(moment.utc(dt).toDate(), binMode.value).getTime()
+  const binIdx = binStarts.value.findIndex(b => b.getTime() === target)
+  return binIdx < 0 ? null : { binIdx, depthIdx: selectedDepthIdx.value }
+})
 // ── CSV EXPORT ──────────────────────────────────────────────────────────────
 // One file, not two: the whole point of this tab is the two panels side by side,
 // and splitting them into separate downloads would leave the reader to re-join
@@ -283,10 +311,24 @@ watch(() => mainStore.selected_variable.depth_nc, (d) => {
   selectedDepthIdx.value = nearestLevelIdx(d, depths.value)
 })
 
-function onCellClick({ depthIdx }: { binIdx: number, depthIdx: number }) {
+// Like Explore's sections: the click sets the map's depth and instant, and the
+// profile drawer shows this column's model and sensor values.
+function onCellClick({ binIdx, depthIdx }: { binIdx: number, depthIdx: number }) {
   selectedDepthIdx.value = depthIdx
   const d = depths.value[depthIdx]
-  if (d != null) mainStore.updateSelectedVariable({ depth: formatDepthLabel(d), depth_nc: d })
+  const start = binStarts.value[binIdx]
+  const meta = sensorInfo.value
+  const dt = start ? binInstant(start, binMode.value, varMeta.value?.dts) : null
+  if (dt != null && meta) {
+    mainStore.setProfilerColumn({
+      sensorId: meta.id, var: varId.value, source: modelSource.value, dt, binMode: binMode.value,
+      depths: shownDepths.value, model: shownModelGrid.value.map(r => r[binIdx] ?? null), sensor: shownSensorGrid.value.map(r => r[binIdx] ?? null),
+    })
+  }
+  mainStore.updateSelectedVariable({
+    ...(d != null ? { depth: formatDepthLabel(d), depth_nc: d } : {}),
+    ...(dt != null ? { dt: moment.utc(dt) } : {}),
+  })
 }
 
 const hoverCell = ref<{ binIdx: number, depthIdx: number } | null>(null)
@@ -309,30 +351,20 @@ const hoverInfo = computed(() => {
   }
 })
 
-const stats = computed(() => {
-  const d = selectedDepthIdx.value
-  let n = 0, sumDiff = 0, sumSq = 0, sm = 0, ss = 0, smm = 0, sss = 0, sms = 0
-  for (let bi = 0; bi < binCount.value; bi++) {
-    const mv = modelGrid.value[d]?.[bi] ?? null
-    const sv = sensorGrid.value[d]?.[bi] ?? null
-    if (mv == null || sv == null) continue
-    n++
-    const diff = mv - sv
-    sumDiff += diff; sumSq += diff * diff
-    sm += mv; ss += sv; smm += mv * mv; sss += sv * sv; sms += mv * sv
-  }
-  if (!n) return null
-  const cov = sms / n - (sm / n) * (ss / n)
-  const varM = smm / n - (sm / n) ** 2
-  const varS = sss / n - (ss / n) ** 2
-  const bias = sumDiff / n
-  return {
-    bias: `${bias >= 0 ? '+' : ''}${bias.toFixed(3)}`,
-    r: (varM > 0 && varS > 0 ? cov / Math.sqrt(varM * varS) : 0).toFixed(3),
-    rmse: Math.sqrt(sumSq / n).toFixed(3),
-    n,
-  }
+// ── DIFFERENCE AND AGREEMENT — over every depth and bin in the window. ──────
+const fmtVal = (v: number) => formatDisplayValue(varId.value, v, { unit: true })
+const axisName = (who: string) => { const u = displayUnit(varId.value); return u ? `${who} (${u})` : who }
+const shownDiffGrid = computed(() => shownModelGrid.value.map((row, d) => row.map((m, b) => {
+  const s = shownSensorGrid.value[d]?.[b]
+  return m == null || s == null ? null : m - s
+})))
+const diffReach = computed(() => residualReach(shownDiffGrid.value))
+const diffColorFn = computed(() => {
+  const rgb = residualRgb(diffReach.value)
+  return (v: number) => `rgb(${rgb(v).map(Math.round).join(',')})`
 })
+const stats = computed(() => residualStats(shownDepths.value, shownModelGrid.value, shownSensorGrid.value))
+
 
 function xLabel(binIdx: number) {
   const d = binStarts.value[Math.round(binIdx)]
@@ -344,18 +376,19 @@ const CHART_GROUP = 'comparisonSections'
 const rootRef = ref<HTMLDivElement | null>(null)
 const modelPanel = ref<InstanceType<typeof TimeDepthHeatmap> | null>(null)
 const sensorPanel = ref<InstanceType<typeof TimeDepthHeatmap> | null>(null)
+const diffPanel = ref<InstanceType<typeof TimeDepthHeatmap> | null>(null)
+const columnRef = ref<HTMLDivElement | null>(null)
 const panelH = ref(200)
 
 const INFO_ROW_PX = 40
 
 function computeLayout() {
-  if (!rootRef.value) return
-  const el = rootRef.value.querySelector('.flex-grow-1') as HTMLElement | null
+  const el = columnRef.value
   if (!el) return
-  panelH.value = Math.max(80, Math.floor((el.getBoundingClientRect().height - INFO_ROW_PX) / 2))
+  panelH.value = Math.max(70, Math.floor((el.getBoundingClientRect().height - INFO_ROW_PX) / 3) - 3)
 }
 
-function resizeAll() { modelPanel.value?.resize(); sensorPanel.value?.resize() }
+function resizeAll() { modelPanel.value?.resize(); sensorPanel.value?.resize(); diffPanel.value?.resize() }
 
 let resizeObs: ResizeObserver | null = null
 onMounted(async () => {
@@ -366,7 +399,8 @@ onMounted(async () => {
     if (rootRef.value) resizeObs.observe(rootRef.value)
   }
 })
-watch(() => props.active, async (a) => { if (a) { await nextTick(); computeLayout(); resizeAll() } })
+// Hidden panels measure nothing: lay out again when they come back.
+watch(() => [props.active, props.view], async () => { if (props.active && props.view !== 'scatter') { await nextTick(); computeLayout(); resizeAll() } })
 onBeforeUnmount(() => resizeObs?.disconnect())
 </script>
 
@@ -374,7 +408,6 @@ onBeforeUnmount(() => resizeObs?.disconnect())
 .sections { min-height: 0; }
 .hm-slot { margin-bottom: 3px; }
 .range-label { min-width: 150px; text-align: center; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
-.stat-strip { color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
 
 .info-row {
   display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap;

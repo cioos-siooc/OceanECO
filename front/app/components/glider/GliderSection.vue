@@ -45,6 +45,12 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
         v-if="section && !section.model" color="info" variant="subtle" icon="i-mdi-map-marker-off-outline" class="mb-2 shrink-0"
         :title="`No ${sourceLabel()} model to compare`"
         :description="section.modelError?.message ?? undefined" />
+      <!-- Scatter: the same window's matched cells, model against observation. -->
+      <div v-else-if="overview && view === 'scatter'" class="grow min-h-0">
+        <SectionScatter
+          v-if="windowCells" :depths="windowCells.set.obs.depths" :model="windowCells.set.model!.values" :obs="windowCells.set.obs.values"
+          :cols="windowCells.cols" :format="fmtVal" :obs-name="axisName(obsLabel)" :model-name="axisName(sourceLabel())" />
+      </div>
       <div v-else-if="overview" class="flex grow min-h-0" style="gap:12px;">
         <div class="flex flex-col grow min-w-0" style="gap:4px;">
           <div v-for="p in comparePanels" :key="p.key" class="cmp-slot" :class="{ 'cmp-last': p.key === 'diff' }">
@@ -53,24 +59,10 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
               :overview="p.overview!" :detail="p.detail" :extent="section!.extent" :range="mainStore.gliderRange"
               :rgb-fn="p.rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
               :x-axis="p.key === 'diff'" :depth-window="depthWindow"
-              @depth="depthWindow = $event" @range="mainStore.setGliderRange($event)" @pick="(pr, add) => mainStore.pinGliderProfile(pr, add)" @hover="onHover" />
+              @depth="depthWindow = $event" @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
           </div>
         </div>
-        <aside class="cmp-side">
-          <div class="text-xs font-semibold">Bias by depth</div>
-          <div v-if="stats" class="cmp-stats oe-tnum">
-            bias {{ fmtVal(stats.bias) }} · r {{ stats.r.toFixed(2) }}<br>
-            RMSE {{ fmtVal(stats.rmse) }} · n {{ stats.n.toLocaleString() }}
-          </div>
-          <div v-else class="text-xs text-muted">No cells where both have a value in this window.</div>
-          <div class="cmp-legend oe-tnum" aria-label="Difference colour scale">
-            <span class="cmp-ramp" :style="{ background: rampCss }" />
-            <span class="flex justify-between"><span>{{ fmtVal(-diffRange) }}</span><span>0</span><span>{{ fmtVal(diffRange) }}</span></span>
-          </div>
-          <div class="grow min-h-[120px]">
-            <GliderBiasProfile v-if="stats" :rows="stats.rows" :bottom="depthBottom" :format="fmtVal" :window="depthWindow" />
-          </div>
-        </aside>
+        <BiasSidebar :stats="stats" :reach="diffRange" :format="fmtVal" :bottom="depthBottom" :window="depthWindow" />
       </div>
     </template>
 
@@ -81,7 +73,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
 v-if="overview" :key="glider!.id" :label="`${glider!.kind === 'argo' ? 'ARGO FLOAT' : 'GLIDER'} · ${xAxis === 'time' ? 'BY TIME' : 'ALONG TRACK'}`"
           :overview="overview" :detail="detail" :extent="section!.extent" :range="mainStore.gliderRange"
           :rgb-fn="rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
-          @range="mainStore.setGliderRange($event)" @pick="(p, add) => mainStore.pinGliderProfile(p, add)" @hover="onHover" />
+          @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
       </div>
     </template>
   </div>
@@ -89,15 +81,18 @@ v-if="overview" :key="glider!.id" :label="`${glider!.kind === 'argo' ? 'ARGO FLO
 
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { useMainStore } from '~/stores/main'
+import { useMainStore, formatDepthLabel } from '~/stores/main'
+import moment from 'moment'
+import { binInstant, nearestLevelIdx } from '~~/composables/useTimeDepthWindow'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
-import { useFieldColorRamp, hexToRgb } from '~~/composables/useFieldColorRamp'
+import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { useModelSource } from '~~/composables/useModelSource'
 import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { fetchGliderSection, sectionInPeriod, type GliderSectionResponse } from '~~/composables/useGliderSectionFetch'
-import { chart as palette } from '@/config/palette'
+import { residualReach, residualRgb, residualStats } from '@/utils/residuals'
 import GliderSectionChart, { type SectionLayer } from './GliderSectionChart.vue'
-import GliderBiasProfile, { type BiasRow } from './GliderBiasProfile.vue'
+import BiasSidebar from '../comparison/BiasSidebar.vue'
+import SectionScatter from '../comparison/SectionScatter.vue'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 
@@ -114,7 +109,12 @@ import SegmentedControl from '../ui/SegmentedControl.vue'
  * every column and stacks model, observation and model − observation, sharing
  * the zoom window, with the bias by depth over the window beside them.
  */
-const props = defineProps<{ compare?: boolean, active?: boolean }>()
+const props = withDefaults(defineProps<{
+  compare?: boolean
+  active?: boolean
+  /** With `compare`: the stacked sections, or a scatter of the same window's matched cells. */
+  view?: 'sections' | 'scatter'
+}>(), { view: 'sections' })
 const mainStore = useMainStore()
 const { sourceLabel } = useModelSource()
 const { variableLabel, toDisplayValue, formatDisplayValue, displayUnit } = useVariableRegistry()
@@ -267,6 +267,21 @@ function cellTooltip(layer: SectionLayer, col: number, row: number, value: numbe
     + `<div>Model − ${obsLabel.value.toLowerCase()}: <b>${diff == null ? '—' : fmtVal(diff)}</b></div>`
 }
 
+// A click pins the profile (the drawer draws it) and, like a profiler's section,
+// moves the map to that profile's time and the model level nearest the click.
+function onPick(profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number }) {
+  mainStore.pinGliderProfile(profile, add)
+  const sv = mainStore.selected_variable
+  const meta = mainStore.variables.find(v => v.source === sv.source && v.var === sv.var)
+  const levels = meta?.depths?.filter(d => d >= 0) ?? []
+  const level = levels.length ? levels[nearestLevelIdx(at.depth, levels)]! : null
+  const time = sourceOf(at.layer).time[at.col]
+  mainStore.updateSelectedVariable({
+    ...(level != null ? { depth: formatDepthLabel(level), depth_nc: level } : {}),
+    ...(time ? { dt: moment.utc(binInstant(new Date(time), mainStore.exploreBinMode, meta?.dts)) } : {}),
+  })
+}
+
 // The column under the cursor, previewed in the profile drawer from the
 // section's own (averaged) values: no request, so it keeps up with the mouse.
 function onHover(cell: { layer: SectionLayer, col: number } | null) {
@@ -305,30 +320,16 @@ const depthWindow = ref<[number, number] | null>(null)
 watch(() => glider.value?.id, () => { depthWindow.value = null })
 const obsLabel = computed(() => (glider.value?.kind === 'argo' ? 'Float' : 'Glider'))
 const fmtVal = (v: number) => formatDisplayValue(varId.value, v, { unit: true })
+const axisName = (who: string) => { const u = displayUnit(varId.value); return u ? `${who} (${u})` : who }
 
 const depthBottom = computed(() => {
   const d = section.value?.depths ?? [1]
   return d[d.length - 1]! + (d.length > 1 ? (d[1]! - d[0]!) / 2 : 0.5)
 })
 
-/** ± the difference scale's reach: the 95th percentile of |model − obs| over the deployment, rounded up. */
-const diffRange = computed(() => {
-  const abs = (overviewSet.value?.diff?.values ?? []).flat().filter((v): v is number => v != null).map(Math.abs).sort((a, b) => a - b)
-  const p95 = abs[Math.floor(abs.length * 0.95)] ?? 0
-  if (!(p95 > 0)) return 1
-  const mag = 10 ** Math.floor(Math.log10(p95))
-  return Math.ceil(p95 / mag) * mag
-})
-const RAMP = palette.residualRamp.map(hexToRgb)
-const diffRgb = computed(() => {
-  const R = diffRange.value
-  return (v: number): number[] => {
-    const t = Math.max(0, Math.min(1, (v + R) / (2 * R))) * (RAMP.length - 1)
-    const i = Math.min(Math.floor(t), RAMP.length - 2), f = t - i
-    return RAMP[i]!.map((a, k) => a + (RAMP[i + 1]![k]! - a) * f)
-  }
-})
-const rampCss = `linear-gradient(to right, ${palette.residualRamp.join(', ')})`
+/** ± the difference scale's reach over the whole deployment, so zooming doesn't rescale it. */
+const diffRange = computed(() => residualReach(overviewSet.value?.diff?.values ?? []))
+const diffRgb = computed(() => residualRgb(diffRange.value))
 
 const comparePanels = computed(() => {
   const ov = overviewSet.value, dt = detailSet.value
@@ -351,27 +352,7 @@ const windowCells = computed(() => {
 
 const stats = computed(() => {
   const w = windowCells.value
-  if (!w) return null
-  const { obs, model } = w.set
-  let n = 0, sd = 0, sdd = 0, so = 0, sm = 0, soo = 0, smm = 0, som = 0
-  const rows: BiasRow[] = []
-  obs.depths.forEach((depth, r) => {
-    let rn = 0, rs = 0, rss = 0
-    for (const c of w.cols) {
-      const o = obs.values[r]![c], m = model!.values[r]![c]
-      if (o == null || m == null) continue
-      const d = m - o
-      rn++; rs += d; rss += d * d
-      so += o; sm += m; soo += o * o; smm += m * m; som += o * m
-    }
-    n += rn; sd += rs; sdd += rss
-    // Rows with a handful of cells would wiggle on noise alone.
-    if (rn >= 3) rows.push({ depth, mean: rs / rn, sd: Math.sqrt(Math.max(0, rss / rn - (rs / rn) ** 2)) })
-  })
-  if (!n) return null
-  const cov = som / n - (so / n) * (sm / n)
-  const r = cov / Math.sqrt((soo / n - (so / n) ** 2) * (smm / n - (sm / n) ** 2))
-  return { n, bias: sd / n, rmse: Math.sqrt(sdd / n), r: Number.isFinite(r) ? r : NaN, rows }
+  return w ? residualStats(w.set.obs.depths, w.set.model!.values, w.set.obs.values, w.cols) : null
 })
 
 // One file of the matched window: time and place per column, then each depth row.
@@ -429,13 +410,6 @@ if (csv) csv.register((): CsvDataset[] => {
 .cmp-slot { flex: 1 1 0; min-height: 70px; position: relative; }
 .cmp-slot.cmp-last { flex-basis: 38px; }
 
-.cmp-side {
-  width: 220px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px;
-  border-left: 1px solid var(--ui-border); padding-left: 12px;
-}
-.cmp-stats { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; }
-.cmp-legend { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: var(--ui-text-muted); }
-.cmp-ramp { height: 6px; border-radius: 1px; }
 
 .range-label {
   font-size: 11px;

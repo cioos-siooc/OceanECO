@@ -58,6 +58,21 @@ export function floorToBin(d: Date, mode: BinMode): Date {
 /** Serialise for the API's ISO-8601 window bounds. */
 export function toApiIso(d: Date): string { return d.toISOString().slice(0, 19) + 'Z' }
 
+/**
+ * The instant a clicked bin stands for, as `selected_variable.dt` (ms). Hourly
+ * bins are floored to the hour, but the raster tiles are keyed by the model's
+ * own output instants (SalishSeaCast's sit at :30), so snap to the nearest of
+ * `dts`; a daily/monthly bin's start already names its mean.
+ */
+export function binInstant(start: Date, mode: BinMode, dts?: number[]): number {
+    const t = start.getTime()
+    // Past the hourly retention there is no output to snap to; the nearest would be months away.
+    if (mode !== 'hourly' || !dts?.length || t < dts[0]! - 3_600_000 || t > dts[dts.length - 1]! + 3_600_000) return t
+    let best = dts[0]!
+    for (const d of dts) if (Math.abs(d - t) < Math.abs(best - t)) best = d
+    return best
+}
+
 /** Index of the level in `levels` closest to `depth` (0 for an empty list). */
 export function nearestLevelIdx(depth: number, levels: number[]): number {
     let best = 0, bestDist = Infinity

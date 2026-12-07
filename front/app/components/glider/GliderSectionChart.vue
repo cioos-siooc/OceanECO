@@ -52,15 +52,17 @@ const props = withDefaults(defineProps<{
   tooltipFormatter: (layer: SectionLayer, col: number, row: number, value: number | null) => string
   label?: string
   marks?: { profile: number, color: string }[]
+  /** The map's depth, drawn across as a dashed line. */
+  markDepth?: number | null
   /** False: no x labels or slider, for a panel stacked over another that has them. */
   xAxis?: boolean
   /** Depth window [top, bottom] as fractions of the depth axis, for stacked panels that zoom together (see `depth`). */
   depthWindow?: [number, number] | null
-}>(), { detail: null, label: '', marks: () => [], xAxis: true, depthWindow: null })
+}>(), { detail: null, label: '', marks: () => [], xAxis: true, depthWindow: null, markDepth: null })
 
 const emit = defineEmits<{
   range: [range: [number, number] | null]
-  pick: [profile: number, add: boolean]
+  pick: [profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number }]
   hover: [cell: { layer: SectionLayer, col: number } | null]
   depth: [window: [number, number]]
 }>()
@@ -222,13 +224,17 @@ watch(() => props.depthWindow, (w) => {
   chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: Y_SLIDER, start: w[0] * 100, end: w[1] * 100 })
 })
 
-watch(() => props.marks, () => chart?.setOption({ series: [{ markLine: markLine() }] }), { deep: true })
+watch([() => props.marks, () => props.markDepth], () => chart?.setOption({ series: [{ markLine: markLine() }] }), { deep: true })
 
-/** A tick down the plot at each pinned profile, in its pin's colour. */
+/** A tick down the plot at each pinned profile, in its pin's colour, and the map's depth across it. */
 function markLine() {
+  const d = props.markDepth
+  const across = d != null && d >= 0 && d <= rows.value.bottom
+    ? [{ yAxis: Math.sqrt(d / rows.value.bottom), lineStyle: { color: '#35c2c9', width: 1.5, type: 'dashed' as const } }]
+    : []
   return {
     silent: true, symbol: 'none', label: { show: false }, animation: false,
-    data: (props.marks ?? []).map(m => ({ xAxis: m.profile + 0.5, lineStyle: { color: m.color, width: 2, type: 'solid' as const } })),
+    data: [...(props.marks ?? []).map(m => ({ xAxis: m.profile + 0.5, lineStyle: { color: m.color, width: 2, type: 'solid' as const } })), ...across],
   }
 }
 
@@ -268,7 +274,7 @@ function onClick(e: { offsetX: number, offsetY: number, event?: MouseEvent }) {
   // Inside an averaged column, the profile under the cursor.
   const { layer, col } = pt.cell
   const p = Math.min(Math.max(Math.floor(pt.x), layer.profiles[col]!), layer.profileEnd[col]!)
-  emit('pick', p, !!e.event?.shiftKey)
+  emit('pick', p, !!e.event?.shiftKey, { layer, col, depth: fracToDepth(pt.frac) })
 }
 
 function onMouseMove(e: { offsetX: number, offsetY: number }) {
