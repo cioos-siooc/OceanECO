@@ -27,15 +27,11 @@ class FakeClient:
         return FakeResult([(d,) for d in self.depths])
 
 
-def test_resolve_depth_bottom_selects_max():
-    fake = FakeClient(depths=[0.0, 5.0, 10.0])
-    assert _resolve_depth(fake, "SalishSeaCast_daily", 10, 20, -1) == 10.0
-
-
-def test_resolve_depth_bottom_rows_kept_for_liveocean():
-    # LiveOcean stores the bottom as real depth -1 rows.
-    fake = FakeClient(depths=[0.0, 10.0, 2500.0])
-    assert _resolve_depth(fake, "LiveOcean_daily", 10, 20, -1) == -1.0
+def test_resolve_depth_bottom_selects_stored_rows():
+    # Every source stores the bottom as real depth -1 rows.
+    for table in ("SalishSeaCast_daily", "LiveOcean_daily"):
+        fake = FakeClient(depths=[0.0, 10.0, 2500.0])
+        assert _resolve_depth(fake, table, 10, 20, -1) == -1.0
 
 
 def test_resolve_depth_within_tolerance():

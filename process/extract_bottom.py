@@ -28,37 +28,22 @@ import xarray as xr
 sys.path.insert(0, os.path.dirname(__file__))
 
 
-def _extract_bottom_layer_4d(data_4d: np.ndarray) -> np.ndarray:
-    """Vectorized bottom-layer extraction over all time steps at once.
+def _bottom_layer(data_3d) -> np.ndarray:
+    """(depth, lat, lon) -> (lat, lon): each column's deepest value that is
+    neither NaN nor the 0.0 seafloor padding, NaN where it has none."""
+    data = np.ma.filled(data_3d, np.nan).astype(np.float32)
+    data[data == 0] = np.nan
+    valid = np.isfinite(data)
+    k = data.shape[0] - 1 - np.argmax(valid[::-1], axis=0)
+    bottom = np.take_along_axis(data, k[np.newaxis], axis=0)[0]
+    return np.where(valid.any(axis=0), bottom, np.nan)
 
-    Parameters
-    ----------
-    data_4d : array (time, depth, lat, lon)
 
-    Returns
-    -------
-    array (time, lat, lon)
-    """
-    data = np.ma.filled(data_4d, np.nan).astype(float)
-    data = np.where(data == 0, np.nan, data)
+# Self-check: deepest valid value per column; 0 and NaN count as no data.
+assert np.array_equal(
+    _bottom_layer(np.array([[[1.0, 2.0]], [[3.0, 0.0]], [[np.nan, 0.0]]])),
+    np.array([[3.0, 2.0]], dtype=np.float32))
 
-    n_time, n_depth, n_lat, n_lon = data.shape
-
-    valid_mask = ~np.isnan(data)  # (time, depth, lat, lon)
-    flipped_mask = np.flip(valid_mask, axis=1)  # flip depth axis
-    first_valid_flipped = np.argmax(flipped_mask, axis=1)  # (time, lat, lon)
-    last_valid_idx = n_depth - 1 - first_valid_flipped
-
-    has_valid = np.any(valid_mask, axis=1)  # (time, lat, lon)
-    last_valid_idx = np.where(has_valid, last_valid_idx, 0)
-
-    t_idx, lat_idx, lon_idx = np.meshgrid(
-        np.arange(n_time), np.arange(n_lat), np.arange(n_lon), indexing="ij"
-    )
-    bottom = data[t_idx, last_valid_idx, lat_idx, lon_idx]
-    return np.where(has_valid, bottom, np.nan)
-
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger("extract_bottom")
 
 
@@ -119,11 +104,10 @@ def process_file(nc_path: str, var: str | None = None, overwrite: bool = False) 
 
             spatial_dims = [d for d in dims if d not in (time_dim, depth_dim)]
 
-            # Load and reorder to (time, depth, *spatial) for vectorized processing
-            ordered_dims = [time_dim, depth_dim] + spatial_dims
-            data_4d = var_data.transpose(*ordered_dims).values
-
-            bottom_arr = _extract_bottom_layer_4d(data_4d)  # (time, lat, lon)
+            # One time step at a time: a whole day is several GB as float32.
+            var_data = var_data.transpose(time_dim, depth_dim, *spatial_dims)
+            bottom_arr = np.stack([_bottom_layer(var_data.isel({time_dim: t}).values)
+                                   for t in range(var_data.sizes[time_dim])])
             bottom_arr = bottom_arr[:, np.newaxis, :, :]     # (time, 1, lat, lon)
 
             coords = {time_dim: ds[time_dim], depth_dim: np.array([-1.0], dtype=float)}
@@ -152,6 +136,7 @@ def process_file(nc_path: str, var: str | None = None, overwrite: bool = False) 
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Extract bottom layer from 4-D NetCDF files.")
     parser.add_argument("files", nargs="+", help="Input NetCDF file(s)")
     parser.add_argument(

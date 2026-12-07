@@ -61,24 +61,18 @@ def extract_climate_timeseries(lat, lon, variable, depth, from_date, to_date, bi
     # Nearest grid cell; raises OutsideDomainError, which SERVER.py renders as a 400.
     grid_x, grid_y, _, _, _ = _find_nearest_grid_point(client, GRID_TABLE_BY_SOURCE[source], lat, lon, source=source)
 
-    # Resolve nearest available depth at this cell (-1 = its deepest level).
+    # Resolve the stored depth level at this cell (-1 = its stored bottom rows).
     # Filtered by cell so it reads one cell's rows, not the whole table.
     cell = f"gridX = {grid_x} AND gridY = {grid_y}"
     depth_float = float(depth)
-    if depth_float == -1.0:
-        r = client.query(f"SELECT max(depth) FROM {daily_table} WHERE {cell}")
-        if not r.result_rows or r.result_rows[0][0] is None:
-            return []
-        depth_sel = float(r.result_rows[0][0])
-    else:
-        r = client.query(
-            f"SELECT depth FROM {daily_table} "
-            f"WHERE {cell} AND abs(depth - {depth_float}) < 0.1 LIMIT 1"
-        )
-        if not r.result_rows:
-            logger.warning("No depth near %s found in %s", depth_float, daily_table)
-            return []
-        depth_sel = float(r.result_rows[0][0])
+    r = client.query(
+        f"SELECT depth FROM {daily_table} "
+        f"WHERE {cell} AND abs(depth - {depth_float}) < 0.1 LIMIT 1"
+    )
+    if not r.result_rows:
+        logger.warning("No depth near %s found in %s", depth_float, daily_table)
+        return []
+    depth_sel = float(r.result_rows[0][0])
 
     col_mean = f"{variable}_mean"
 

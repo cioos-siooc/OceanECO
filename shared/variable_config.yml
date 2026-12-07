@@ -68,8 +68,8 @@ sources:
     # SSC/ingest.py already assumes a single depth axis across variables when
     # it builds its meshgrid from one variable's file and reuses it for all of them.
     # Each value is also the WebP filename stem (e.g. 18.0 -> "18.0.webp").
-    # -1 is a synthetic sentinel for the bottom layer ("bottom.webp"), not
-    # part of the native depth axis.
+    # -1 is the bottom layer ("bottom.webp"): stored rows holding each cell's
+    # deepest value per variable, written by ingest (shared/ssc_schema.py).
     depths:
     - 0.5
     - 1.5
@@ -111,6 +111,7 @@ sources:
     - 387.6
     - 414.5
     - 441.5
+    - -1
     variables:
       - temperature
       - salinity
@@ -139,7 +140,7 @@ sources:
     # The public archive starts mid-2025: too short for climatologies/trends.
     capabilities: {climatology: false, trend: false}
     # LiveOcean's layers.nc is sliced at fixed z-levels; "surface" is stored
-    # as 0 and "bottom" as the -1 sentinel (a real row here, unlike SSC).
+    # as 0 and "bottom" as the -1 sentinel (a real row, as in SSC).
     depths: [0.0, 10.0, 20.0, 30.0, 50.0, 100.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, -1]
     variables:
       - temperature

@@ -54,8 +54,8 @@ MAX_GRID_DIST_KM = 25.0
 # Human name for the model domain, used in the out-of-domain message below.
 DOMAIN_LABEL_BY_SOURCE = {name: s.get("domain_label", f"{name} model domain") for name, s in SOURCES.items()}
 
-# Depth value a source stores its bottom layer under as real rows (LiveOcean);
-# SalishSeaCast has none, and -1 there means "its deepest level".
+# Depth every source stores its bottom layer under, as real rows; every
+# all-depth query leaves them out.
 BOTTOM_DEPTH = -1.0
 
 
@@ -66,17 +66,6 @@ def check_source_var(source: str, var: str) -> None:
     if var not in SOURCES[source]["variables"]:
         raise ValueError(f"Unknown variable '{var}' for {source}. Supported variables: {sorted(SOURCES[source]['variables'])}")
 
-
-def has_bottom_rows(source: str) -> bool:
-    """Whether the source stores its bottom layer as depth -1 rows, which
-    every all-depth query must leave out."""
-    return BOTTOM_DEPTH in SOURCES[source]["depths"]
-
-
-_TABLES_WITH_BOTTOM = {
-    t for name in SOURCES if has_bottom_rows(name)
-    for t in (DATA_TABLE_BY_SOURCE[name], DAILY_TABLE_BY_SOURCE[name])
-}
 
 
 class OutsideDomainError(RuntimeError):
@@ -259,8 +248,7 @@ def _find_grid_points_in_polygon(client, grid_table: str, polygon: List[Tuple[fl
 def _resolve_depth(client, table: str, grid_x: int, grid_y: int, depth: float) -> Optional[float]:
     """Return the available depth level nearest to `depth`.
 
-    `depth == -1` selects the bottom: the source's own -1 rows where it
-    stores them (LiveOcean), else its deepest level.
+    `depth == -1` selects the source's stored bottom rows.
     Otherwise, the nearest available level must be within
     `DEPTH_MATCH_TOLERANCE_M` of `depth` or this returns None — a depth
     deeper than the local water column should mean "no data", not silently
@@ -270,7 +258,7 @@ def _resolve_depth(client, table: str, grid_x: int, grid_y: int, depth: float) -
     if not depths:
         return None
     if float(depth) == BOTTOM_DEPTH:
-        return BOTTOM_DEPTH if table in _TABLES_WITH_BOTTOM else max(depths)
+        return BOTTOM_DEPTH
     closest = min(depths, key=lambda d: abs(d - depth))
     if abs(closest - depth) > DEPTH_MATCH_TOLERANCE_M:
         return None
@@ -360,8 +348,7 @@ def extract_timeseries(
             params["to_time"] = pd.to_datetime(to_date)
 
         if depth is None:
-            if has_bottom_rows(source):
-                where.append(f"depth != {BOTTOM_DEPTH}")
+            where.append(f"depth != {BOTTOM_DEPTH}")
             # avg() is a no-op for point mode (one grid cell per group) and averages
             # across cells for area mode — one query path covers both.
             query = (

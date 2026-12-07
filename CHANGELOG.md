@@ -9,7 +9,15 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 
 ## [Unreleased]
 
+### Added
+- **SalishSeaCast bottom layer**: SSC now stores its bottom as `depth = -1` rows (each cell's
+  deepest value per variable), like LiveOcean, and the image step renders `bottom.webp` again.
+  "Bottom" is back in SSC's depth list, and daily/monthly bottom maps render on demand. Ingest
+  writes the rows; `python -m shared.ssc_schema` backfills existing data.
+
 ### Changed
+- The API reads the bottom from the stored -1 rows for every source; the SSC-only per-cell
+  "deepest level" fallbacks (timeseries, min/max, depth profile, climatology) are gone.
 - **Live vs historic markers are colour-blind safe**: every observation marker is now sensor
   blue, filled when live and hollow (a blue outline on a white keyline) when it holds past
   data only, instead of green vs blue, which looked alike to colour-blind users and in

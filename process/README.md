@@ -142,6 +142,9 @@ Sensor ingestion (ONC/ERDDAP → ClickHouse) is a separate service — see the t
 directory, not part of `process/`. An older, Postgres-backed `process/sensors/` existed before
 that migration; it's been removed entirely.
 
-- `process/calc_carbon_grid_shm_memmap_year_aware.py`, `process/extract_bottom.py` — standalone
-  biogeochemical/bottom-layer calculation scripts, independent of the `SSC/` pipeline above (the
-  live pipeline computes pH/Ω via PyCO2SYS in `SSC/compute.py`; these are for ad-hoc, DB-free runs).
+- `process/calc_carbon_grid_shm_memmap_year_aware.py` — standalone biogeochemical calculation
+  script, independent of the `SSC/` pipeline above (the live pipeline computes pH/Ω via PyCO2SYS
+  in `SSC/compute.py`; this is for ad-hoc, DB-free runs).
+- `process/extract_bottom.py` — each column's deepest value per time step as a companion
+  `{var}_{YYYYMMDD}_bottom.nc`; `SSC/imaging.py` makes one per variable-day to render
+  `bottom.webp` and deletes it after. Also runnable standalone.

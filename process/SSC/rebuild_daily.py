@@ -37,7 +37,7 @@ import netCDF4
 import numpy as np
 import pandas as pd
 
-from shared.ssc_schema import DAILY_TABLE, daily_sql
+from shared.ssc_schema import DAILY_TABLE, daily_sql, write_bottom_rows
 
 from .config import ALL_VARIABLES, VARIABLE_PRECISION, erddap_base_url
 
@@ -631,6 +631,7 @@ def insert_stage(client, year: int, variables: list[str], n_days: int | None, sc
             cols[f'{v}_q'] = pd.arrays.IntegerArray(vals, mask)
         df = pd.DataFrame(cols)
         client.insert_df(TABLE, df)
+        write_bottom_rows(client, TABLE, f"time = '{d}'")
         client.insert(LOG_TABLE, [[d, len(rows), sorted(set(missing))]],
                       column_names=['date', 'n_rows', 'missing'])
         n_rows_total += len(rows)

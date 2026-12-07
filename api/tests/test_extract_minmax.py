@@ -51,14 +51,15 @@ def test_extract_minmax_explicit_depth_with_bounds(monkeypatch):
     assert "abs(depth - %(depth)s) <= %(depth_tol)s" in main_query
 
 
-def test_extract_minmax_bottom_uses_argmax(monkeypatch):
+def test_extract_minmax_bottom_reads_stored_rows(monkeypatch):
     fake = FakeClient(minmax_row=(2.0, 8.0, 2))
     monkeypatch.setattr('extractMinMax.get_ch_client', lambda: fake)
 
     extract_minmax(source='SalishSeaCast', var='temperature', dt=datetime(2026, 1, 1, 0, 30), depth=-1)
 
     main_query = " ".join(fake.queries[-1].lower().split())
-    assert "argmax(temperature, depth)" in main_query
+    assert "abs(depth - %(depth)s) <= %(depth_tol)s" in main_query
+    assert "argmax" not in main_query
 
 
 def test_extract_minmax_no_depth_uses_argmin(monkeypatch):

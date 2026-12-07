@@ -25,7 +25,6 @@ from modules.extractTimeseries import (
     GRID_TABLE_BY_SOURCE,
     SOURCES,
     check_source_var,
-    has_bottom_rows,
 )
 
 
@@ -43,10 +42,9 @@ def extract_minmax(
 ) -> Tuple[float, float]:
     """Return (min, max) for `var` at `dt`, restricted to the lat/lon bbox if given.
 
-    `depth=None` uses each grid cell's shallowest available level; `depth=-1`
-    uses each grid cell's deepest (bottom) level — both vary per cell due to
-    bathymetry, so they're resolved per-cell with argMin/argMax rather than a
-    fixed depth filter. Any other depth value is expected to be one of the
+    `depth=None` uses each grid cell's shallowest available level, which varies
+    per cell, so it's resolved per-cell with argMin rather than a fixed depth
+    filter; `depth=-1` reads the stored bottom rows. Any other depth value is expected to be one of the
     canonical native sigma levels (as returned by /variables) and is matched
     within DEPTH_MATCH_TOLERANCE_M — native levels are stored as Float32, so
     a value nominally "14.6" round-trips as 14.600000381469727, which would
@@ -105,14 +103,12 @@ def extract_minmax(
 
     client = get_ch_client()
     try:
-        # A source that stores the bottom as -1 rows takes the explicit-depth
-        # path for it; otherwise -1 means "each cell's deepest level".
-        if depth is None or (float(depth) == BOTTOM_DEPTH and not has_bottom_rows(source)):
-            agg = "argMin" if depth is None else "argMax"
+        if depth is None:
+            agg = "argMin"
             where.append(f"depth != {BOTTOM_DEPTH}")
             if bin_mode == "monthly":
                 # Monthly has one row per cell per day, not one per cell —
-                # resolve the shallowest/deepest depth per cell per day, then
+                # resolve the shallowest depth per cell per day, then
                 # average across the days in the month before taking min/max
                 # across cells, matching nc2tile's month-averages semantics.
                 query = f"""

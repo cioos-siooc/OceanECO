@@ -34,7 +34,6 @@ from modules.clickhouse_helpers import get_ch_client
 from modules.extractSensorTimeseries import id_filter, sensor_ids, series_query
 from modules.extractTimeseries import (
     BOTTOM_DEPTH,
-    has_bottom_rows,
     DAILY_TABLE_BY_SOURCE,
     DATA_TABLE_BY_SOURCE,
     GRID_TABLE_BY_SOURCE,
@@ -250,10 +249,6 @@ def extract_depth_profile(
             li = level_index.get(float(depth))
             if li is not None:
                 model_grid[li][hi] = float(value)
-        if not has_bottom_rows(source):
-            # No stored bottom layer (SSC): the deepest level with data at this cell.
-            bottom = [next((row[hi] for row in reversed(model_grid) if row[hi] is not None), None)
-                      for hi in range(len(bin_keys))]
 
         base = {
             "time": [b.strftime("%Y-%m-%dT%H:%M:%S") for b in bin_keys],

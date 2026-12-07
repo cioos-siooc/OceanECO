@@ -52,7 +52,7 @@ def test_extract_timeseries_single_depth(monkeypatch):
     assert fake.closed
 
 
-def test_extract_timeseries_bottom_depth_selects_max(monkeypatch):
+def test_extract_timeseries_bottom_depth_selects_stored_rows(monkeypatch):
     fake = FakeClient(
         grid_row=(10, 20, 49.0, -123.0, 500.0),
         depths=[0.0, 5.0, 10.0],
@@ -61,7 +61,7 @@ def test_extract_timeseries_bottom_depth_selects_max(monkeypatch):
     monkeypatch.setattr('extractTimeseries.get_ch_client', lambda: fake)
 
     from extractTimeseries import _resolve_depth
-    assert _resolve_depth(fake, 'SalishSeaCast_hourly', 10, 20, -1) == 10.0
+    assert _resolve_depth(fake, 'SalishSeaCast_hourly', 10, 20, -1) == -1.0
 
 
 def test_extract_timeseries_depth_out_of_tolerance_raises(monkeypatch):

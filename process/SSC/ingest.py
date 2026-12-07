@@ -7,7 +7,8 @@ SalishSeaCast_daily, both storing `{var}_q` = round(value / precision)
 Rows: the cells where temperature is valid that hour (not NaN, not the 0.0
 seafloor padding); every other variable is sampled at those rows, NaN -> NULL.
 A cell's daily row is the mean of its hourly values (cells with at least one
-valid hour); a variable's mean skips its NaN hours.
+valid hour); a variable's mean skips its NaN hours. Both tables then get the
+date's bottom layer as depth -1 rows (shared.ssc_schema.write_bottom_rows).
 
 Read BLOCK_HOURS at a time per variable and inserted in ClickHouse Native
 format built straight from numpy (clickhouse-connect's insert_df boxes nullable
@@ -29,7 +30,7 @@ import netCDF4
 import numpy as np
 import pandas as pd
 
-from shared.ssc_schema import DAILY_TABLE, HOURLY_TABLE, precision
+from shared.ssc_schema import DAILY_TABLE, HOURLY_TABLE, precision, write_bottom_rows
 
 from .config import (
     ALL_VARIABLES, NC_BASE_DIR,
@@ -236,6 +237,9 @@ def ingest_day(client, date_val: date, nc_dirs: list[str], variables: list[str] 
                         ('gridX', 'UInt16', [grid_x[a:b]]), ('gridY', 'UInt16', [grid_y[a:b]])]
                 cols += [_q_col(v, q[v][0][a:b], q[v][1][a:b]) for v in variables]
                 _insert(client, HOURLY_TABLE, b - a, cols)
+        if hourly:
+            write_bottom_rows(client, HOURLY_TABLE,
+                              f"time >= '{date_val}' AND time < '{date_val + timedelta(days=1)}'")
 
         if daily:
             rows = np.flatnonzero(hours_valid)
@@ -253,6 +257,7 @@ def ingest_day(client, date_val: date, nc_dirs: list[str], variables: list[str] 
                     mean = day_sum.pop(v)[rows] / cnt
                 cols.append(_q_col(v, *_quantize(mean, v)))
             _insert(client, DAILY_TABLE, n, cols)
+            write_bottom_rows(client, DAILY_TABLE, f"time = '{date_val}'")
             logger.info('%s: %d daily rows', date_val, n)
     finally:
         for f in files.values():

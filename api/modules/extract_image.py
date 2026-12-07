@@ -20,7 +20,7 @@ from typing import Optional
 
 import shared.nc2tile as nc2tile
 
-from modules.extractTimeseries import ALLOWED_VARIABLES, BOTTOM_DEPTH, SOURCES, has_bottom_rows
+from modules.extractTimeseries import ALLOWED_VARIABLES, BOTTOM_DEPTH, SOURCES
 
 # Dash-separated, matching the pipeline's own hourly folder convention
 # (2024-01-15T003000) so all three bin modes read as the same date format at
@@ -47,10 +47,8 @@ def resolve_bin_mode(dt: str) -> str:
 def parse_depth_label(depth: str) -> Optional[float]:
     """Parse the `depth` path segment (e.g. "18.0") into a float.
 
-    Returns None for "bottom" (SalishSeaCast's per-cell deepest-valid-layer
-    pseudo-depth — not a fixed value, so not supported for on-demand
-    generation; generate_image maps it for sources that store bottom rows) or
-    any other unparseable string; callers should treat that as "can't
+    Returns None for "bottom" (generate_image maps that to the stored -1
+    rows) or any other unparseable string; callers should treat that as "can't
     generate, fall through to the usual 404".
     """
     try:
@@ -84,7 +82,7 @@ def generate_image(
     if source not in SOURCES or var not in SOURCES[source]['variables']:
         return None
 
-    depth_val = BOTTOM_DEPTH if depth == 'bottom' and has_bottom_rows(source) else parse_depth_label(depth)
+    depth_val = BOTTOM_DEPTH if depth == 'bottom' else parse_depth_label(depth)
     if depth_val is None:
         return None
 

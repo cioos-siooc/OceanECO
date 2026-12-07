@@ -5,6 +5,16 @@ detailed designs live in [notes/](notes/).
 
 ## Next (v1.1 candidates)
 
+### v2 deploy: SalishSeaCast bottom-layer backfill
+v2's API reads SSC's bottom only from stored `depth = -1` rows, so at the v2 cutover:
+1. Update the PROCESS machine's code first, so new ingests write the -1 rows and the image
+   step renders `bottom.webp` (both ride along with sync).
+2. On the API machine, backfill every year already there:
+   `docker compose -f docker-compose.prod.api.yml --env-file .env.prod.api exec api python -m shared.ssc_schema`
+   (hourly a day at a time, daily a month at a time; rerunnable, `--start` resumes; dev took
+   ~20 s per hourly day and ~15 s per daily month, ~1 h for 2007 onward). Until it finishes, "bottom" has no data for the dates it hasn't reached.
+3. Historic hourly `bottom.webp` tiles aren't regenerated: `/png` renders them on demand from the rows.
+
 ### LiveOcean in v2
 Served end to end: pipeline (`process/LO/`), every model endpoint, and the frontend's Model menu
 across all panes. Scheduled by `lo-scheduler` (`LO/flows.py`). Still to do: the production backfill and sync, and filling the other nine variables (locally only temperature

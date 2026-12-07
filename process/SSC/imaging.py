@@ -122,9 +122,11 @@ def image_variable(
             if not isinstance(exc.code, list) and exc.code not in (0, None):
                 raise RuntimeError(f'nc2tile exited with code {exc.code}') from exc
 
-        # Process companion bottom-layer file if present
-        bottom_src = _bottom_nc_path(src)
-        if not surface_only and os.path.exists(bottom_src):
+        # bottom.webp, from a temporary companion NC of each column's deepest
+        # value. Non-fatal: the API renders a missing one from the -1 rows.
+        if not surface_only:
+            import extract_bottom
+            bottom_src = _bottom_nc_path(src)
             bottom_args = [
                 '--data', bottom_src, '--vars', variable,
                 '--precision', str(precision),
@@ -133,10 +135,16 @@ def image_variable(
             if workers is not None:
                 bottom_args += ['--workers', str(int(workers))]
             try:
-                nc2tile.main(bottom_args)
+                if extract_bottom.process_file(src, var=variable, overwrite=True):
+                    nc2tile.main(bottom_args)
+                else:
+                    logger.warning('Bottom layer extraction failed for %s (non-fatal)', src)
             except SystemExit as exc:
                 if not isinstance(exc.code, list) and exc.code not in (0, None):
                     logger.warning('nc2tile failed for bottom layer %s (non-fatal)', bottom_src)
+            finally:
+                if os.path.exists(bottom_src):
+                    os.remove(bottom_src)
 
         mark_success(client, date_val, variable, STATUS_SUCCESS_IMAGE,
                      nc_path=src, attempts=attempts + 1)
