@@ -48,3 +48,25 @@ def test_glider_profile_reads_the_nearest_profile_and_argo_tables(monkeypatch):
     assert out["profile"] == 41 and out["depth"] == [0.5, 2.0] and out["model"] is None
     assert all("argo_profile_values" in q for q, _ in client.queries)
     assert client.queries[1][1]["p"] == 41
+
+
+def test_levels_to_rows_interpolates_and_stops_at_seafloor():
+    import numpy as np
+    from gliders import _levels_to_rows
+
+    levels = [0.5, 10.0, 20.0, 50.0]
+    # Column 0 reaches 20 m (the 50 m level is below its seafloor); column 1 has no model.
+    values = np.array([[10.0, np.nan], [8.0, np.nan], [6.0, np.nan], [np.nan, np.nan]])
+    out = _levels_to_rows(levels, values, [0.0, 5.0, 15.0, 20.0, 30.0])
+    assert out[:, 0].tolist()[:4] == [10.0, 10.0 - 2 * 4.5 / 9.5, 7.0, 6.0]
+    assert np.isnan(out[4, 0]) and np.isnan(out[:, 1]).all()
+
+
+def test_levels_to_rows_reaches_the_seafloor_through_the_bottom_value():
+    import numpy as np
+    from gliders import _levels_to_rows
+
+    # The 100 m level is under this 80 m seafloor: the bottom value carries the column to 80 m.
+    values = np.array([[10.0], [6.0], [np.nan]])
+    out = _levels_to_rows([0.0, 50.0, 100.0], values, [40.0, 65.0, 80.0, 90.0], [(80.0, 5.0)])
+    assert out[:3, 0].tolist() == [6.8, 5.5, 5.0] and np.isnan(out[3, 0])

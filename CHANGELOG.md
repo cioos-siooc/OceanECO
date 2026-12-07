@@ -10,6 +10,11 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Glider and Argo comparison**: the Comparison pane now opens for a selected glider or Argo float,
+  stacking the model's section, the observed section and model − observation on one shared zoom
+  (track and depth; the difference on a blue-white-red scale), with the bias by depth (±1 SD) and bias, r, RMSE and n over the zoomed window
+  beside them, and a CSV of the matched cells. Picking another glider while comparing stays on
+  Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 - **SalishSeaCast bottom layer**: SSC now stores its bottom as `depth = -1` rows (each cell's
   deepest value per variable), like LiveOcean, and the image step renders `bottom.webp` again.
   "Bottom" is back in SSC's depth list, and daily/monthly bottom maps render on demand. Ingest
@@ -102,6 +107,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Glider section zoom**: a second wheel-zoom on Explore's Glider section could set an inverted
+  window (end before start), blanking the section and the map highlight; the window is now read
+  from the zoom state instead of converted pixels.
 - A profiler's overlay in hourly bins was invisible: its few casts a day are lone points
   between empty bins, which a line draws nothing through. They now show as dots.
 - Point snapshot cards no longer clip the sensor value against the card border: card rows grow to fit both values instead of squeezing to 44 px.

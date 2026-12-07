@@ -25,14 +25,14 @@ import { useMainStore } from '../stores/main'
 
 const mainStore = useMainStore()
 
-const hasSensor = computed(() => !!mainStore.selectedSensor?.id)
+const hasSensor = computed(() => !!mainStore.selectedSensor?.id || !!mainStore.selectedGliderId)
 
 const tabs = computed(() => [
   { value: 'explore' as const, label: 'Explore', disabled: false, title: 'The clicked point over time' },
   { value: 'crossSection' as const, label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
   { value: 'area' as const, label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
   { value: 'analysis' as const, label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
-  { value: 'comparison' as const, label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the sensor' : 'Select a sensor first' },
+  { value: 'comparison' as const, label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the selected observations' : 'Select a sensor, glider or Argo float first' },
 ])
 </script>
 

@@ -38,6 +38,9 @@ export const chart = {
     // Model − obs residual fill: over- vs underestimate, kept off the model/sensor hues.
     residualOver: '#e3a35b',
     residualUnder: '#9b8ce0',
+    // Model − obs section cells, underestimate → 0 → overestimate: the usual blue-white-red
+    // diverging scale (ColorBrewer RdBu), model too cold in blue, too warm in red.
+    residualRamp: ['#2166ac', '#67a9cf', '#f7f7f7', '#ef8a62', '#b2182b'],
     // Climatology is model-derived, so a darker, muted shade of the model red.
     clim: '#b5615f',
     // Daytime stretches on hourly charts (v1's warm tint).

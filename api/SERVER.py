@@ -297,13 +297,16 @@ class gliderSectionRequest(BaseModel):
     # Profile-number window (inclusive); the whole deployment when omitted.
     start: Optional[int] = None
     end: Optional[int] = None
+    # Model to sample at every column (`model`, rows x columns like `values`);
+    # omit for the section alone. `model` is null (with `modelError`) where it has none.
+    source: Optional[str] = None
 
 @app.post("/gliderSection")
 async def get_glider_section(request: gliderSectionRequest, http: Request):
     """One variable of one glider deployment (or a window of it) as an averaged depth x profile grid."""
     try:
         section = await run_in_threadpool(extract_glider_section, request.deployment, request.var,
-                                          request.start, request.end)
+                                          request.start, request.end, request.source)
         return _gzip_json(http, section)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

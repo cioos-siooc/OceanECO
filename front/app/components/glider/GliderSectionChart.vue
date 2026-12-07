@@ -39,7 +39,7 @@ export type SectionLayer = {
   values: (number | null)[][]     // [row][column], in the display unit `rgbFn` takes
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   overview: SectionLayer
   detail?: SectionLayer | null
   /** First and last profile number of the deployment. */
@@ -52,15 +52,21 @@ const props = defineProps<{
   tooltipFormatter: (layer: SectionLayer, col: number, row: number, value: number | null) => string
   label?: string
   marks?: { profile: number, color: string }[]
-}>()
+  /** False: no x labels or slider, for a panel stacked over another that has them. */
+  xAxis?: boolean
+  /** Depth window [top, bottom] as fractions of the depth axis, for stacked panels that zoom together (see `depth`). */
+  depthWindow?: [number, number] | null
+}>(), { detail: null, label: '', marks: () => [], xAxis: true, depthWindow: null })
 
 const emit = defineEmits<{
   range: [range: [number, number] | null]
   pick: [profile: number, add: boolean]
   hover: [cell: { layer: SectionLayer, col: number } | null]
+  depth: [window: [number, number]]
 }>()
 
-const GRID = { left: 44, right: 26, top: 6, bottom: 44 }
+const GRID = { left: 44, right: 26, top: 6, bottom: props.xAxis ? 44 : 6 }
+const Y_SLIDER = 2
 const X_SLIDER = 0
 const RANGE_EMIT_MS = 250
 
@@ -125,14 +131,17 @@ function rowAt(frac: number): number {
   return r >= 0 && r < props.overview.depths.length ? r : -1
 }
 
-/** Visible axis windows: [x0, x1] in profile numbers, [y0, y1] in depth fraction. */
+/**
+ * Visible axis windows: [x0, x1] in profile numbers, [y0, y1] in depth fraction.
+ * Read off the dataZoom state: converting the plot's edge pixels gave a wrong
+ * (negative) x window once the depth axis was zoomed too.
+ */
 function visible() {
-  const el = chartRef.value!
-  const xa = chart!.convertFromPixel({ xAxisIndex: 0 }, GRID.left) as number
-  const xb = chart!.convertFromPixel({ xAxisIndex: 0 }, el.clientWidth - GRID.right) as number
-  const ya = chart!.convertFromPixel({ yAxisIndex: 0 }, GRID.top) as number
-  const yb = chart!.convertFromPixel({ yAxisIndex: 0 }, el.clientHeight - GRID.bottom) as number
-  return { x: [xa, xb] as const, y: [ya, yb] as const }
+  const dz = (chart!.getOption() as { dataZoom: { startValue: number, endValue: number }[] }).dataZoom
+  return {
+    x: [dz[X_SLIDER]!.startValue, dz[X_SLIDER]!.endValue] as const,
+    y: [dz[Y_SLIDER]!.startValue, dz[Y_SLIDER]!.endValue] as const,
+  }
 }
 
 function paint() {
@@ -179,9 +188,14 @@ function currentRange(): [number, number] | null {
   return lo <= props.extent[0] && hi >= props.extent[1] ? null : [lo, hi]
 }
 
+let depthEmitted = ''
+const depthKey = (w: readonly [number, number]) => `${w[0].toFixed(4)},${w[1].toFixed(4)}`
+
 function onZoom() {
   schedulePaint()
   tip.value = null
+  const y = visible().y
+  if (depthKey(y) !== depthEmitted) { depthEmitted = depthKey(y); emit('depth', [y[0], y[1]]) }
   clearTimeout(emitTimer)
   emitTimer = setTimeout(() => {
     const r = currentRange()
@@ -200,6 +214,12 @@ watch(() => props.range, (r) => {
     type: 'dataZoom', dataZoomIndex: X_SLIDER,
     startValue: r ? r[0] : props.extent[0], endValue: r ? r[1] + 1 : props.extent[1] + 1,
   })
+})
+
+watch(() => props.depthWindow, (w) => {
+  if (!chart || !w || depthKey(w) === depthEmitted) return
+  depthEmitted = depthKey(w)
+  chart.dispatchAction({ type: 'dataZoom', dataZoomIndex: Y_SLIDER, start: w[0] * 100, end: w[1] * 100 })
 })
 
 watch(() => props.marks, () => chart?.setOption({ series: [{ markLine: markLine() }] }), { deep: true })
@@ -279,7 +299,7 @@ function option(): echarts.EChartsOption {
       axisLine: { lineStyle: { color: 'rgba(255,255,255,0.25)' } },
       axisTick: { show: false },
       splitLine: { show: false },
-      axisLabel: { fontSize: 9.5, color: 'rgba(255,255,255,0.4)', hideOverlap: true, formatter: (v: number) => props.xLabel(v) },
+      axisLabel: { show: props.xAxis, fontSize: 9.5, color: 'rgba(255,255,255,0.4)', hideOverlap: true, formatter: (v: number) => props.xLabel(v) },
     },
     yAxis: {
       type: 'value', min: 0, max: 1, inverse: true,
@@ -291,13 +311,15 @@ function option(): echarts.EChartsOption {
     dataZoom: [
       // X_SLIDER first: the `range` watcher dispatches to it by index.
       {
-        type: 'slider', xAxisIndex: 0, filterMode: 'none', bottom: 4, height: 14,
+        type: 'slider', show: props.xAxis, xAxisIndex: 0, filterMode: 'none', bottom: 4, height: 14,
         startValue: props.range ? props.range[0] : p0, endValue: props.range ? props.range[1] + 1 : p1 + 1,
         minValueSpan: 4, showDetail: 'auto', labelFormatter: (v: number) => props.xLabel(v),
       },
       { type: 'inside', xAxisIndex: 0, filterMode: 'none', minValueSpan: 4, zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
+      // Y_SLIDER: the `depthWindow` watcher dispatches to it by index.
       {
-        type: 'slider', yAxisIndex: 0, filterMode: 'none', right: 4, width: 14, start: 0, end: 100,
+        type: 'slider', yAxisIndex: 0, filterMode: 'none', right: 4, width: 14,
+        start: (props.depthWindow?.[0] ?? 0) * 100, end: (props.depthWindow?.[1] ?? 1) * 100,
         showDetail: 'auto', labelFormatter: depthLabel,
       },
       // Shift + wheel zooms depth; the plain wheel is for the track.
@@ -366,7 +388,7 @@ onBeforeUnmount(() => {
 }
 
 .gsc-label {
-  position: absolute; top: 5px; left: 7px;
+  position: absolute; top: 9px; left: 48px;
   font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
   color: #eef3f7; background: rgba(11, 17, 22, 0.55);
   padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 2;

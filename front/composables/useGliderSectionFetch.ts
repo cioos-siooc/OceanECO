@@ -20,18 +20,22 @@ export type GliderSectionResponse = {
     distanceKm: number[];           // from the start of the deployment
     depths: number[];               // row centres (metres), ascending, evenly spaced; the same for every window
     values: (number | null)[][];    // [row][column], canonical unit
+    // Only when fetched with a `source`: the model at each column, on the same
+    // rows (empty below the model's seafloor), or null with `modelError`.
+    model?: (number | null)[][] | null;
+    modelError?: { code: string; message: string } | null;
 };
 
 // A live deployment's file is re-harvested every few hours; 10 min keeps the
 // Explore section and the map curtain on one request without going stale.
 const cache = createRequestCache<GliderSectionResponse>(600_000);
 
-/** POSTs to /gliderSection: the whole deployment, or `range` ([first, last] profile number). */
-export function fetchGliderSection(deployment: string, variable: string, range?: [number, number] | null): Promise<GliderSectionResponse> {
+/** POSTs to /gliderSection: the whole deployment, or `range` ([first, last] profile number); with `source`, the model at each column too. */
+export function fetchGliderSection(deployment: string, variable: string, range?: [number, number] | null, source?: string | null): Promise<GliderSectionResponse> {
     const apiBaseUrl = useRuntimeConfig().public.apiBaseUrl;
-    return cache.fetch(`${deployment}|${variable}|${range?.join('-') ?? ''}`, async () => {
+    return cache.fetch(`${deployment}|${variable}|${range?.join('-') ?? ''}|${source ?? ''}`, async () => {
         const response = await axios.post(`${apiBaseUrl}/gliderSection`, {
-            deployment, var: variable, ...(range ? { start: range[0], end: range[1] } : {}),
+            deployment, var: variable, ...(range ? { start: range[0], end: range[1] } : {}), ...(source ? { source } : {}),
         });
         return response.data;
     });
@@ -46,7 +50,8 @@ export function sectionInPeriod(s: GliderSectionResponse, period: ResolvedObsFil
     if (!period.active) return s;
     const keep = s.time.map((t, i) => matchesTime(period, Date.parse(t), s.lat[i], s.lon[i]));
     if (keep.every(Boolean)) return s;
-    return { ...s, values: s.values.map(row => row.map((v, c) => (keep[c] ? v : null))) };
+    const blank = (grid: (number | null)[][]) => grid.map(row => row.map((v, c) => (keep[c] ? v : null)));
+    return { ...s, values: blank(s.values), ...(s.model ? { model: blank(s.model) } : {}) };
 }
 
 /** One profile of one variable at full resolution, as `/gliderProfile` returns it. */

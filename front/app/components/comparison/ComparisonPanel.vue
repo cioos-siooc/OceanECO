@@ -1,5 +1,10 @@
 <template>
   <div class="flex flex-col h-full p-3" style="overflow:hidden;">
+    <!-- A glider or Argo float: its section against the model's, shared with Explore's Glider view. -->
+    <GliderSection v-if="mainStore.selectedGliderId" compare :active="active">
+      <template #actions><DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" /></template>
+    </GliderSection>
+    <template v-else>
     <div class="flex items-center mb-2 shrink-0" style="gap:8px; flex-wrap:wrap;">
       <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
       <SegmentedControl v-if="activeTab !== 'sections'" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
@@ -13,7 +18,7 @@
 
     <div v-if="!sensorInfo" class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
       <UIcon name="i-mdi-compare-horizontal" class="size-[56px] text-gray-500" />
-      <div class="text-gray-500 mt-2">Select a sensor on the map to compare it against the model.</div>
+      <div class="text-gray-500 mt-2">Select a sensor, glider or Argo float on the map to compare it against the model.</div>
     </div>
 
     <div v-else class="grow" style="min-height:0; overflow:hidden;">
@@ -53,6 +58,7 @@ class="adv-sidebar p-3 flex flex-col"
       </div>
     </div>
     <SensorInfoDialog v-model:open="showSensorInfo" :sensor="sensorInfo" />
+    </template>
   </div>
 </template>
 
@@ -74,6 +80,7 @@ import {
 } from '~~/composables/useComparisonFetch'
 import SensorComparison from '../sensorComparison.vue'
 import ComparisonSections from './ComparisonSections.vue'
+import GliderSection from '../glider/GliderSection.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SensorInfoDialog from '../SensorInfoDialog.vue'

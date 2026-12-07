@@ -675,7 +675,8 @@ export const useMainStore = defineStore('main', {
                 if (this.gliders.find(g => g.id === id)?.kind === 'argo') this.showArgoLayer = true;
                 else this.showGliderLayer = true;
                 this.setExploreView('glider');
-                if (this.activeBottomTab !== 'explore') this.setActiveBottomTab('explore');
+                // Comparing already: another pick is compared in place.
+                if (this.activeBottomTab !== 'explore' && this.activeBottomTab !== 'comparison') this.setActiveBottomTab('explore');
             }
             else if (this.exploreView === 'glider') this.setExploreView('series');
         },

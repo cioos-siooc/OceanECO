@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import time
+from datetime import datetime, timezone
 from bisect import bisect_left, bisect_right
 
 import numpy as np
@@ -267,8 +268,94 @@ def glider_profile(deployment_id: str, profile: int, var: str, source: str | Non
     return out
 
 
+def _levels_to_rows(levels: list[float], values: np.ndarray, depths: list[float],
+                    bottom: list[tuple[float, float] | None] | None = None) -> np.ndarray:
+    """Model `values` (levels x columns) interpolated onto the section's depth
+    rows. A row above the shallowest level with data takes that level. With a
+    column's `bottom` (seafloor depth, value), rows down to the seafloor
+    interpolate to it; without, rows below the deepest level with data stay empty."""
+    lv, rows = np.asarray(levels, float), np.asarray(depths, float)
+    out = np.full((len(rows), values.shape[1]), np.nan)
+    for c in range(values.shape[1]):
+        ok = ~np.isnan(values[:, c])
+        zs, vs = list(lv[ok]), list(values[ok, c])
+        b = bottom[c] if bottom else None
+        if b and (not zs or b[0] > zs[-1]):
+            zs.append(b[0]); vs.append(b[1])
+        if zs:
+            inside = rows <= zs[-1]
+            out[inside, c] = np.interp(rows[inside], zs, vs)
+    return out
+
+
+def _section_model(source: str, var: str, times: list, lats: list[float], lons: list[float],
+                   depths: list[float]) -> tuple[list | None, dict | None]:
+    """(values, error): the model at each section column (rows x columns, like the
+    section's own `values`): the nearest grid cell's profile at the model output
+    nearest the column's time, else that day's mean; or why there is none.
+
+    Where the grid stores each cell's seafloor depth (`h`, LiveOcean's), the
+    bottom row (depth -1) is placed there: LiveOcean's levels are 50 m apart and
+    more on the shelf, which would otherwise leave the bottom tens of metres empty."""
+    import shared.grid_lookup as grid_lookup
+    from modules.extractTimeseries import BOTTOM_DEPTH, DAILY_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, SOURCES, _get_depth_levels
+    from modules.obs_area import MODEL_MAX_DEG, _model_values  # obs_area imports this module
+
+    src = SOURCES.get(source)
+    if not src or var not in src["variables"]:
+        return None, {"code": "not_modelled", "message": "This variable isn't modelled."}
+    grid_table = GRID_TABLE_BY_SOURCE[source]
+    tree, gx, gy = grid_lookup._build_kdtree(grid_table)
+    dist, idx = tree.query(np.column_stack((lons, lats)))
+    cols = [c for c, d in enumerate(dist) if d <= MODEL_MAX_DEG[source]]
+    if not cols:
+        return None, {"code": "outside_model_domain", "message": f"This track is outside the {src['label']} model domain."}
+
+    client = get_ch_client()
+    try:
+        levels = _get_depth_levels(client, DAILY_TABLE_BY_SOURCE[source])
+        # Down to the first level past the deepest row, so the last rows interpolate.
+        deep = next((i for i, lv in enumerate(levels) if lv >= depths[-1]), len(levels) - 1)
+        levels = levels[:deep + 1]
+        seafloor: dict[int, float] = {}
+        if client.query("SELECT count() FROM system.columns WHERE database = currentDatabase() "
+                        "AND table = {t:String} AND name = 'h'", parameters={"t": grid_table}).first_row[0]:
+            cell = {c: (int(gx[idx[c]]), int(gy[idx[c]])) for c in cols}
+            h = {(int(x), int(y)): float(v) for x, y, v in client.query(
+                f"SELECT gridX, gridY, h FROM {grid_table} WHERE (gridX, gridY) IN {{cells:Array(Tuple(UInt16, UInt16))}}",
+                parameters={"cells": list(set(cell.values()))}).result_rows}
+            seafloor = {c: h[xy] for c, xy in cell.items() if xy in h}
+        step, offset = src["step_hours"] * 3600, src.get("step_offset_minutes", 0) * 60
+        rows = []
+        for c in cols:
+            # The model output nearest the column's time; _model_values reads it by its hour.
+            t = times[c].replace(tzinfo=timezone.utc) if times[c].tzinfo is None else times[c]
+            snapped = datetime.fromtimestamp(round((t.timestamp() - offset) / step) * step + offset, timezone.utc)
+            snapped = snapped.replace(tzinfo=None)
+            rows += [(c, snapped, None, None, None, None, None, lats[c], lons[c], lv)
+                     for lv in levels + ([BOTTOM_DEPTH] if c in seafloor else [])]
+        found = _model_values(client, source, var, "hour", rows)
+    finally:
+        client.close()
+
+    grid = np.full((len(levels), len(times)), np.nan)
+    bottom: list[tuple[float, float] | None] = [None] * len(times)
+    for (c, *_rest, lv), v in zip(rows, found):
+        if v is None:
+            continue
+        if lv == BOTTOM_DEPTH:
+            bottom[c] = (seafloor[c], v)
+        else:
+            grid[levels.index(lv), c] = v
+    if np.isnan(grid).all() and not any(bottom):
+        return None, {"code": "no_model_time", "message": f"{src['label']} has no data for these dates."}
+    out = _levels_to_rows(levels, grid, depths, bottom)
+    return [[None if math.isnan(v) else round(float(v), 4) for v in row] for row in out], None
+
+
 def extract_glider_section(deployment_id: str, var: str,
-                           start: int | None = None, end: int | None = None) -> dict:
+                           start: int | None = None, end: int | None = None,
+                           source: str | None = None) -> dict:
     """One variable of one deployment as a depth x column grid.
 
     `start`/`end` bound the window by profile number (inclusive); without them
@@ -349,7 +436,8 @@ def extract_glider_section(deployment_id: str, var: str,
         _fill_vertical_gaps(grid)
 
     mids = [(a + min(a + per_col, i1) - 1) // 2 for a in col_starts]
-    return {
+    depths = [round(float(d_min) + r * step + (per_row - 1) * native / 2, 2) for r in range(n_rows)]
+    out = {
         "deployment": deployment_id,
         "var": var,
         "extent": [profiles[0], profiles[-1]],
@@ -360,6 +448,10 @@ def extract_glider_section(deployment_id: str, var: str,
         "lat": [round(meta[m][2], 5) for m in mids],
         "lon": [round(meta[m][3], 5) for m in mids],
         "distanceKm": [round(dist[m], 2) for m in mids],
-        "depths": [round(float(d_min) + r * step + (per_row - 1) * native / 2, 2) for r in range(n_rows)],
+        "depths": depths,
         "values": [[None if math.isnan(v) else round(float(v), 4) for v in row] for row in grid],
     }
+    if source:
+        out["model"], out["modelError"] = _section_model(
+            source, var, [meta[m][1] for m in mids], out["lat"], out["lon"], depths)
+    return out
