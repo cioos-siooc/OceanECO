@@ -13,7 +13,8 @@
     <template v-else>
       <div class="flex items-center flex-wrap mb-2" style="gap:8px;">
         <USelect v-model="variable" :items="variableItems" size="xs" class="w-44" aria-label="Variable" />
-        <label class="area-field" title="One depth range for every area">
+        <UTooltip text="One depth range for every area">
+          <label class="area-field">
           <span>Depth</span>
           <UInputNumber
 :model-value="areas[0]!.depthMin" :min="0" :max="12000" :step="5" size="xs" class="w-22"
@@ -24,24 +25,29 @@
             aria-label="Depth to (m)" @update:model-value="(v) => mainStore.setObsAreaDepth(areas[0]!.depthMin, v ?? areas[0]!.depthMax)" />
           <span class="text-muted">m</span>
         </label>
+        </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <USelect v-model="bin" :items="binItems" size="xs" class="w-28" aria-label="Time bin" />
-        <UButton
-v-if="hasModel" size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
-          :title="`${sourceLabel()} sampled where, when and at the depths each observation was taken`"
+        <UTooltip v-if="hasModel" :text="`${sourceLabel()} sampled where, when and at the depths each observation was taken`">
+          <UButton
+size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
           @click="showModel = !showModel">Model</UButton>
+        </UTooltip>
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
-        <UButton
+        <UTooltip text="Show the seafloor around the circle when the map is tilted">
+          <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
-          :aria-pressed="mainStore.showSeafloor" title="Show the seafloor around the circle when the map is tilted"
+          :aria-pressed="mainStore.showSeafloor"
           @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
-        <UButton
+        </UTooltip>
+        <UTooltip :text="areas.length >= MAX_OBS_AREAS ? `Up to ${MAX_OBS_AREAS} areas` : 'Press and drag on the map for another circle to compare'">
+          <span class="inline-flex"><UButton
 variant="subtle" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="areas.length >= MAX_OBS_AREAS"
-          :title="areas.length >= MAX_OBS_AREAS ? `Up to ${MAX_OBS_AREAS} areas` : 'Press and drag on the map for another circle to compare'"
           @click="mainStore.requestObsAreaRedraw()">
           Add area
-        </UButton>
+        </UButton></span>
+        </UTooltip>
         <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
       </div>
 
@@ -64,22 +70,27 @@ variant="subtle" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="a
                 @update:model-value="(v) => mainStore.setObsArea(i, { ...a, radiusKm: v ?? a.radiusKm })" />
               <span class="text-muted">km</span>
             </label>
-            <span
-class="area-row__sources" title="Only what the map shows: layer toggles, sensor filters and the observation period apply">
+            <UTooltip text="Only what the map shows: layer toggles, sensor filters and the observation period apply">
+              <span
+class="area-row__sources">
               {{ sourcesLabel(i) }}<template v-if="shown[i]?.castsTruncated"> (casts: latest {{ castCount(i).toLocaleString('en-CA') }} of {{ shown[i]!.castsTotal.toLocaleString('en-CA') }})</template>
             </span>
+            </UTooltip>
             <div class="grow" />
-            <UButton
+            <UTooltip text="Tilt the map to see this box and its observations in 3D (or flatten it)">
+              <UButton
 size="xs" variant="outline" color="neutral" :class="tilted && mainStore.obsAreaFocus === i ? 'oe-on' : ''"
-              :aria-pressed="tilted && mainStore.obsAreaFocus === i"
-              title="Tilt the map to see this box and its observations in 3D (or flatten it)" @click="tilt(i)">3D</UButton>
-            <UButton
-size="xs" variant="ghost" color="neutral" icon="i-mdi-circle-outline"
-              title="Press and drag on the map to redraw this circle" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
+              :aria-pressed="tilted && mainStore.obsAreaFocus === i" @click="tilt(i)">3D</UButton>
+            </UTooltip>
+            <UTooltip text="Press and drag on the map to redraw this circle">
+              <UButton
+size="xs" variant="ghost" color="neutral" icon="i-mdi-circle-outline" label="Redraw" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
               @click="mainStore.requestObsAreaRedraw(i)" />
-            <UButton
-size="xs" variant="ghost" color="neutral" icon="i-mdi-close"
-              title="Remove this area" :aria-label="`Remove area ${AREA_LETTERS[i]}`" @click="mainStore.setObsArea(i, null)" />
+            </UTooltip>
+            <UTooltip text="Remove this area">
+              <UButton
+size="xs" variant="ghost" color="neutral" icon="i-mdi-close" :aria-label="`Remove area ${AREA_LETTERS[i]}`" @click="mainStore.setObsArea(i, null)" />
+            </UTooltip>
           </div>
           <div class="area-chart-wrap">
             <div :ref="setChartEl(i)" class="area-chart" />

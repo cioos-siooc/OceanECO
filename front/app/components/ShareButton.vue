@@ -1,15 +1,16 @@
 <template>
   <UPopover v-model:open="open" :content="{ side: 'bottom', align: 'end' }">
-    <UButton
-      variant="ghost"
-      color="neutral"
-      :size="label ? 'xs' : undefined"
-      icon="i-mdi-share-variant"
-      class="shrink-0"
-      title="Share this view"
-      :aria-label="label ?? 'Share this view'"
-      @click="build"
-    >{{ label }}</UButton>
+    <UTooltip text="Share this view">
+      <UButton
+        variant="ghost"
+        color="neutral"
+        :size="label ? 'xs' : undefined"
+        icon="i-mdi-share-variant"
+        class="shrink-0"
+        :aria-label="label ?? 'Share this view'"
+        @click="build"
+      >{{ label }}</UButton>
+    </UTooltip>
 
     <template #content>
       <div class="p-3 w-[420px] flex flex-col gap-2">
@@ -23,13 +24,15 @@
             :ui="{ base: 'font-mono text-xs' }"
             @focus="selectAll"
           />
-          <UButton
-            :icon="copied ? 'i-mdi-check' : 'i-mdi-content-copy'"
-            :color="copied ? 'success' : 'primary'"
-            :disabled="!url"
-            :title="copied ? 'Copied' : 'Copy link'"
-            @click="copy"
-          />
+          <UTooltip :text="copied ? 'Copied' : 'Copy link'">
+            <UButton
+              :icon="copied ? 'i-mdi-check' : 'i-mdi-content-copy'"
+              :color="copied ? 'success' : 'primary'"
+              :disabled="!url"
+              :aria-label="copied ? 'Copied' : 'Copy link'"
+              @click="copy"
+            />
+          </UTooltip>
         </div>
         <div class="text-xs text-muted">
           Opens the dashboard exactly as you have it now — variable, depth, time and colour

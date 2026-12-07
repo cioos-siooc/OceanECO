@@ -12,12 +12,14 @@
     </div>
 
     <div class="swatch-grid">
-      <button
-v-for="base in filteredBases" :key="base" type="button" class="swatch-cell"
-        :class="{ 'swatch-cell--selected': base === selectedBase }" :title="base" @click="selectBase(base)">
-        <div class="swatch-preview" :style="swatchStyle(base)"/>
-        <span class="swatch-name">{{ base }}</span>
-      </button>
+      <UTooltip v-for="base in filteredBases" :key="base" :text="base">
+        <button
+type="button" class="swatch-cell"
+          :class="{ 'swatch-cell--selected': base === selectedBase }" @click="selectBase(base)">
+          <div class="swatch-preview" :style="swatchStyle(base)"/>
+          <span class="swatch-name">{{ base }}</span>
+        </button>
+      </UTooltip>
       <div v-if="filteredBases.length === 0" class="swatch-empty">No palettes match "{{ paletteSearch }}"</div>
     </div>
   </div>

@@ -19,7 +19,9 @@
     <div class="readout__head">Map layer · {{ sourceLabel() }}</div>
     <div class="readout__grid oe-tnum">
       <span class="k">Field</span><span>{{ variableLabel(selectedVariable.var) }}</span>
-      <span class="k">Time</span><span>{{ formattedDt }}<span v-if="forecast" class="readout__fc" title="Forecast: a model prediction for a time still to come">forecast</span></span>
+      <span class="k">Time</span><span>{{ formattedDt }}<UTooltip v-if="forecast" text="Forecast: a model prediction for a time still to come">
+        <span class="readout__fc">forecast</span>
+      </UTooltip></span>
       <span class="k">Depth</span><span>{{ selectedVariable.depth }}{{ selectedVariable.depth && !isNaN(Number(selectedVariable.depth)) ? ' m' : '' }}</span>
       <!-- The layer is as empty as the chart at a point the model does not
            reach; saying so here stops the depth above from looking like a

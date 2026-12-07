@@ -19,7 +19,9 @@
       <template v-for="(c, i) in conds" :key="i">
         <div v-if="i > 0" class="ctrl-label text-center">and</div>
         <div class="flex items-center mb-1" style="gap:4px;">
-          <div v-if="i === 0" class="font-medium truncate grow" :title="'The map\'s variable'">{{ variableLabel(c.variable) }}</div>
+          <UTooltip v-if="i === 0" :text="'The map\'s variable'">
+            <div class="font-medium truncate grow">{{ variableLabel(c.variable) }}</div>
+          </UTooltip>
           <USelectMenu
 v-else :model-value="c.variable" :items="variableChoices(i)" label-key="name" value-key="id" size="xs"
             class="grow min-w-0" :aria-label="`Variable ${i + 1}`" @update:model-value="(v: string) => setCond(i, { variable: v })" />
@@ -41,14 +43,17 @@ v-if="c.mode === 'fixed'" :model-value="c.fixed" type="number" size="xs" class="
         <UAlert v-if="i > 0 && extraError[c.variable]" color="error" variant="subtle" class="mb-1 shrink-0" :description="extraError[c.variable]" />
         <div class="mb-2" />
       </template>
-      <UButton
-v-if="conds.length < MAX_CONDITIONS" variant="soft" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
+      <UTooltip v-if="conds.length < MAX_CONDITIONS" :text="variableChoices(-1).length ? 'Compound events: every condition must hold on the same day' : 'No other variable at this source'">
+        <span class="inline-flex w-full"><UButton
+variant="soft" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
         label="Add variable" :disabled="!variableChoices(-1).length"
-        :title="variableChoices(-1).length ? 'Compound events: every condition must hold on the same day' : 'No other variable at this source'"
-        @click="addCond" />
+        @click="addCond" /></span>
+      </UTooltip>
 
       <template v-if="conds.some(c => c.mode === 'percentile')">
-        <div class="ctrl-label" title="10 means the 90th percentile above, the 10th below">Percentile tail (%)</div>
+        <UTooltip text="10 means the 90th percentile above, the 10th below">
+          <div class="ctrl-label">Percentile tail (%)</div>
+        </UTooltip>
         <UInput v-model.number="tailPct" type="number" class="mb-3" min="0.1" max="50" step="any" />
         <div class="ctrl-label">Baseline window (± days)</div>
         <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />

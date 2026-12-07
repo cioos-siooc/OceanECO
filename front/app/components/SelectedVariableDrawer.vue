@@ -4,7 +4,7 @@ v-show="isOpen" class="p-2 absolute right-0 top-0 h-full w-[300px] overflow-y-au
         style="z-index:999;">
         <!-- A selected ship cast takes the drawer over: it is a vertical profile
              too, and the model's own one is overlaid on it there. -->
-        <CastProfile v-if="castMode" class="h-full" @close="mainStore.selectCast(null)" />
+        <CastProfile v-if="castMode" class="h-full" />
         <!-- So does a glider or Argo float: its profiles are picked from its section. -->
         <GliderProfiles v-else-if="gliderMode" class="h-full" />
 

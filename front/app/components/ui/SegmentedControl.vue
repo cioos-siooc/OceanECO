@@ -6,14 +6,12 @@
     class="inline-flex isolate"
     :class="[block && 'flex w-full', wrap && 'flex-wrap gap-1']"
   >
-    <UButton
-      v-for="(item, i) in items"
-      :key="String(item.value)"
+    <UTooltip v-for="(item, i) in items" :key="String(item.value)" :text="item.title" :disabled="!item.title">
+      <UButton
       role="radio"
       :aria-checked="item.value === modelValue"
       :tabindex="item.value === modelValue ? 0 : -1"
       :disabled="disabled || item.disabled"
-      :title="item.title ?? item.label"
       :icon="item.icon"
       :size="size"
       color="neutral"
@@ -37,6 +35,7 @@
     >
       {{ item.label }}
     </UButton>
+    </UTooltip>
   </div>
 </template>
 

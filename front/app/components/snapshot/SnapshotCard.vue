@@ -1,22 +1,29 @@
 <template>
-  <button
+  <UTooltip :text="`Show ${label} on the map and chart`">
+    <button
     type="button"
     class="card"
     :class="{ 'card--on': active }"
     :aria-pressed="active"
-    :title="`Show ${label} on the map and chart`"
     @click="$emit('select')"
   >
     <span class="card__name"><b>{{ label }}</b><span v-if="unit">{{ unit }}</span></span>
     <span class="card__vals oe-num">
-      <span class="card__model" :title="`Model at ${modelDepthLabel}`">{{ modelText }}</span>
+      <UTooltip :text="`Model at ${modelDepthLabel}`">
+        <span class="card__model">{{ modelText }}</span>
+      </UTooltip>
       <template v-if="sensorSelected">
-        <span v-if="hasSensor" class="card__sensor" :class="{ 'card__sensor--stale': sensorStale }" :title="sensorTitle">{{ sensorText }}</span>
-        <span v-else class="card__none" title="The selected sensor doesn't measure this">—</span>
+        <UTooltip v-if="hasSensor" :text="sensorTitle">
+          <span class="card__sensor" :class="{ 'card__sensor--stale': sensorStale }">{{ sensorText }}</span>
+        </UTooltip>
+        <UTooltip v-else text="The selected sensor doesn't measure this">
+          <span class="card__none">—</span>
+        </UTooltip>
       </template>
     </span>
     <div ref="chartEl" class="card__plot" />
   </button>
+  </UTooltip>
 </template>
 
 <script setup lang="ts">

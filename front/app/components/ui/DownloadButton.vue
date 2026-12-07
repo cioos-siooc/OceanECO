@@ -2,38 +2,45 @@
   <!-- One control per view, not per chart or table: a tab like Extreme Events shows
        a chart and two tables that are all one query's output, and three separate
        download icons would suggest three unrelated things to download. -->
-  <UDropdownMenu v-if="datasets.length > 1" :items="items" :content="{ align: 'end' }">
-    <UButton
-      :icon="icon"
-      :size="size"
-      :variant="variant"
-      color="neutral"
-      :disabled="!hasRows"
-      :title="hasRows ? 'Download data (CSV)' : 'Nothing to download yet'"
-      :aria-label="label ?? 'Download data as CSV'"
-    >
-      {{ label }}
-    </UButton>
-  </UDropdownMenu>
+  <!-- The span carries the tooltip: a disabled button gets no hover, and
+       "Nothing to download yet" is exactly the disabled case. -->
+  <UTooltip :text="!hasRows ? 'Nothing to download yet' : datasets.length > 1 ? 'Download data (CSV)' : `Download ${datasets[0]?.label ?? 'data'} (CSV)`">
+    <span class="inline-flex" v-bind="$attrs">
+      <UDropdownMenu v-if="datasets.length > 1" :items="items" :content="{ align: 'end' }">
+        <UButton
+          :icon="icon"
+          :size="size"
+          :variant="variant"
+          color="neutral"
+          :disabled="!hasRows"
+          :aria-label="label ?? 'Download data as CSV'"
+        >
+          {{ label }}
+        </UButton>
+      </UDropdownMenu>
 
-  <UButton
-    v-else
-    :icon="icon"
-    :size="size"
-    :variant="variant"
-    color="neutral"
-    :disabled="!hasRows"
-    :title="hasRows ? `Download ${datasets[0]?.label ?? 'data'} (CSV)` : 'Nothing to download yet'"
-    :aria-label="label ?? 'Download data as CSV'"
-    @click="run(datasets[0])"
-  >
-    {{ label }}
-  </UButton>
+      <UButton
+        v-else
+        :icon="icon"
+        :size="size"
+        :variant="variant"
+        color="neutral"
+        :disabled="!hasRows"
+        :aria-label="label ?? 'Download data as CSV'"
+        @click="run(datasets[0])"
+      >
+        {{ label }}
+      </UButton>
+    </span>
+  </UTooltip>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { downloadCsv, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+
+// The root is UTooltip, which renders no element: callers' class goes on the span.
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
   datasets: CsvDataset[]

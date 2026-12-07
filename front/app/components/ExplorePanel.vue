@@ -92,7 +92,9 @@
           <span class="flex items-center">
             <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="-my-1" :disabled="!canPageBack || loading" aria-label="Earlier" @click="pageWindow(-1)" />
             <UPopover v-model:open="dateMenuOpen" arrow :content="{ side: 'bottom' }" :disabled="loading">
-              <button type="button" class="ctx-edit" title="Jump to a date"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ rangeLabel }}</button>
+              <UTooltip text="Jump to a date">
+                <button type="button" class="ctx-edit"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ rangeLabel }}</button>
+              </UTooltip>
               <template #content>
                 <div class="bg-elevated rounded-lg">
                   <UCalendar v-model="pickedCalendarDate" :min-value="minCalendarDate" :max-value="maxCalendarDate" />
@@ -109,7 +111,9 @@
         </template>
         <template #point>
           <CoordinateEntry :points="point ? [point] : null" @apply="goToPoint">
-            <button type="button" class="ctx-edit" title="Go to coordinates"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ pointLabel }}</button>
+            <UTooltip text="Go to coordinates">
+              <button type="button" class="ctx-edit"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ pointLabel }}</button>
+            </UTooltip>
           </CoordinateEntry>
         </template>
       </ChartContextBar>
@@ -140,7 +144,9 @@ ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
             <!-- Scale is the map's; its colorbar is the legend. Only the
                  "no data" convention is specific to this view. -->
             <div class="legend">
-              <span class="swatch-hatch" :title="emptyCellLabel" />
+              <UTooltip :text="emptyCellLabel">
+                <span class="swatch-hatch" />
+              </UTooltip>
               <span class="legend-label">{{ emptyCellLabel }}</span>
             </div>
           </template>

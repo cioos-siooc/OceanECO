@@ -8,7 +8,9 @@
       <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Analysis" />
       <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
       <CoordinateEntry v-if="source === 'model'" :points="mainStore.lastClickedMapPoint ? [mainStore.lastClickedMapPoint] : null" @apply="goToPoint">
-        <button type="button" class="ctx-edit" title="Go to coordinates"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ contextLabel || 'Enter coordinates' }}</button>
+        <UTooltip text="Go to coordinates">
+          <button type="button" class="ctx-edit"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ contextLabel || 'Enter coordinates' }}</button>
+        </UTooltip>
       </CoordinateEntry>
       <UBadge v-else-if="contextLabel" size="sm" color="neutral" variant="subtle" class="rounded-full">{{ contextLabel }}</UBadge>
       <div class="grow" />

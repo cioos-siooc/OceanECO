@@ -2,19 +2,20 @@
   <!-- Top-level views, each a footer pane beside the map. All write the
        `activeBottomTab` the footer reads. -->
   <nav class="app-nav" aria-label="Views">
-    <button
-      v-for="t in tabs"
-      :key="t.value"
-      type="button"
-      class="app-nav__item"
-      :class="{ 'app-nav__item--active': mainStore.activeBottomTab === t.value }"
-      :disabled="t.disabled"
-      :title="t.title"
-      :aria-current="mainStore.activeBottomTab === t.value ? 'page' : undefined"
-      @click="mainStore.setActiveBottomTab(t.value)"
-    >
-      {{ t.label }}
-    </button>
+    <!-- aria-disabled, not disabled: a disabled button gets no hover, so its
+         tooltip (which says why it's unavailable) would never show. -->
+    <UTooltip v-for="t in tabs" :key="t.value" :text="t.title">
+      <button
+        type="button"
+        class="app-nav__item"
+        :class="{ 'app-nav__item--active': mainStore.activeBottomTab === t.value }"
+        :aria-disabled="t.disabled"
+        :aria-current="mainStore.activeBottomTab === t.value ? 'page' : undefined"
+        @click="!t.disabled && mainStore.setActiveBottomTab(t.value)"
+      >
+        {{ t.label }}
+      </button>
+    </UTooltip>
   </nav>
 </template>
 
@@ -53,12 +54,12 @@ const tabs = computed(() => [
   cursor: pointer;
 }
 
-.app-nav__item:hover:not(:disabled) {
+.app-nav__item:hover:not([aria-disabled="true"]) {
   color: var(--ui-text);
 }
 
-.app-nav__item:disabled {
-  /* Readable, not "broken": the title says why it's unavailable. */
+.app-nav__item[aria-disabled="true"] {
+  /* Readable, not "broken": the tooltip says why it's unavailable. */
   color: var(--ui-text-dimmed);
   cursor: not-allowed;
 }

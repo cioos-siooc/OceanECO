@@ -4,17 +4,21 @@
       <!-- Explore's own sub-view switch, passed in so it stays in one place. -->
       <slot name="views" />
       <SegmentedControl v-model="xAxis" :items="xAxisItems" size="xs" aria-label="Horizontal axis" />
-      <UButton
+      <UTooltip text="Tilt the map onto this track to see the section hanging under it, or back to flat">
+        <UButton
 size="xs" variant="outline" color="neutral" :class="tilted ? 'oe-on' : ''"
-        :aria-pressed="tilted" title="Tilt the map onto this track to see the section hanging under it, or back to flat"
+        :aria-pressed="tilted"
         @click="mainStore.toggleGliderTilt()">3D</UButton>
-      <UButton
+      </UTooltip>
+      <UTooltip text="Show the seafloor around the track when the map is tilted">
+        <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
-        :aria-pressed="mainStore.showSeafloor" title="Show the seafloor around the track when the map is tilted"
+        :aria-pressed="mainStore.showSeafloor"
         @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
-      <UButton
-v-if="mainStore.gliderRange" size="xs" variant="ghost" color="neutral" icon="i-mdi-arrow-expand-horizontal"
-        title="Zoom back out to the whole deployment" @click="mainStore.setGliderRange(null)">Whole track</UButton>
+      </UTooltip>
+      <UTooltip v-if="mainStore.gliderRange" text="Zoom back out to the whole deployment">
+        <UButton size="xs" variant="ghost" color="neutral" icon="i-mdi-arrow-expand-horizontal" @click="mainStore.setGliderRange(null)">Whole track</UButton>
+      </UTooltip>
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
       <span v-if="glider" class="range-label oe-tnum">{{ name }} · {{ rangeLabel }}</span>

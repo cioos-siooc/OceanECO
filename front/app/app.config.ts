@@ -14,5 +14,13 @@ export default defineAppConfig({
         color: 'neutral',
       },
     },
+    // Hints are often a sentence or more: wrap them (and honour \n) instead of
+    // the default one-line, truncated 24 px pill.
+    tooltip: {
+      slots: {
+        content: 'h-auto max-w-80',
+        text: 'text-clip whitespace-pre-line',
+      },
+    },
   },
 })

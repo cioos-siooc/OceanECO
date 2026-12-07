@@ -32,12 +32,16 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
       <ChartContextBar :items="contextItems">
         <template #datetime="{ item }">
           <DatetimePicker>
-            <button type="button" class="ctx-edit" title="Jump to a date"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ item.value }}</button>
+            <UTooltip text="Jump to a date">
+              <button type="button" class="ctx-edit"><UIcon name="i-mdi-calendar" class="ctx-edit-icon" />{{ item.value }}</button>
+            </UTooltip>
           </DatetimePicker>
         </template>
         <template #line="{ item }">
           <CoordinateEntry :points="line" multi @apply="setLine">
-            <button type="button" class="ctx-edit" title="Edit the line's points as coordinates"><UIcon name="i-mdi-vector-polyline-edit" class="ctx-edit-icon" />{{ item.value }}</button>
+            <UTooltip text="Edit the line's points as coordinates">
+              <button type="button" class="ctx-edit"><UIcon name="i-mdi-vector-polyline-edit" class="ctx-edit-icon" />{{ item.value }}</button>
+            </UTooltip>
           </CoordinateEntry>
         </template>
       </ChartContextBar>
@@ -70,7 +74,9 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
           <span class="hint-text">Numbered markers match the drawn line's vertices on the map</span>
           <div class="grow" />
           <div class="legend">
-            <span class="swatch-hatch" title="no model data (below seabed)" />
+            <UTooltip text="no model data (below seabed)">
+              <span class="swatch-hatch" />
+            </UTooltip>
             <span class="legend-label">no model data (below seabed)</span>
           </div>
         </div>

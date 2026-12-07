@@ -10,16 +10,20 @@ class="flex items-center px-2 shrink-0"
         <span class="font-medium truncate">{{ chartTitle }}</span>
         <div class="grow" />
         <template v-if="extremeRecords">
-          <span class="records shrink-0" :title="`All-time high, ${seasonLabel}`">
+          <UTooltip :text="`All-time high, ${seasonLabel}`">
+            <span class="records shrink-0">
             <UIcon name="i-mdi-arrow-up-bold" class="size-[12px] text-red-300" />
             <span class="font-medium oe-num">{{ formatDisplayValue(variable ?? '', extremeRecords.max.value as number) }}</span>
             <span class="text-gray-500">{{ String(extremeRecords.max.time).slice(0, 10) }}</span>
           </span>
-          <span class="records shrink-0 ml-3" :title="`All-time low, ${seasonLabel}`">
+          </UTooltip>
+          <UTooltip :text="`All-time low, ${seasonLabel}`">
+            <span class="records shrink-0 ml-3">
             <UIcon name="i-mdi-arrow-down-bold" class="size-[12px] text-blue-300" />
             <span class="font-medium oe-num">{{ formatDisplayValue(variable ?? '', extremeRecords.min.value as number) }}</span>
             <span class="text-gray-500">{{ String(extremeRecords.min.time).slice(0, 10) }}</span>
           </span>
+          </UTooltip>
         </template>
       </div>
 

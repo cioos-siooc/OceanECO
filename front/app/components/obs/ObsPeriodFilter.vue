@@ -1,12 +1,13 @@
 <template>
     <UPopover v-model:open="open" :content="{ side: 'bottom', align: 'start' }">
-        <UButton
+        <UTooltip :text="`Observation period: ${summary}. Applies to sensors, gliders, Argo floats and ship casts; the model follows the map date.`">
+          <UButton
 variant="outline" color="neutral" size="xs" icon="i-mdi-calendar-range"
             class="w-full justify-start min-w-0" :class="active ? 'oe-on' : ''"
-            :title="`Observation period: ${summary}. Applies to sensors, gliders, Argo floats and ship casts; the model follows the map date.`"
             aria-label="Observation period">
             <span class="truncate">{{ summary }}</span>
         </UButton>
+        </UTooltip>
 
         <template #content>
             <div class="obs-period">
@@ -49,11 +50,12 @@ v-for="(abbr, i) in MONTH_ABBR" :key="abbr" size="xs" color="neutral"
                             :disabled="aroundOn" class="justify-center" @click="toggleMonth(i + 1)">{{ abbr }}</UButton>
                     </div>
                     <div class="obs-period__seasons" role="group" aria-label="Seasons">
-                        <UButton
-v-for="s in SEASONS" :key="s.id" size="xs" color="neutral"
+                        <UTooltip v-for="s in SEASONS" :key="s.id" :text="s.months.map(m => MONTH_ABBR[m - 1]).join(', ')">
+                          <UButton
+size="xs" color="neutral"
                             :variant="isSeason(s.months) ? 'solid' : 'outline'" :aria-pressed="isSeason(s.months)"
-                            :disabled="aroundOn" class="justify-center"
-                            :title="s.months.map(m => MONTH_ABBR[m - 1]).join(', ')" @click="toggleSeason(s.months)">{{ s.label }}</UButton>
+                            :disabled="aroundOn" class="justify-center" @click="toggleSeason(s.months)">{{ s.label }}</UButton>
+                        </UTooltip>
                     </div>
                 </div>
 

@@ -61,7 +61,7 @@ python -m SSC.cli {check|download|compute|image|ingest|sync|run|status} [--date 
 - **Frontend:** Nuxt 4, Nuxt UI v4 (Tailwind v4, Reka UI) and Pinia, dark mode only. Vuetify is gone, so don't reintroduce `v-*` components.
 
 ## Frontend rules that apply everywhere
-- Use Nuxt UI components for anything interactive. Icons come from the locally bundled MDI set, never the remote Iconify API.
+- Use Nuxt UI components for anything interactive. Hover hints are `UTooltip`, never `title=` (too slow for users; a disabled button needs a wrapping span to show one). Icons come from the locally bundled MDI set, never the remote Iconify API.
 - Charts are always ECharts, with colours from `config/palette.ts`'s `chart`. Never print a raw float: use `formatDisplayValue(varId, value, { unit })`, with the value already in display units.
 - Never render a bare "Depth N m" (see Naming depths in `frontend.md`).
 - All CSV downloads go through `useCsvExport.ts` and `ui/DownloadButton.vue`.

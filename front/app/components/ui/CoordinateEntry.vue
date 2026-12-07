@@ -2,9 +2,11 @@
   <UPopover v-model:open="open" arrow :content="{ side: 'bottom', align: 'end' }">
     <!-- The trigger: a ChartContextBar value, or this button where there's no bar yet. -->
     <slot>
-      <UButton :icon="icon" size="xs" variant="ghost" color="neutral" :title="title" :aria-label="title">
+      <UTooltip :text="title">
+        <UButton :icon="icon" size="xs" variant="ghost" color="neutral" :aria-label="title">
         {{ label }}
       </UButton>
+      </UTooltip>
     </slot>
     <template #content>
       <form class="coord-entry" @submit.prevent="apply">

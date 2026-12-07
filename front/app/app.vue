@@ -1,5 +1,6 @@
 <template>
-  <UApp>
+  <!-- Short tooltip delay: test users gave up before Reka's 700 ms default. -->
+  <UApp :tooltip="{ delayDuration: 200 }">
   <div class="h-screen flex flex-col overflow-hidden bg-default text-default">
     <header class="app-header">
       <NuxtLink to="/" class="app-brand">
@@ -29,9 +30,11 @@
 
       <UButton variant="ghost" color="neutral" size="xs" to="/about" target="_blank">About</UButton>
 
-      <a href="https://cioospacific.ca/" target="_blank" rel="noopener noreferrer" class="partner-link" title="CIOOS Pacific">
-        <img src="/cioos_pacific.png" alt="CIOOS Pacific" class="partner-logo" >
-      </a>
+      <UTooltip text="CIOOS Pacific">
+        <a href="https://cioospacific.ca/" target="_blank" rel="noopener noreferrer" class="partner-link">
+          <img src="/cioos_pacific.png" alt="CIOOS Pacific" class="partner-logo" >
+        </a>
+      </UTooltip>
     </header>
 
     <ApiStatusBanner />

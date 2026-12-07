@@ -51,6 +51,11 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - Extremes: the percentile threshold is adjustable (one tail size for every condition: 10 = the 90th percentile above, the 10th below).
 
 ### Changed
+- Two icon-only buttons now say what they do: area **Redraw** and comparison sensor
+  **Details**.
+- Every hover hint is now a Nuxt UI tooltip (was the browser's `title`, ~1 s and unstyled),
+  shown after 200 ms and wrapping long text. Hints on disabled controls (the Comparison tab,
+  Add area, Add variable, Download) now show too, saying why they're unavailable.
 - The header's version badge is read from `front/package.json` at build time
   (`NUXT_PUBLIC_VERSION` removed).
 - The point-snapshot cards always show the last 72 h up to the latest model data, whatever
@@ -60,6 +65,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - Labels are sentence case instead of small capitals, and monospace is kept for plain numbers.
 
 ### Removed
+- The cast profile's ✕ button: it only deselected the cast; clicking the map does the same.
 - Cloudflare Pages deploy workflow (`.github/workflows/deploy.yml`); the frontend deploys on Vercel.
 - The first-visit "Beta Version Notice" dialog.
 

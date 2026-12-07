@@ -17,14 +17,14 @@ v-model="kind" :items="kindItems" size="xs" block class="sensors__kinds"
 v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                         class="sensors__sort" aria-label="Sort" />
                     <UPopover v-if="kind === 'stations'" v-model:open="showFilters" :content="{ side: 'bottom', align: 'end' }">
-                        <UButton
+                        <UTooltip text="Filter sensors">
+                          <UButton
                             variant="outline"
                             color="neutral"
                             size="sm"
                             class="shrink-0 relative"
                             :class="activeFilterCount ? 'oe-on' : ''"
                             aria-label="Filter sensors"
-                            title="Filter sensors"
                         >
                             <UIcon name="i-mdi-filter-variant" class="size-[16px]" />
                             <UBadge
@@ -35,6 +35,7 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                                 class="rounded-full absolute -top-1 -right-1 px-1"
                             />
                         </UButton>
+                        </UTooltip>
                         <template #content>
                             <div class="p-3 w-[260px] flex flex-col gap-3">
                                 <UFormField label="Organization">
@@ -99,7 +100,9 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                         <span>{{ sensor.organization }}</span>
                         <span class="srow__vars">{{ shortVars(sensor) }}<template v-if="isProfiler(sensor)"> · profiler</template></span>
                         <span v-if="distanceOf(sensor)">{{ distanceOf(sensor) }}</span>
-                        <span class="srow__age" :title="sensor.latest_data_at ? `Last reading ${new Date(sensor.latest_data_at).toLocaleString('en-CA')}` : undefined">{{ ageOf(sensor) }}</span>
+                        <UTooltip :text="sensor.latest_data_at ? `Last reading ${new Date(sensor.latest_data_at).toLocaleString('en-CA')}` : undefined" :disabled="!sensor.latest_data_at">
+                          <span class="srow__age">{{ ageOf(sensor) }}</span>
+                        </UTooltip>
                     </span>
 
                     <!-- The selected sensor expands with what a name and depth can't say. -->
@@ -110,26 +113,30 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                             <span>Depth</span><span>{{ depth2txt(sensor) }}<template v-if="sensor.members"> mean</template></span>
                             <template v-if="sensor.members">
                                 <span>Deployments</span>
-                                <span class="oe-num" :title="sensor.members.map(m => m.name).join('\n')">{{ sensor.members.length }} · {{ memberDepthRange(sensor) }}</span>
+                                <UTooltip :text="sensor.members.map(m => m.name).join('\n')">
+                                  <span class="oe-num">{{ sensor.members.length }} · {{ memberDepthRange(sensor) }}</span>
+                                </UTooltip>
                             </template>
                             <span>Measures</span>
                             <span>
                                 <template v-for="(varKey, k) in modelVariablesOf(sensor.variables)" :key="varKey">
-                                    <span v-if="k">, </span>{{ variableLabel(varKey) }}<span
-v-if="instrumentCount(sensor, varKey) > 1"
-                                        class="text-muted" :title="`${instrumentCount(sensor, varKey)} instruments measure this here`"> ×{{ instrumentCount(sensor, varKey) }}</span>
+                                    <span v-if="k">, </span>{{ variableLabel(varKey) }}<UTooltip v-if="instrumentCount(sensor, varKey) > 1" :text="`${instrumentCount(sensor, varKey)} instruments measure this here`">
+                                      <span
+                                        class="text-muted"> ×{{ instrumentCount(sensor, varKey) }}</span>
+                                    </UTooltip>
                                 </template>
                             </span>
                         </div>
                         <div class="srow__acts">
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-information-outline" @click="openInfoDialog(sensor)">Details</UButton>
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-chart-bar" @click="mainStore.setActiveBottomTab('comparison')">Compare with model</UButton>
-                            <UButton
-v-if="selectedInstruments.length > 1" size="xs" variant="outline" color="neutral"
+                            <UTooltip v-if="selectedInstruments.length > 1" :text="`Plot each of the ${selectedInstruments.length} instruments that measure ${variableLabel(selectedVar)} here, with their differences`">
+                              <UButton
+size="xs" variant="outline" color="neutral"
                                 icon="i-mdi-compare-horizontal" :class="compareInstruments ? 'oe-on' : ''"
                                 :aria-pressed="compareInstruments"
-                                :title="`Plot each of the ${selectedInstruments.length} instruments that measure ${variableLabel(selectedVar)} here, with their differences`"
                                 @click="toggleCompareInstruments">Instruments</UButton>
+                            </UTooltip>
                         </div>
                     </div>
                 </div>
@@ -146,9 +153,11 @@ v-for="g in sortedGliders" :key="g.id" :ref="setSensorRef(`glider:${g.id}`)"
                     <span
 class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" />
                     <span class="srow__name">{{ g.kind === 'argo' ? `Float ${g.glider}` : g.id }}</span>
-                    <span class="srow__depth oe-num" :title="mainStore.gliderClips ? 'Along-track distance inside the observation period, of the whole mission' : undefined">
+                    <UTooltip :text="mainStore.gliderClips ? 'Along-track distance inside the observation period, of the whole mission' : undefined" :disabled="!mainStore.gliderClips">
+                      <span class="srow__depth oe-num">
                         <template v-if="mainStore.gliderClips?.[g.id]">{{ Math.round(mainStore.gliderClips[g.id]!.km) }} of </template>{{ Math.round(g.distanceKm) }} km
                     </span>
+                    </UTooltip>
                     <span class="srow__sub oe-tnum">
                         <span>{{ g.kind === 'argo' ? 'Argo' : 'C-PROOF' }}</span>
                         <span class="srow__vars">{{ g.variables.map(v => variableShort(v)).join(' ') }} · {{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
@@ -187,7 +196,9 @@ v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                     @click="selectCastRow(c)" @keydown.enter="selectCastRow(c)">
                     <span class="srow__dot srow__dot--historic" />
                     <span class="srow__name">{{ c.mission || c.id }}</span>
-                    <span class="srow__depth oe-num" title="Depths sampled">{{ castDepthRange(c) }}</span>
+                    <UTooltip text="Depths sampled">
+                      <span class="srow__depth oe-num">{{ castDepthRange(c) }}</span>
+                    </UTooltip>
                     <span class="srow__sub oe-tnum">
                         <span>{{ c.area || 'DFO IOS' }}</span>
                         <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId">{{ c.variables.map(v => mainStore.castVariables[v]?.short ?? v).join(' ') }} · </template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>

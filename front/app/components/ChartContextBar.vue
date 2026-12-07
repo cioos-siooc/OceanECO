@@ -1,14 +1,16 @@
 <template>
   <div class="chart-context-bar">
     <template v-for="(item, i) in items" :key="item.label">
-      <span class="ctx-item" :class="`ctx-item--${item.tone ?? 'normal'}`" :title="item.title">
-        <span class="ctx-label">{{ item.label }}</span>
-        <!-- A pane may make an item editable by passing a slot named after it
-             (lowercased label, e.g. #point): the value becomes its own trigger. -->
-        <slot :name="item.label.toLowerCase()" :item="item">
-          <span class="ctx-value">{{ item.value }}</span>
-        </slot>
-      </span>
+      <UTooltip :text="item.title" :disabled="!item.title">
+        <span class="ctx-item" :class="`ctx-item--${item.tone ?? 'normal'}`">
+          <span class="ctx-label">{{ item.label }}</span>
+          <!-- A pane may make an item editable by passing a slot named after it
+               (lowercased label, e.g. #point): the value becomes its own trigger. -->
+          <slot :name="item.label.toLowerCase()" :item="item">
+            <span class="ctx-value">{{ item.value }}</span>
+          </slot>
+        </span>
+      </UTooltip>
       <span v-if="i < items.length - 1" class="ctx-sep">&middot;</span>
     </template>
   </div>

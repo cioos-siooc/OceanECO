@@ -4,9 +4,9 @@
       <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
       <SegmentedControl v-if="activeTab !== 'sections'" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
       <ChartContextBar v-if="sensorInfo" :items="contextItems" class="!mb-0" />
-      <UButton
-v-if="sensorInfo" variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline"
-        title="Sensor details" class="shrink-0" @click="showSensorInfo = true" />
+      <UTooltip v-if="sensorInfo" text="Sensor details">
+        <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" label="Details" class="shrink-0" @click="showSensorInfo = true" />
+      </UTooltip>
       <div class="grow" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>

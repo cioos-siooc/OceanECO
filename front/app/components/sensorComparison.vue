@@ -70,10 +70,12 @@ class="comparison-stats p-2 flex flex-col"
               <span class="stat-label">Max over / under</span>
               <span class="stat-value">{{ signed(residualStats.maxOver) }} / {{ signed(residualStats.maxUnder) }}</span>
             </div>
-            <div class="stat-row" title="Linear drift of the residual over the record">
+            <UTooltip text="Linear drift of the residual over the record">
+              <div class="stat-row">
               <span class="stat-label">Residual trend</span>
               <span class="stat-value" :class="Math.abs(residualStats.trend) > 0.05 ? 'text-amber-lighten-2' : ''">{{ signed(residualStats.trend, 4) }} /yr</span>
             </div>
+            </UTooltip>
           </template>
           <div class="stat-row">
             <span class="stat-label">Matched days</span>

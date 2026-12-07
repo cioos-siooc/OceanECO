@@ -5,7 +5,9 @@
     <div class="mc__field">
       <div class="mc__lab">
         <label class="oe-label" for="source-select">Model</label>
-        <button type="button" class="mc__link" title="About this model" @click="showSourceInfo = true">About</button>
+        <UTooltip text="About this model">
+          <button type="button" class="mc__link" @click="showSourceInfo = true">About</button>
+        </UTooltip>
       </div>
       <USelectMenu
 id="source-select" v-model="selectedSource" :items="sourceItems" label-key="label" value-key="source"
@@ -23,12 +25,16 @@ id="source-select" v-model="selectedSource" :items="sourceItems" label-key="labe
         <USelectMenu
 id="depth-select" v-model="selectedDepth" :items="depths" label-key="title" value-key="value"
           size="xs" class="grow min-w-0 oe-num" :ui="{ base: 'rounded-e-none' }" />
-        <button type="button" class="mc__step" :disabled="depthIndex <= 0" title="Shallower level" aria-label="Shallower level" @click="step(-1)">
+        <UTooltip text="Shallower level">
+          <button type="button" class="mc__step" :disabled="depthIndex <= 0" aria-label="Shallower level" @click="step(-1)">
           <UIcon name="i-mdi-chevron-up" class="size-[14px]" />
         </button>
-        <button type="button" class="mc__step" :disabled="depthIndex >= depths.length - 1" title="Deeper level" aria-label="Deeper level" @click="step(1)">
+        </UTooltip>
+        <UTooltip text="Deeper level">
+          <button type="button" class="mc__step" :disabled="depthIndex >= depths.length - 1" aria-label="Deeper level" @click="step(1)">
           <UIcon name="i-mdi-chevron-down" class="size-[14px]" />
         </button>
+        </UTooltip>
       </div>
     </div>
   </div>

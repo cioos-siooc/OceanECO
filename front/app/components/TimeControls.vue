@@ -1,17 +1,19 @@
 <template>
   <div class="flex flex-wrap -m-3 time-controls">
     <div class="grow" />
-    <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="`Back one ${unitLabel}`" @click="stepBackward"><UIcon name="i-mdi-skip-previous" class="size-[14px]" /></UButton>
-    <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="playing ? 'Pause' : 'Play'" @click="togglePlay">
-      <UIcon v-if="!playing" name="i-mdi-play" class="size-[14px]" />
-      <UIcon v-else name="i-mdi-pause" class="size-[14px]" />
-    </UButton>
-    <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="`Forward one ${unitLabel}`" @click="stepForward"><UIcon name="i-mdi-skip-next" class="size-[14px]" /></UButton>
+    <UTooltip :text="`Back one ${unitLabel}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Back one ${unitLabel}`" @click="stepBackward"><UIcon name="i-mdi-skip-previous" class="size-[14px]" /></UButton></UTooltip>
+    <UTooltip :text="playing ? 'Pause' : 'Play'">
+      <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay">
+        <UIcon v-if="!playing" name="i-mdi-play" class="size-[14px]" />
+        <UIcon v-else name="i-mdi-pause" class="size-[14px]" />
+      </UButton>
+    </UTooltip>
+    <UTooltip :text="`Forward one ${unitLabel}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Forward one ${unitLabel}`" @click="stepForward"><UIcon name="i-mdi-skip-next" class="size-[14px]" /></UButton></UTooltip>
 
     <USeparator orientation="vertical" class="mx-2" style="height: 24px" />
 
     <UPopover>
-  <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :title="`Speed: x${speed}`"><UIcon name="i-mdi-speedometer" class="size-[14px]" /></UButton>
+  <UTooltip :text="`Speed: x${speed}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Speed: x${speed}`"><UIcon name="i-mdi-speedometer" class="size-[14px]" /></UButton></UTooltip>
   <template #content>
     <div class="py-1">
             <div

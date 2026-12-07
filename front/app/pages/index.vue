@@ -153,19 +153,21 @@
       :style="{ height: footerHeight, maxHeight: footerHeight }"
     >
       <!-- Drag handle: resize the bottom sheet by dragging this top edge up/down -->
-      <div
+      <UTooltip text="Drag to resize">
+        <div
         class="footer-resize-handle"
         :class="{ 'is-resizing': isResizingFooter }"
-        title="Drag to resize"
         @pointerdown="startFooterResize"
       >
         <div class="footer-resize-grip"/>
-        <UButton
+        <UTooltip :text="footerMaximized ? 'Restore panel height' : 'Maximize panel'">
+          <UButton
           class="footer-max-btn" size="xs" variant="ghost" color="neutral"
           :icon="footerMaximized ? 'i-mdi-chevron-down' : 'i-mdi-chevron-up'"
-          :title="footerMaximized ? 'Restore panel height' : 'Maximize panel'"
           @pointerdown.stop @click="toggleFooterMax" />
+        </UTooltip>
       </div>
+      </UTooltip>
       <div class="flex footer-content" style="width: 100%">
         <!-- Content area. Every pane stays mounted so switching tabs
                      doesn't refetch or reset whatever it had already loaded. -->
