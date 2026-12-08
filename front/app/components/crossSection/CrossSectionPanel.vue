@@ -15,6 +15,7 @@
         <SegmentedControl
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
           aria-label="Time bin resolution" />
+        <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-teal-400" />
         <div class="grow" />
         <div class="time-controls-row mb-2">
@@ -51,7 +52,8 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
           <TimeDepthHeatmap
 ref="panel" label="MODEL" :depths="depths" :values="grid" :bin-count="distances.length"
             :color-fn="seqColorFn" :gridline-bins="gridlineBins" :tooltip-formatter="cellTooltip" show-x-axis
-            :x-label="xLabel" :mark-cell="selectedCell" @cell-click="onCellClick" />
+            :x-label="xLabel" :mark-cell="selectedCell" :pins="mainStore.crossSectionPins"
+            @cell-click="onCellClick" @bin-add="onBinAdd" />
           <!-- Segment-boundary markers. TimeDepthHeatmap's own gridlineBins is a
                single uniform interval, not arbitrary positions, so the original
                drawn vertices (irregularly spaced in sample-index space) are drawn
@@ -71,7 +73,6 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
              `cellTooltip`) — this row is left for the two things that aren't
              hover-dependent: the vertex-marker hint and the empty-cell legend. -->
         <div class="info-row">
-          <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
           <span class="hint-text">Numbered markers match the drawn line's vertices on the map</span>
           <div class="grow" />
           <div class="legend">
@@ -379,6 +380,14 @@ function onCellClick({ binIdx, depthIdx }: { binIdx: number, depthIdx: number })
   if (Object.keys(partial).length) mainStore.updateSelectedVariable(partial)
   const p = points.value[binIdx]
   if (p) mainStore.setLastClickedMapPoint({ lat: p[0], lng: p[1] })
+  mainStore.clearCrossSectionPins()
+}
+
+/** The + above a column: its model profile joins the drawer beside the clicked point's, without moving the map. */
+function onBinAdd(binIdx: number) {
+  const p = points.value[binIdx]
+  const km = distances.value[binIdx]
+  if (p && km != null) mainStore.toggleCrossSectionPin({ binIdx, lat: p[0], lng: p[1], km })
 }
 
 // Mirrors ExplorePanel's own `selectedCell`: derived from the universal

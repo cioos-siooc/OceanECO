@@ -3,6 +3,13 @@
     <!-- The hatch sits behind the plot area only, so axis labels stay on a plain ground. -->
     <div class="tdh-plot" :style="plotInset" />
     <div ref="chartRef" class="tdh-chart" />
+    <!-- Cursor line with a + in the strip above the plot, as on the glider section: clicking the strip adds the column. -->
+    <template v-if="cursor">
+      <div class="tdh-cursor" :style="{ left: `${cursor.x}px`, bottom: `${plotBottom}px` }" />
+      <div class="tdh-add" :class="{ on: cursor.strip }" :style="{ left: `${cursor.x}px` }">
+        <UIcon :name="pins?.some(p => p.binIdx === cursor!.binIdx) ? 'i-mdi-minus' : 'i-mdi-plus'" />
+      </div>
+    </template>
     <span v-if="label" class="tdh-label">{{ label }}</span>
   </div>
 </template>
@@ -56,6 +63,12 @@ const props = withDefaults(defineProps<{
    * stacked model/sensor view) — see the `tooltip` option below for why.
    */
   tooltipFormatter?: (binIdx: number, depthIdx: number, value: number | null) => string
+  /**
+   * Columns added to a comparison, each drawn as a line in its colour. Setting
+   * it (even to []) opens a strip above the plot with a + that follows the
+   * cursor: a click there, or a Shift-click on a cell, emits `bin-add`.
+   */
+  pins?: { binIdx: number, color: string }[]
 }>(), {
   showXAxis: false,
   markDepth: null,
@@ -65,10 +78,15 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'cell-click': [payload: { binIdx: number, depthIdx: number }]
   hover: [payload: { binIdx: number, depthIdx: number } | null]
+  'bin-add': [binIdx: number]
 }>()
 
 const AXIS_LEFT_PX = 44
 const DATAZOOM_RIGHT_PX = 26
+const STRIP_PX = 22
+const hasStrip = computed(() => props.pins !== undefined)
+const plotBottom = computed(() => (props.showXAxis ? 20 : 6))
+const cursor = ref<{ x: number, binIdx: number, strip: boolean } | null>(null)
 
 const chartRef = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -135,7 +153,10 @@ function renderItem(_params: unknown, api: any) {
 }
 
 function markLineData() {
-  return props.markDepth == null ? [] : [{ yAxis: depthToFrac(props.markDepth) }]
+  return [
+    ...(props.pins ?? []).map(p => ({ xAxis: p.binIdx + 0.5, lineStyle: { color: p.color, width: 2, type: 'solid' as const } })),
+    ...(props.markDepth == null ? [] : [{ yAxis: depthToFrac(props.markDepth) }]),
+  ]
 }
 
 // ── HOVER/CLICK CROSSHAIRS ───────────────────────────────────────────────────
@@ -195,7 +216,7 @@ function repositionCrosshairs() {
 
 /** Plot-area margins, shared by init and the showXAxis re-patch below. */
 function gridConfig() {
-  return { left: AXIS_LEFT_PX, right: DATAZOOM_RIGHT_PX, top: 6 }
+  return { left: AXIS_LEFT_PX, right: DATAZOOM_RIGHT_PX, top: hasStrip.value ? STRIP_PX : 6 }
 }
 
 const plotInset = computed(() => {
@@ -292,9 +313,21 @@ function setHoverCell(next: { binIdx: number, depthIdx: number } | null) {
   positionCrosshair(hoverLineX, hoverLineY, next)
 }
 
+/** The strip's column under a pointer, or null off the strip. */
+function stripBinAt(x: number, y: number): number | null {
+  if (!chart || !hasStrip.value || y < 0 || y >= STRIP_PX) return null
+  const [binVal] = chart.convertFromPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [x, STRIP_PX]) as [number, number]
+  return binVal >= 0 && binVal < props.binCount ? Math.floor(binVal) : null
+}
+
 function handleMouseMove(x: number, y: number) {
   if (!chart) return
   const [binVal, fracVal] = chart.convertFromPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [x, y]) as [number, number]
+  const stripBin = stripBinAt(x, y)
+  const overBin = stripBin ?? (binVal >= 0 && binVal < props.binCount && fracVal >= 0 && fracVal <= 1 ? Math.floor(binVal) : null)
+  cursor.value = hasStrip.value && overBin != null ? { x: toPixel(overBin + 0.5, 0)[0], binIdx: overBin, strip: stripBin != null } : null
+  // zrender resets the cursor on every move, just before this handler runs.
+  if (stripBin != null) chart.getZr().setCursorStyle('pointer')
   if (binVal < 0 || binVal >= props.binCount || fracVal < 0 || fracVal > 1) {
     emit('hover', null)
     setHoverCell(null)
@@ -336,6 +369,8 @@ watch(() => props.showXAxis, (show) => {
   })
 })
 
+watch(() => props.pins, () => updateMarkLine(), { deep: true })
+
 function updateMarkLine() {
   chart?.setOption({ series: [{ markLine: { data: markLineData() } }] })
 }
@@ -371,13 +406,21 @@ onMounted(() => {
   chart.on('click', (params: any) => {
     const binIdx = params?.data?.[0]
     const depthIdx = params?.data?.[5]
-    if (binIdx != null && depthIdx != null) emit('cell-click', { binIdx, depthIdx })
+    if (binIdx == null || depthIdx == null) return
+    if (hasStrip.value && params.event?.event?.shiftKey) emit('bin-add', binIdx)
+    else emit('cell-click', { binIdx, depthIdx })
+  })
+  // The strip has no series items, so its clicks come from zrender.
+  chart.getZr().on('click', (e: any) => {
+    const bin = stripBinAt(e.offsetX, e.offsetY)
+    if (bin != null) emit('bin-add', bin)
   })
   hoverLineX = makeCrosshairLine('rgba(255,255,255,0.45)', 1, true)
   hoverLineY = makeCrosshairLine('rgba(255,255,255,0.45)', 1, true)
   clickLineX = makeCrosshairLine('#ffb300', 1.5, false)
   clickLineY = makeCrosshairLine('#ffb300', 1.5, false)
-  chart.getZr().add(hoverLineX)
+  // With a strip, the cursor line stands in for the hover crosshair's vertical.
+  if (!hasStrip.value) chart.getZr().add(hoverLineX)
   chart.getZr().add(hoverLineY)
   chart.getZr().add(clickLineX)
   chart.getZr().add(clickLineY)
@@ -385,10 +428,10 @@ onMounted(() => {
   chart.getZr().on('mousemove', (e: any) => handleMouseMove(e.offsetX, e.offsetY))
   // Pointer left the canvas entirely (not just the plot area) — mousemove
   // stops firing, so the hover crosshair would otherwise freeze in place.
-  chart.getZr().on('globalout', () => { emit('hover', null); setHoverCell(null) })
+  chart.getZr().on('globalout', () => { emit('hover', null); setHoverCell(null); cursor.value = null })
   // The depth axis has its own zoom/pan (slider + wheel) — the crosshairs'
   // pixel positions depend on the current view, so they need to follow it.
-  chart.on('dataZoom', repositionCrosshairs)
+  chart.on('dataZoom', () => { repositionCrosshairs(); cursor.value = null })
   if (typeof ResizeObserver !== 'undefined') {
     resizeObs = new ResizeObserver(() => resize())
     resizeObs.observe(chartRef.value)
@@ -430,6 +473,19 @@ defineExpose({ resize, visibleValues })
 
 /* Positioned so it paints over the hatch, which precedes it. */
 .tdh-chart { position: relative; width: 100%; height: 100%; cursor: crosshair; }
+
+.tdh-cursor {
+  position: absolute; top: 18px; width: 1px; margin-left: -0.5px;
+  background: rgba(255, 255, 255, 0.55); pointer-events: none; z-index: 2;
+}
+
+.tdh-add {
+  position: absolute; top: 2px; width: 16px; height: 16px; margin-left: -8px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-size: 13px; pointer-events: none; z-index: 2;
+  color: #eef3f7; background: rgba(255, 255, 255, 0.18);
+}
+.tdh-add.on { background: #35c2c9; color: #0b1116; }
 
 .tdh-label {
   position: absolute; top: 5px; left: 7px;

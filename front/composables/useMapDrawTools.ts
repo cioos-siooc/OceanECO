@@ -101,6 +101,8 @@ export function useMapDrawTools(
     const CS_VERTEX_SOURCE = 'cross-section-vertices'
     const CS_VERTEX_CIRCLES = 'cross-section-vertex-circles'
     const CS_VERTEX_LABELS = 'cross-section-vertex-labels'
+    // Columns added to the profile drawer with the section's +, in their pin colours as glider pins are.
+    const CS_PINS = 'cross-section-pins'
 
     function updateCrossSectionVertexLabels() {
         const map = getMap();
@@ -108,11 +110,18 @@ export function useMapDrawTools(
         const line = mainStore.crossSectionLine
         const data: GeoJSON.FeatureCollection<GeoJSON.Point> = {
             type: 'FeatureCollection',
-            features: (line ?? []).map((pt, i) => ({
-                type: 'Feature',
-                properties: { label: String(i + 1) },
-                geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] },
-            })),
+            features: [
+                ...(line ?? []).map((pt, i) => ({
+                    type: 'Feature' as const,
+                    properties: { label: String(i + 1) },
+                    geometry: { type: 'Point' as const, coordinates: [pt.lng, pt.lat] },
+                })),
+                ...mainStore.crossSectionPins.map(p => ({
+                    type: 'Feature' as const,
+                    properties: { color: p.color },
+                    geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] },
+                })),
+            ],
         }
         const existingSource = map.getSource(CS_VERTEX_SOURCE) as mapboxgl.GeoJSONSource | undefined;
         if (existingSource) {
@@ -124,14 +133,21 @@ export function useMapDrawTools(
         } else if (map.isStyleLoaded()) {
             map.addSource(CS_VERTEX_SOURCE, { type: 'geojson', data })
             map.addLayer({
-                id: CS_VERTEX_CIRCLES, type: 'circle', source: CS_VERTEX_SOURCE,
+                id: CS_PINS, type: 'circle', source: CS_VERTEX_SOURCE, filter: ['has', 'color'],
+                paint: {
+                    'circle-radius': 6, 'circle-color': ['get', 'color'],
+                    'circle-stroke-width': 2, 'circle-stroke-color': '#13161a',
+                },
+            })
+            map.addLayer({
+                id: CS_VERTEX_CIRCLES, type: 'circle', source: CS_VERTEX_SOURCE, filter: ['has', 'label'],
                 paint: {
                     'circle-radius': 8, 'circle-color': '#12181f',
                     'circle-stroke-width': 1.5, 'circle-stroke-color': '#eef3f7',
                 },
             })
             map.addLayer({
-                id: CS_VERTEX_LABELS, type: 'symbol', source: CS_VERTEX_SOURCE,
+                id: CS_VERTEX_LABELS, type: 'symbol', source: CS_VERTEX_SOURCE, filter: ['has', 'label'],
                 layout: {
                     'text-field': ['get', 'label'], 'text-size': 10, 'text-font': ['Open Sans Bold'],
                     'text-allow-overlap': true, 'text-ignore-placement': true,
@@ -141,7 +157,7 @@ export function useMapDrawTools(
         }
     }
 
-    watch(() => mainStore.crossSectionLine, updateCrossSectionVertexLabels, { deep: true })
+    watch([() => mainStore.crossSectionLine, () => mainStore.crossSectionPins], updateCrossSectionVertexLabels, { deep: true })
 
     watch(activeTab, (tab) => {
         const map = getMap();

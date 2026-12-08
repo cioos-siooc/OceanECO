@@ -130,6 +130,9 @@ export interface GliderHoverProfile {
 /** Pin colours, one per pinned profile; also the most that can be compared at once. */
 export const GLIDER_PIN_COLORS = chartPalette.instruments;
 
+/** A cross-section column whose model profile the drawer draws beside the clicked point's. */
+export interface CrossSectionPin { binIdx: number, lat: number, lng: number, km: number, color: string }
+
 /** A glider deployment's track cut to the observation period. */
 export interface GliderClip {
     segments: [number, number][][]
@@ -352,6 +355,8 @@ function createInitialState() {
         // The polyline drawn on the map for the Cross-Section tab, in vertex
         // order. Null until the user finishes drawing a line.
         crossSectionLine: null as { lat: number, lng: number }[] | null,
+        // Columns added with the + above the section; cleared by a plain click or a new line.
+        crossSectionPins: [] as CrossSectionPin[],
 
         // Bumped by CrossSectionPanel's "New line" button to ask index.vue (the
         // only place holding the MapboxDraw instance) to clear the map and
@@ -844,9 +849,28 @@ export const useMainStore = defineStore('main', {
 
         setCrossSectionLine(line: { lat: number, lng: number }[] | null) {
             this.crossSectionLine = line;
+            this.crossSectionPins = [];
+        },
+
+        /** Add a column's profile to the drawer, or remove it when already there; past GLIDER_PIN_COLORS.length the oldest goes. */
+        toggleCrossSectionPin(pin: Omit<CrossSectionPin, 'color'>) {
+            const pins = this.crossSectionPins;
+            if (pins.some(p => p.binIdx === pin.binIdx)) {
+                this.crossSectionPins = pins.filter(p => p.binIdx !== pin.binIdx);
+                return;
+            }
+            const kept = pins.slice(-(GLIDER_PIN_COLORS.length - 1));
+            const color = GLIDER_PIN_COLORS.find(c => !kept.some(p => p.color === c))!;
+            this.crossSectionPins = [...kept, { ...pin, color }];
+            this.isVerticalProfileOpen = true;
+        },
+
+        clearCrossSectionPins() {
+            this.crossSectionPins = [];
         },
 
         requestCrossSectionRedraw() {
+            this.crossSectionPins = [];
             this.crossSectionLine = null;
             this.crossSectionRedrawToken++;
         },

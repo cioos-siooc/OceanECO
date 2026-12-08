@@ -87,14 +87,17 @@ const isOpen = computed({
 });
 
 const mainStore = useMainStore();
-const castMode = computed(() => !!mainStore.selectedCastId);
-const gliderMode = computed(() => !!mainStore.selectedGliderId);
+// A selected cast, glider or profiler column only owns the drawer where its own
+// view is: elsewhere (Cross-section, Area…) the drawer is the clicked point's model profile.
+const platformTab = computed(() => mainStore.activeBottomTab === 'explore' || mainStore.activeBottomTab === 'comparison');
+const castMode = computed(() => platformTab.value && !!mainStore.selectedCastId);
+const gliderMode = computed(() => platformTab.value && !!mainStore.selectedGliderId);
 // A clicked profiler section column, while it still describes what's selected:
 // its own model and sensor values, so the profile matches the section exactly.
 const profilerCol = computed(() => {
     const c = mainStore.profilerColumn;
     const sv = mainStore.selected_variable;
-    if (!c || c.sensorId !== mainStore.selectedProfilerSensorId || c.var !== sv.var || c.source !== sv.source) return null;
+    if (!c || !platformTab.value || c.sensorId !== mainStore.selectedProfilerSensorId || c.var !== sv.var || c.source !== sv.source) return null;
     return sv.dt && moment.utc(sv.dt).valueOf() === c.dt ? c : null;
 });
 const columnPoints = (vals: (number | null)[]) => profilerCol.value!.depths
@@ -219,6 +222,24 @@ watch([requestParams, isOpen, castMode, gliderMode, profilerCol], ([params, open
     }
 }, { immediate: true, flush: 'post' });
 
+// Cross-section columns added with the + above the section, fetched like the
+// clicked point and drawn beside it in their pin colours.
+const pinProfiles = ref<{ name: string, color: string, points: ProfilePoint[] }[]>([]);
+const sectionPins = computed(() => (mainStore.activeBottomTab === 'crossSection' ? mainStore.crossSectionPins : []));
+let pinSequence = 0;
+watch([sectionPins, requestParams, isOpen], async ([pins, params, open]) => {
+    const seq = ++pinSequence;
+    if (!open || !params || !pins.length) {
+        if (pinProfiles.value.length) { pinProfiles.value = []; renderChart(profilePoints.value); }
+        return;
+    }
+    const results = await Promise.all(pins.map(p => axios.post(`${apiBaseUrl}/getProfile`, profilePayload(params, p.lat, p.lng))
+        .then(r => normalizeProfileResponse(r.data)).catch(() => [] as ProfilePoint[])));
+    if (seq !== pinSequence) return;
+    pinProfiles.value = pins.map((p, i) => ({ name: `${p.km.toFixed(1)} km`, color: p.color, points: results[i]! }));
+    renderChart(profilePoints.value);
+}, { deep: true, flush: 'post' });
+
 // Re-render off the already-fetched (canonical) points when the display unit
 // changes — no refetch needed, only the conversion applied at render time.
 watch(() => mainStore.unitPreference[mainStore.selected_variable.var], () => {
@@ -241,6 +262,8 @@ function renderChart(points: ProfilePoint[]) {
     const data = toData(points);
     const sensorData = toData(sensorPoints.value);
     const withSensor = sensorData.length > 0;
+    const pins = pinProfiles.value;
+    const named = withSensor || pins.length > 0;
 
     const option = {
         tooltip: {
@@ -250,12 +273,12 @@ function renderChart(points: ProfilePoint[]) {
                 const entries = (params ?? []) as { seriesName: string, value: [number | null, number | null] }[];
                 if (!entries.length) return '';
                 const depth = entries[0]!.value?.[1];
-                const lines = entries.map(e => `${withSensor ? e.seriesName : 'Value'}: ${e.value?.[0] == null ? '–' : formatDisplayValue(varId, e.value[0], { unit: true })}`);
+                const lines = entries.map(e => `${named ? e.seriesName : 'Value'}: ${e.value?.[0] == null ? '–' : formatDisplayValue(varId, e.value[0], { unit: true })}`);
                 return `${selectedVariableLabel.value}<br/>${lines.join('<br/>')}<br/>Depth: ${depth != null ? depth.toFixed(depth < 10 ? 1 : 0) : '–'} m`;
             }
         },
-        legend: { show: withSensor, top: 0, itemWidth: 14, textStyle: { fontSize: 10 } },
-        grid: { left: 32, right: 20, top: withSensor ? 26 : 12, bottom: 12 },
+        legend: { show: named, top: 0, itemWidth: 14, textStyle: { fontSize: 10 } },
+        grid: { left: 32, right: 20, top: named ? 26 : 12, bottom: 12 },
         toolbox: {
             feature: {
                 saveAsImage: {}
@@ -282,7 +305,7 @@ function renderChart(points: ProfilePoint[]) {
         },
         series: [
             {
-                name: withSensor ? 'Model' : selectedVariableLabel.value,
+                name: withSensor ? 'Model' : pins.length ? 'Clicked' : selectedVariableLabel.value,
                 type: 'line',
                 // type: "scatter",
                 // showSymbol: false,
@@ -313,6 +336,10 @@ function renderChart(points: ProfilePoint[]) {
                 lineStyle: { width: 1.5, color: mainStore.colors.observation.line },
                 itemStyle: { color: mainStore.colors.observation.line },
             }] : []),
+            ...pins.map(p => ({
+                name: p.name, type: 'line', smooth: true, showSymbol: true, symbolSize: 3, data: toData(p.points),
+                lineStyle: { width: 1.5, color: p.color }, itemStyle: { color: p.color },
+            })),
         ],
         animation: false
     }
@@ -382,8 +409,7 @@ async function fetchProfile(params: ProfileRequest) {
     const currentRequest = ++requestSequence;
 
     try {
-        const payload: Record<string, any> = { source: params.source, var: params.var, lat: params.lat, lng: params.lng, dt: params.dt, bin_mode: params.binMode };
-        const response = await axios.post(`${apiBaseUrl}/getProfile`, payload, { signal: currentController.signal });
+        const response = await axios.post(`${apiBaseUrl}/getProfile`, profilePayload(params, params.lat, params.lng), { signal: currentController.signal });
 
         if (currentRequest !== requestSequence) return;
         const normalized = normalizeProfileResponse(response.data);
@@ -404,6 +430,10 @@ async function fetchProfile(params: ProfileRequest) {
     } finally {
         loading.value = false;
     }
+}
+
+function profilePayload(params: ProfileRequest, lat: number, lng: number) {
+    return { source: params.source, var: params.var, lat, lng, dt: params.dt, bin_mode: params.binMode };
 }
 
 function updateChart(points: ProfilePoint[]) {

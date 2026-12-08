@@ -10,6 +10,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Compare profiles along a cross-section**: as on the glider section, a cursor line with a + in a strip
+  above the plot adds that column's model profile to the drawer beside the clicked point's (up to 5, each
+  in its colour, drawn as a line on the section and a dot on the map); − removes it, Shift-click adds too, a plain click starts over
 - **Auto colour on heatmaps**: Explore's depth view, Cross-Section, the Comparison sections and the glider/Argo
   section get an Auto colour button that fits the shared colour range (map included) to the 2nd–98th
   percentile of the cells in view, depth zoom and glider window respected
@@ -130,6 +133,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Cross-section vertical profile**: a glider, cast or profiler column still selected from Explore no
+  longer takes over the profile drawer outside Explore and Comparison, where it showed an empty pane.
 - **Profiler section clicks update the vertical profile**: a click on Comparison's Sections now
   sets the map's instant and depth like Explore's, and on either view the profile drawer shows that
   column's sensor cast beside the model.
