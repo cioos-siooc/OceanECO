@@ -16,13 +16,11 @@
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
           aria-label="Time bin resolution" />
         <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
-        <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-teal-400" />
+        <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
-        <div class="time-controls-row mb-2">
-          <TimeControls />
-        </div>
+        <TimeControls />
         <div class="grow" />
-        <UButton variant="subtle" size="xs" leading-icon="i-mdi-vector-line" @click="mainStore.requestCrossSectionRedraw()">
+        <UButton variant="outline" color="neutral" size="xs" leading-icon="i-mdi-vector-line" @click="mainStore.requestCrossSectionRedraw()">
           New line
         </UButton>
         <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
@@ -50,7 +48,7 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
       <div class="chart-region grow">
         <div class="hm-slot">
           <TimeDepthHeatmap
-ref="panel" label="MODEL" :depths="depths" :values="grid" :bin-count="distances.length"
+ref="panel" label="Model" :depths="depths" :values="grid" :bin-count="distances.length"
             :color-fn="seqColorFn" :gridline-bins="gridlineBins" :tooltip-formatter="cellTooltip" show-x-axis
             :x-label="xLabel" :mark-cell="selectedCell" :pins="mainStore.crossSectionPins"
             @cell-click="onCellClick" @bin-add="onBinAdd" />
@@ -76,15 +74,13 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
           <span class="hint-text">Numbered markers match the drawn line's vertices on the map</span>
           <div class="grow" />
           <div class="legend">
-            <UTooltip text="no model data (below seabed)">
-              <span class="swatch-hatch" />
-            </UTooltip>
+            <span class="swatch-hatch" />
             <span class="legend-label">no model data (below seabed)</span>
           </div>
         </div>
 
         <div v-if="loading" class="loading-overlay">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[42px] text-teal-400" />
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
         </div>
       </div>
     </template>
@@ -107,6 +103,7 @@ import DownloadButton from '../ui/DownloadButton.vue'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import DatetimePicker from '../ui/DatetimePicker.vue'
 import type { LatLng } from '~/utils/coords'
+import { fmtDepth } from '~/utils/format'
 import { coord, csvMeta, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
 import TimeControls from '../TimeControls.vue'
 import ChartContextBar from '../ChartContextBar.vue'
@@ -320,7 +317,7 @@ const gridlineBins = computed(() => Math.max(1, Math.round(distances.value.lengt
 
 function xLabel(binIdx: number) {
   const d = distances.value[Math.round(binIdx)]
-  return d != null ? `${d.toFixed(1)}km` : ''
+  return d != null ? `${d.toFixed(1)} km` : ''
 }
 
 // ── SEGMENT-BOUNDARY OVERLAY ─────────────────────────────────────────────────
@@ -358,7 +355,7 @@ function cellTooltip(binIdx: number, depthIdx: number, value: number | null): st
   const depth = depths.value[depthIdx]
   const dist = distances.value[binIdx]
   const distStr = dist != null ? `${dist.toFixed(1)} km` : '—'
-  const depthStr = depth != null ? `${depth.toFixed(depth < 10 ? 1 : 0)}m` : '—'
+  const depthStr = depth != null ? fmtDepth(depth) : '—'
   const valueStr = value == null ? 'no data' : formatDisplayValue(varId.value, value, { unit: true })
   return `<div style="opacity:.7;margin-bottom:2px;">${distStr} &middot; ${depthStr}</div><div>${varName.value}: <b>${valueStr}</b></div>`
 }
@@ -420,12 +417,6 @@ const selectedCell = computed<{ binIdx: number, depthIdx: number } | null>(() =>
 <style scoped>
 .cross-section-panel {
   min-height: 0;
-}
-
-.time-controls-row :deep(.time-controls) {
-  margin: 0 !important;
-  flex-wrap: nowrap;
-  align-items: center;
 }
 
 .chart-region {

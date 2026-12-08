@@ -27,6 +27,14 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **One layout across the panes**: toolbars read view switches → view options → 3D/Seafloor → Auto colour →
+  spinner, with create actions and Download at the right (Area's Auto colour and Seafloor moved left, its
+  Seafloor beside the focused area's 3D, its bin a segmented switch like Explore's). Every pane has its context row on
+  its own line, Analysis included (Field · Model · Point); the glider range and "Whole track" and the profiler
+  Sections' paging moved into it. Side panels share one width and stat-row style (settings left, statistics right),
+  numbers go through the variable's precision, coordinates read `48.123°N 123.123°W` and depths `12 m` everywhere,
+  spinners and chart marks are neutral (no teal, amber or yellow), section labels are sentence case, and the
+  profiler Sections show values in a tooltip like Explore's instead of a readout row
 - **Area hides the vertical profile drawer** (and its map toolbar toggle): it showed the last clicked point,
   which read as the circle's profile; the drawer comes back as it was on leaving Area
 - **Area platform colours**: gliders are violet and bottle casts teal (in the Area panel and the observation-period
@@ -141,6 +149,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Explore's glider/Argo view has a Download button** (the section as CSV); it was the only view without one
+- **Comparison statistics colours**: bias sign, slope and residual-trend warnings used leftover Vuetify classes and never showed
 - **Cross-section vertical profile**: a glider, cast or profiler column still selected from Explore no
   longer takes over the profile drawer outside Explore and Comparison, where it showed an empty pane.
 - **Profiler section clicks update the vertical profile**: a click on Comparison's Sections now

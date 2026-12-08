@@ -2,7 +2,7 @@
   <div class="flex flex-col h-full min-h-0">
     <div class="scatter-stats oe-tnum">
       <template v-if="stats">
-        bias {{ format(stats.bias) }} · r {{ stats.r.toFixed(2) }} · RMSE {{ format(stats.rmse) }} · n {{ stats.n.toLocaleString() }}
+        Bias {{ format(stats.bias) }} · r {{ stats.r.toFixed(2) }} · RMSE {{ format(stats.rmse) }} · n {{ stats.n.toLocaleString() }}
         <span class="text-muted"> · every cell where both have a value in the window{{ points.length < stats.n ? `, ${points.length.toLocaleString()} drawn` : '' }}</span>
       </template>
       <span v-else class="text-muted">No cells where both have a value in this window.</span>

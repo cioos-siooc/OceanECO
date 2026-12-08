@@ -14,8 +14,8 @@ v-show="hasData" ref="timeseriesContainerRef" class="w-full h-full"
         <div
 v-if="isLoading && !hasData"
           class="flex flex-col items-center justify-center h-full">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[36px] text-warning mb-2" />
-          <div class="text-warning">{{ loadingStep }}</div>
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary mb-2" />
+          <div class="text-muted">{{ loadingStep }}</div>
         </div>
 
         <UAlert v-else-if="!hasData && errorMessage" color="error" variant="subtle" class="m-3" :description="errorMessage" />
@@ -23,7 +23,7 @@ v-if="isLoading && !hasData"
         <div
 v-else-if="isVariableDepth && sensorInfo && !hasData"
           class="flex flex-col items-center justify-center h-full text-center px-6">
-          <UIcon name="i-mdi-chart-timeline-variant" class="size-[48px] text-teal-400" />
+          <UIcon name="i-mdi-chart-timeline-variant" class="size-[56px] text-gray-500" />
           <div class="text-gray-400 mt-2" style="max-width:280px;">
             This sensor profiles the water column instead of sitting at one depth. Pick a depth
             via the map's depth control to compare it here, or open the Depth sections tab
@@ -34,37 +34,33 @@ v-else-if="isVariableDepth && sensorInfo && !hasData"
         <div
 v-else-if="!hasData && !isLoading"
           class="flex flex-col items-center justify-center h-full text-center px-6">
-          <UIcon name="i-mdi-compare-horizontal" class="size-[48px] text-gray-500" />
+          <UIcon name="i-mdi-compare-horizontal" class="size-[56px] text-gray-500" />
           <div class="text-gray-500 mt-2">Select a sensor to load the comparison</div>
         </div>
       </div>
 
       <!-- RIGHT: Stats (the season filter is in the pane toolbar) -->
-      <div
-class="comparison-stats p-2 flex flex-col"
-        style="width:210px; min-width:210px; border-left:1px solid rgba(255,255,255,0.08); overflow:hidden;">
+      <div class="oe-side oe-side--right">
 
         <template v-if="stats && stats.n > 0">
-          <div class="ctrl-label mb-2">Summary Stats</div>
+          <div class="ctrl-label mb-2">Statistics</div>
 
           <div class="stat-row">
-            <span class="stat-label">Bias (Model−Obs)</span>
-            <span class="stat-value" :class="biasColorClass">
-              {{ stats.bias >= 0 ? '+' : '' }}{{ stats.bias.toFixed(3) }}
-            </span>
+            <span class="stat-label">Bias (model − obs)</span>
+            <span class="stat-value" :style="{ color: stats.bias > 0 ? chartPalette.residualOver : chartPalette.residualUnder }">{{ signed(stats.bias) }}</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">RMSE</span>
-            <span class="stat-value">{{ stats.rmse.toFixed(3) }}</span>
+            <span class="stat-value">{{ fmtVal(stats.rmse) }}</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">Pearson R</span>
-            <span class="stat-value">{{ stats.pearsonR.toFixed(3) }}</span>
+            <span class="stat-label">r</span>
+            <span class="stat-value">{{ stats.pearsonR.toFixed(2) }}</span>
           </div>
           <template v-if="residualStats">
             <div class="stat-row">
-              <span class="stat-label">Residual std dev</span>
-              <span class="stat-value">{{ residualStats.std.toFixed(3) }}</span>
+              <span class="stat-label">Residual SD</span>
+              <span class="stat-value">{{ fmtVal(residualStats.std) }}</span>
             </div>
             <div class="stat-row">
               <span class="stat-label">Max over / under</span>
@@ -73,12 +69,12 @@ class="comparison-stats p-2 flex flex-col"
             <UTooltip text="Linear drift of the residual over the record">
               <div class="stat-row">
               <span class="stat-label">Residual trend</span>
-              <span class="stat-value" :class="Math.abs(residualStats.trend) > 0.05 ? 'text-amber-lighten-2' : ''">{{ signed(residualStats.trend, 4) }} /yr</span>
+              <span class="stat-value" :class="Math.abs(residualStats.trend) > 0.05 ? 'stat-value--warn' : ''">{{ signed(residualStats.trend * 10) }} /decade</span>
             </div>
             </UTooltip>
           </template>
           <div class="stat-row">
-            <span class="stat-label">Matched days</span>
+            <span class="stat-label">n (days)</span>
             <span class="stat-value">{{ stats.n }}</span>
           </div>
         </template>
@@ -169,12 +165,8 @@ const residualStats = computed(() => {
   const pairs = seasonalData.value.filter(p => p.model != null && p.sensor != null)
   return pairs.length ? computeResidualStats(pairs) : null
 })
-const signed = (v: number, d = 3) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
-
-const biasColorClass = computed(() => {
-  if (!stats.value) return ''
-  return stats.value.bias > 0 ? 'text-red-lighten-2' : 'text-blue-lighten-2'
-})
+const fmtVal = (v: number) => formatDisplayValue(variable.value, v)
+const signed = (v: number) => `${v >= 0 ? '+' : ''}${fmtVal(v)}`
 
 // --- STATE ---
 const isLoading = ref(false)
@@ -428,36 +420,6 @@ onBeforeUnmount(() => {
 
 
 <style scoped>
-.comparison-stats {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-
-.comparison-stats :deep(button) {
-  font-size: 0.65rem !important;
-  letter-spacing: 0.01em !important;
-  min-width: 0 !important;
-  padding: 0 6px !important;
-}
-
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 4px;
-}
-
-.stat-label {
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.55);
-}
-
-.stat-value {
-  font-size: 0.72rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .chart-loading {
   filter: grayscale(1);
   opacity: 0.45;

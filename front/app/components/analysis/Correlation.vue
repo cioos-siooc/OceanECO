@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
-    <div class="p-2 flex flex-col shrink-0" style="width:220px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
+    <div class="oe-side oe-side--left">
       <div class="flex items-center justify-between">
         <div class="ctrl-label">Variables (2-4)</div>
         <UPopover>
@@ -26,7 +26,7 @@
         <div
 v-if="anyLoading" class="flex items-center justify-center"
           style="position:absolute; inset:0; z-index:1; background:rgba(0,0,0,0.45);">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-warning" />
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
         </div>
         <div v-else-if="readyVariables.length < 2" class="flex items-center justify-center h-full text-gray-500">
           Select at least one more variable to compare
@@ -36,7 +36,7 @@ v-if="anyLoading" class="flex items-center justify-center"
              silently stops updating (see Correlation matrix-frozen-at-one-cell bug). -->
         <div v-show="!anyLoading && readyVariables.length >= 2" ref="matrixContainerRef" class="w-full h-full" />
       </div>
-      <div style="width:50%; min-width:0; border-left:1px solid rgba(255,255,255,0.08);">
+      <div style="width:50%; min-width:0; border-left:1px solid var(--ui-border);">
         <div v-if="!selectedPair" class="flex items-center justify-center h-full text-gray-500">
           Click a matrix cell to inspect a pair
         </div>
@@ -239,7 +239,7 @@ function renderMatrix() {
     visualMap: {
       min: -1, max: 1, show: true, orient: 'horizontal', left: 'center', bottom: 0, text: ['+1', '−1'],
       textStyle: { color: '#ccc', fontSize: 9 },
-      inRange: { color: ['#4992ff', '#222', '#ff6e76'] },
+      inRange: { color: [...chartPalette.residualRamp] },
     },
     series: [{
       type: 'heatmap',
@@ -283,7 +283,7 @@ function renderScatter() {
     xAxis: { type: 'value', name: axisName(xVar), nameLocation: 'middle', nameGap: 28, axisLabel: { fontSize: 9, color: '#ccc' }, scale: true },
     yAxis: { type: 'value', name: axisName(yVar), nameLocation: 'middle', nameGap: 40, axisLabel: { fontSize: 9, color: '#ccc' }, scale: true },
     series: [
-      { type: 'scatter', symbolSize: 4, data: points, itemStyle: { color: '#58d9f9', opacity: 0.5 } },
+      { type: 'scatter', symbolSize: 4, data: points, itemStyle: { color: chartPalette.accent, opacity: 0.5 } },
       { type: 'line', data: trendLine, showSymbol: false, lineStyle: { color: chartPalette.accent, width: 1.5, type: 'dashed' } },
     ],
   }, true)
@@ -326,5 +326,4 @@ onBeforeUnmount(() => {
   margin-bottom: 4px;
 }
 
-:deep(.v-select) { flex: none; }
 </style>

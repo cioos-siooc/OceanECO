@@ -22,7 +22,7 @@ v-show="isOpen" class="p-2 absolute right-0 top-0 h-full w-[300px] overflow-y-au
             <div
 v-if="statusMessage" class="profile-chart-overlay"
                 :class="{ loading: loading, error: !!errorMessage }">
-                <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin text-warning progress" :style="{ fontSize: 64 + 'px' }" />
+                <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
                 <span v-else>{{ statusMessage }}</span>
             </div>
         </div>
@@ -34,7 +34,8 @@ v-if="statusMessage" class="profile-chart-overlay"
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRuntimeConfig } from '#app';
 import axios from 'axios';
-import * as echarts from '@/utils/echarts';
+import * as echarts from '@/utils/echarts'
+import { fmtDepth } from '@/utils/format';
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme';
 import type { PropType } from 'vue';
 import moment, { type MomentInput } from 'moment-timezone';
@@ -274,7 +275,7 @@ function renderChart(points: ProfilePoint[]) {
                 if (!entries.length) return '';
                 const depth = entries[0]!.value?.[1];
                 const lines = entries.map(e => `${named ? e.seriesName : 'Value'}: ${e.value?.[0] == null ? '–' : formatDisplayValue(varId, e.value[0], { unit: true })}`);
-                return `${selectedVariableLabel.value}<br/>${lines.join('<br/>')}<br/>Depth: ${depth != null ? depth.toFixed(depth < 10 ? 1 : 0) : '–'} m`;
+                return `${selectedVariableLabel.value}<br/>${lines.join('<br/>')}<br/>Depth: ${depth != null ? fmtDepth(depth) : '–'}`;
             }
         },
         legend: { show: named, top: 0, itemWidth: 14, textStyle: { fontSize: 10 } },
@@ -516,12 +517,4 @@ function cancelRequest() {
     color: var(--ui-error);
 }
 
-.progress {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    place-self: center;
-}
 </style>

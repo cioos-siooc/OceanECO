@@ -3,13 +3,14 @@
     <div class="flex items-center mb-2 shrink-0" style="gap:8px; flex-wrap:wrap;">
       <SegmentedControl v-if="kind" v-model="activeTab" :items="tabItems" size="xs" aria-label="Comparison" />
       <SegmentedControl v-if="atOneDepth" v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
-      <ChartContextBar v-if="sensorInfo" :items="contextItems" class="!mb-0" />
       <UTooltip v-if="sensorInfo" text="Sensor details">
         <UButton variant="outline" color="neutral" size="xs" icon="i-mdi-information-outline" label="Details" class="shrink-0" @click="showSensorInfo = true" />
       </UTooltip>
       <div class="grow" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>
+
+    <ChartContextBar v-if="sensorInfo" :items="contextItems" />
 
     <div v-if="!kind" class="grow flex flex-col items-center justify-center text-center px-6" style="min-height:0;">
       <UIcon name="i-mdi-compare-horizontal" class="size-[56px] text-gray-500" />
@@ -40,15 +41,13 @@
       <div v-if="isStatsTab" class="h-full flex" style="overflow:hidden;">
         <div class="grow flex flex-col" style="min-width:0; min-height:0;">
           <div v-if="!hasChartData" class="flex flex-col items-center justify-center grow text-center">
-            <UIcon name="i-mdi-chart-scatter-plot" class="size-[48px] text-gray-500" />
+            <UIcon name="i-mdi-chart-scatter-plot" class="size-[56px] text-gray-500" />
             <div class="text-gray-500 mt-2">No matched pairs for this season.</div>
           </div>
           <div v-else ref="chartRef" class="grow" style="min-height:0;" />
         </div>
 
-        <div
-class="adv-sidebar p-3 flex flex-col"
-          style="width:240px; min-width:240px; border-left:1px solid rgba(255,255,255,0.08); overflow-y:auto;">
+        <div class="oe-side oe-side--right">
           <div class="ctrl-label mb-1">About</div>
           <p class="mb-4" style="line-height:1.6; color:rgba(255,255,255,0.6);">{{ tabDescription }}</p>
           <template v-if="hasChartData && currentStats.length">
@@ -197,6 +196,7 @@ const seasCycStats = computed(() => computeSeasonalCycleStats(monthlyClim.value)
 
 const fmt = (v: number, d = 3) => v.toFixed(d)
 const sign = (v: number, d = 3) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`
+const signVar = (v: number) => `${v >= 0 ? '+' : ''}${fmtVar(v)}`
 
 const tabDescription = computed(() => {
   if (activeTab.value === 'scatter')
@@ -214,9 +214,9 @@ const currentStats = computed((): StatRow[] => {
     if (!s.n) return []
     return [
       { label: 'R²', value: fmt(s.r2) },
-      { label: 'Slope', value: fmt(s.slope), cls: Math.abs(s.slope - 1) > 0.1 ? 'text-amber-lighten-2' : '' },
-      { label: 'Intercept', value: sign(s.intercept) },
-      { label: 'Pairs', value: String(s.n) },
+      { label: 'Slope', value: fmt(s.slope), cls: Math.abs(s.slope - 1) > 0.1 ? 'stat-value--warn' : '' },
+      { label: 'Intercept', value: signVar(s.intercept) },
+      { label: 'n (days)', value: String(s.n) },
     ]
   }
   const s = seasCycStats.value
@@ -225,8 +225,8 @@ const currentStats = computed((): StatRow[] => {
     { label: 'Model peak', value: MONTH_LABELS[s.modelPeakMonth - 1]! },
     { label: 'Sensor peak', value: MONTH_LABELS[s.sensorPeakMonth - 1]! },
     { label: 'Phase', value: s.phaseOffset === 0 ? 'In phase' : `${sign(s.phaseOffset, 0)} mo` },
-    { label: 'Model amplitude', value: fmt(s.modelAmplitude) },
-    { label: 'Sensor amplitude', value: fmt(s.sensorAmplitude) },
+    { label: 'Model amplitude', value: fmtVar(s.modelAmplitude) },
+    { label: 'Sensor amplitude', value: fmtVar(s.sensorAmplitude) },
   ]
 })
 
@@ -362,7 +362,7 @@ function renderChart() {
       series: [
         { type: 'scatter', data: pts, symbolSize: 4, itemStyle: { color: chartPalette.model, opacity: 0.55 } },
         { type: 'line', data: [[lo, lo], [hi, hi]], symbol: 'none', lineStyle: { type: 'dashed', color: 'rgba(255,255,255,0.4)' } },
-        { type: 'line', symbol: 'none', lineStyle: { color: '#35c2c9', width: 2 },
+        { type: 'line', symbol: 'none', lineStyle: { color: chartPalette.accent, width: 2 },
           data: [[lo, s.slope * lo + s.intercept], [hi, s.slope * hi + s.intercept]] },
       ],
     }, true)
@@ -395,17 +395,3 @@ watch(chartRef, (el) => { resizeObserver?.disconnect(); if (el) resizeObserver?.
 onBeforeUnmount(() => { resizeObserver?.disconnect(); chart?.dispose(); chart = null })
 </script>
 
-<style scoped>
-
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 11.5px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.stat-label { color: rgba(255, 255, 255, 0.55); }
-.stat-value { font-weight: 700; font-variant-numeric: tabular-nums; }
-</style>

@@ -2,7 +2,7 @@
     <div class="global-chart-wrapper" style="width: 100%; height: 100%;">
         <div ref="chartContainer" style="width: 100%; height: 100%;"/>
         <div v-if="loading" class="global-chart-overlay">
-            <UIcon name="i-mdi-loading" class="animate-spin text-warning progress" :style="{ fontSize: 64 + 'px' }" />
+            <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
         </div>
 
         <!-- <UButton variant="ghost" class="size-[18px] p-0 justify-center shrink-0 chart-info" @click="showChartInfo = true">
@@ -28,6 +28,7 @@ import { computeNightRanges } from '~~/composables/useSunCalc';
 import moment from 'moment-timezone';
 import { APP_TIMEZONE } from '@/config/app';
 import { chart as chartPalette } from '@/config/palette';
+import { fmtDepth } from '@/utils/format';
 import { floorToBin } from '~~/composables/useTimeDepthWindow';
 import timeseriesChartHelpImg from '../../public/timeseriesChartHelp.png';
 
@@ -424,7 +425,7 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
             right: 10,
             top: 6,
             style: isProfilerNoCast
-                ? { text: `No sensor cast near ${sensorData.depth != null ? sensorData.depth.toFixed(1) + 'm' : 'this depth'} in this window`, fill: 'rgba(255,255,255,0.4)', fontSize: 11 }
+                ? { text: `No sensor cast near ${sensorData.depth != null ? fmtDepth(sensorData.depth) : 'this depth'} in this window`, fill: 'rgba(255,255,255,0.4)', fontSize: 11 }
                 : { text: '' }
         }],
         legend: { ...legendConfig.value, icon: 'rect' },
@@ -927,15 +928,6 @@ defineExpose({ plot, fetchAndPlot, resize, loading });
     justify-content: center;
     align-items: center;
     z-index: 9999;
-}
-
-.progress {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    place-self: center;
 }
 
 .chart-info {

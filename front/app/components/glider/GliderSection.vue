@@ -16,15 +16,20 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
         :aria-pressed="mainStore.showSeafloor"
         @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
       </UTooltip>
-      <UTooltip v-if="mainStore.gliderRange" text="Zoom back out to the whole deployment">
-        <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-arrow-expand-horizontal" @click="mainStore.setGliderRange(null)">Whole track</UButton>
-      </UTooltip>
       <AutoColorButton v-if="overview && gliderHasVar && view === 'sections'" :values="visibleCells" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
-      <span v-if="glider" class="range-label oe-tnum">{{ name }} · {{ rangeLabel }}</span>
       <slot name="actions" />
     </div>
+
+    <ChartContextBar v-if="!loadError && (!glider || gliderHasVar)" :items="contextItems">
+      <template #range="{ item }">
+        <span class="oe-tnum">{{ item.value }}</span>
+        <UTooltip v-if="mainStore.gliderRange" text="Zoom back out to the whole deployment">
+          <UButton size="xs" variant="ghost" color="neutral" icon="i-mdi-arrow-expand-horizontal" class="-my-1" @click="mainStore.setGliderRange(null)">Whole track</UButton>
+        </UTooltip>
+      </template>
+    </ChartContextBar>
 
     <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadError" />
 
@@ -41,7 +46,6 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
     <!-- Comparison: model, observation and their difference stacked on one
          zoom window, with the bias by depth beside them. -->
     <template v-else-if="compare">
-      <ChartContextBar :items="contextItems" />
       <UAlert
         v-if="section && !section.model" color="info" variant="subtle" icon="i-mdi-map-marker-off-outline" class="mb-2 shrink-0"
         :title="`No ${sourceLabel()} model to compare`"
@@ -49,7 +53,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
       <!-- Scatter: the same window's matched cells, model against observation. -->
       <div v-else-if="overview && view === 'scatter'" class="grow min-h-0">
         <SectionScatter
-          v-if="windowCells" :depths="windowCells.set.obs.depths" :model="windowCells.set.model!.values" :obs="windowCells.set.obs.values"
+          v-if="windowCells?.set.model" :depths="windowCells.set.obs.depths" :model="windowCells.set.model!.values" :obs="windowCells.set.obs.values"
           :cols="windowCells.cols" :format="fmtVal" :obs-name="axisName(obsLabel)" :model-name="axisName(sourceLabel())" />
       </div>
       <div v-else-if="overview" class="flex grow min-h-0" style="gap:12px;">
@@ -68,10 +72,9 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
     </template>
 
     <template v-else>
-      <ChartContextBar :items="contextItems" />
       <div class="hm-slot">
         <GliderSectionChart
-v-if="overview" :ref="(c) => { charts.single = c as ChartRef }" :key="glider!.id" :label="`${glider!.kind === 'argo' ? 'ARGO FLOAT' : 'GLIDER'} · ${xAxis === 'time' ? 'BY TIME' : 'ALONG TRACK'}`"
+v-if="overview" :ref="(c) => { charts.single = c as ChartRef }" :key="glider!.id" :label="`${obsLabel === 'Float' ? 'Argo float' : 'Glider'} · ${xAxis === 'time' ? 'by time' : 'along track'}`"
           :overview="overview" :detail="detail" :extent="section!.extent" :range="mainStore.gliderRange"
           :rgb-fn="rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
           @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
@@ -91,6 +94,7 @@ import { useModelSource } from '~~/composables/useModelSource'
 import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { fetchGliderSection, sectionInPeriod, type GliderSectionResponse } from '~~/composables/useGliderSectionFetch'
 import { residualReach, residualRgb, residualStats } from '@/utils/residuals'
+import { fmtCoord } from '@/utils/format'
 import GliderSectionChart, { type SectionLayer } from './GliderSectionChart.vue'
 import BiasSidebar from '../comparison/BiasSidebar.vue'
 import SectionScatter from '../comparison/SectionScatter.vue'
@@ -263,7 +267,7 @@ function cellTooltip(layer: SectionLayer, col: number, row: number, value: numbe
   const profiles = p1 > p0 ? `profiles ${p0}–${p1}, averaged` : `profile ${p0}`
   const fmt = (v: number | null | undefined) => v == null ? 'no data' : formatDisplayValue(varId.value, v, { unit: true })
   const head = `<div style="opacity:.7;margin-bottom:2px;">${fmtDate(s.time[col]!, true)} UTC &middot; ${depth}</div>`
-    + `<div style="opacity:.7;margin-bottom:2px;">${s.lat[col]!.toFixed(3)}°N ${Math.abs(s.lon[col]!).toFixed(3)}°W &middot; ${s.distanceKm[col]!.toFixed(1)} km along track &middot; ${profiles}</div>`
+    + `<div style="opacity:.7;margin-bottom:2px;">${fmtCoord(s.lat[col]!, s.lon[col]!)} &middot; ${s.distanceKm[col]!.toFixed(1)} km along track &middot; ${profiles}</div>`
   const { set } = origin.get(layer)!
   if (!props.compare || !set.model) return head + `<div>${variableLabel(varId.value)}: <b>${fmt(value)}</b></div>`
   const diff = set.diff!.values[row]?.[col]
@@ -314,6 +318,7 @@ const contextItems = computed<ContextItem[]>(() => {
   return [
     { label: 'Field', value: variableLabel(varId.value) },
     { label: g.kind === 'argo' ? 'Argo' : 'Glider', value: `${name.value} · ${g.profiles} profiles · ${Math.round(g.distanceKm)} km` },
+    ...(rangeLabel.value ? [{ label: 'Range', value: rangeLabel.value }] : []),
     ...(averaged ? [{ label: 'Cell', value: `${s!.perColumn} profile${s!.perColumn > 1 ? 's' : ''} × ${step} m, averaged`, tone: 'muted' as const }] : []),
     { label: 'Data', value: g.kind === 'argo' ? "Argo QC'd, adjusted where available" : g.variant === 'grid' ? 'C-PROOF real-time, unscreened' : 'C-PROOF delayed mode', tone: 'muted' },
     ...(props.compare && s?.model ? [{ label: 'Model', value: `${sourceLabel()} · nearest output, else daily mean` }] : []),
@@ -339,18 +344,18 @@ const diffRgb = computed(() => residualRgb(diffRange.value))
 
 const comparePanels = computed(() => {
   const ov = overviewSet.value, dt = detailSet.value
-  const obsName = glider.value?.kind === 'argo' ? 'ARGO FLOAT' : 'GLIDER'
+  const obsName = glider.value?.kind === 'argo' ? 'Argo float' : 'Glider'
   return [
-    { key: 'model', label: `MODEL · ${sourceLabel().toUpperCase()}`, overview: ov?.model, detail: dt?.model ?? null, rgbFn: rgbFn.value },
+    { key: 'model', label: `Model · ${sourceLabel()}`, overview: ov?.model, detail: dt?.model ?? null, rgbFn: rgbFn.value },
     { key: 'obs', label: obsName, overview: ov?.obs, detail: dt?.obs ?? null, rgbFn: rgbFn.value },
-    { key: 'diff', label: `MODEL − ${obsName}`, overview: ov?.diff, detail: dt?.diff ?? null, rgbFn: diffRgb.value },
+    { key: 'diff', label: `Model − ${obsName.toLowerCase()}`, overview: ov?.diff, detail: dt?.diff ?? null, rgbFn: diffRgb.value },
   ]
 })
 
 /** The finest layer set and its columns inside the zoom window: what the stats and the CSV cover. */
 const windowCells = computed(() => {
   const set = detailSet.value ?? overviewSet.value
-  if (!set?.model || !section.value) return null
+  if (!set || !section.value) return null
   const [r0, r1] = mainStore.gliderRange ?? section.value.extent
   const cols = set.obs.profiles.map((_, c) => c).filter(c => set.obs.profileEnd[c]! >= r0 && set.obs.profiles[c]! <= r1)
   return { set, cols }
@@ -358,31 +363,35 @@ const windowCells = computed(() => {
 
 const stats = computed(() => {
   const w = windowCells.value
-  return w ? residualStats(w.set.obs.depths, w.set.model!.values, w.set.obs.values, w.cols) : null
+  return w?.set.model ? residualStats(w.set.obs.depths, w.set.model.values, w.set.obs.values, w.cols) : null
 })
 
-// One file of the matched window: time and place per column, then each depth row.
+// One file of the window: time and place per column, then each depth row; the model and difference only in Comparison.
 const csv = useCsvExport()
 if (csv) csv.register((): CsvDataset[] => {
   const w = windowCells.value
-  if (!props.compare || !props.active || !w) return []
+  if (!w || (props.compare && (!props.active || !w.set.model))) return []
+  const m = props.compare ? w.set.model : null
   const s = origin.get(w.set.obs)!.s
   const rows: Record<string, unknown>[] = []
   for (const c of w.cols) {
     const t = csvTimestamp(s.time[c]!)
     w.set.obs.depths.forEach((depth, r) => {
-      const o = w.set.obs.values[r]![c] ?? null, m = w.set.model!.values[r]![c] ?? null
-      if (o == null && m == null) return
-      rows.push({ time: t, latitude: s.lat[c], longitude: s.lon[c], profiles: `${s.profiles[c]}-${s.profileEnd[c]}`, depth, obs: o, model: m, difference: o != null && m != null ? m - o : null })
+      const o = w.set.obs.values[r]![c] ?? null, mv = m?.values[r]![c] ?? null
+      if (o == null && mv == null) return
+      rows.push({ time: t, latitude: s.lat[c], longitude: s.lon[c], profiles: `${s.profiles[c]}-${s.profileEnd[c]}`, depth, obs: o, model: mv, difference: o != null && mv != null ? mv - o : null })
     })
   }
   if (!rows.length) return []
   const u = displayUnit(varId.value) || null
   const t0 = csvTimestamp(s.time[w.cols[0]!]!), t1 = csvTimestamp(s.time[w.cols[w.cols.length - 1]!]!)
+  const averaging = `each column averages its profiles onto ${Math.round(s.depths[1]! - s.depths[0]!)} m rows`
   return [{
-    label: `${sourceLabel()} vs ${obsLabel.value.toLowerCase()} section`,
-    slug: 'comparison-glider-section',
-    filename: csvFilename(['comparison-section', varId.value, name.value, sourceLabel(), t0.slice(0, 10), t1.slice(0, 10)]),
+    label: m ? `${sourceLabel()} vs ${obsLabel.value.toLowerCase()} section` : `${obsLabel.value} section`,
+    slug: m ? 'comparison-glider-section' : 'glider-section',
+    filename: m
+      ? csvFilename(['comparison-section', varId.value, name.value, sourceLabel(), t0.slice(0, 10), t1.slice(0, 10)])
+      : csvFilename(['section', varId.value, name.value, t0.slice(0, 10), t1.slice(0, 10)]),
     columns: [
       { header: 'time', accessorKey: 'time' },
       { header: 'latitude', accessorKey: 'latitude' },
@@ -390,15 +399,17 @@ if (csv) csv.register((): CsvDataset[] => {
       { header: 'profiles', accessorKey: 'profiles' },
       { header: 'depth_m', accessorKey: 'depth' },
       { header: obsLabel.value.toLowerCase(), unit: u, accessorKey: 'obs' },
-      { header: 'model', unit: u, accessorKey: 'model' },
-      { header: 'difference', unit: u, accessorKey: 'difference' },
+      ...(m ? [
+        { header: 'model', unit: u, accessorKey: 'model' },
+        { header: 'difference', unit: u, accessorKey: 'difference' },
+      ] : []),
     ],
     rows,
     meta: csvMeta(null, [
-      ['source', `${sourceLabel()} model vs ${name.value}`],
+      ['source', m ? `${sourceLabel()} model vs ${name.value}` : name.value],
       ['variable', variableLabel(varId.value)],
       ['time_range', `${t0} .. ${t1}`],
-      ['note', `each column averages its profiles onto ${Math.round(s.depths[1]! - s.depths[0]!)} m rows; the model is the nearest grid cell at the nearest output (else that day's mean), interpolated between its levels`],
+      ['note', m ? `${averaging}; the model is the nearest grid cell at the nearest output (else that day's mean), interpolated between its levels` : averaging],
     ]),
   }]
 })
@@ -416,9 +427,4 @@ if (csv) csv.register((): CsvDataset[] => {
 .cmp-slot { flex: 1 1 0; min-height: 70px; position: relative; }
 .cmp-slot.cmp-last { flex-basis: 38px; }
 
-
-.range-label {
-  font-size: 11px;
-  color: var(--ui-text-muted);
-}
 </style>

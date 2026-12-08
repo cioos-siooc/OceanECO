@@ -10,13 +10,15 @@
         <UIcon :name="pins?.some(p => p.binIdx === cursor!.binIdx) ? 'i-mdi-minus' : 'i-mdi-plus'" />
       </div>
     </template>
-    <span v-if="label" class="tdh-label">{{ label }}</span>
+    <span v-if="label" class="tdh-label" :style="{ top: `${gridConfig().top + 3}px` }">{{ label }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as palette } from '@/config/palette'
+import { fmtDepth } from '@/utils/format'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 
 /**
@@ -244,14 +246,14 @@ function baseOption(): echarts.EChartsOption {
       splitLine: { show: false },
       axisLabel: {
         fontSize: 9.5, color: 'rgba(255,255,255,0.4)',
-        formatter: (val: number) => { const d = fracToDepth(val); return d.toFixed(d < 10 ? 1 : 0) + 'm' },
+        formatter: (val: number) => fmtDepth(fracToDepth(val)),
       },
     },
     dataZoom: [
       {
         type: 'slider', yAxisIndex: 0, right: 4, width: 14, start: 0, end: 100,
         showDetail: 'auto',
-        labelFormatter: (val: number) => { const d = fracToDepth(val); return d.toFixed(d < 10 ? 1 : 0) + 'm' },
+        labelFormatter: (val: number) => fmtDepth(fracToDepth(val)),
       },
       { type: 'inside', yAxisIndex: 0, zoomOnMouseWheel: true, moveOnMouseWheel: false, moveOnMouseMove: true },
     ],
@@ -296,9 +298,9 @@ function baseOption(): echarts.EChartsOption {
       data: buildSeriesData(),
       markLine: {
         symbol: 'none', silent: true, animation: false,
-        lineStyle: { color: '#35c2c9', type: 'dashed', width: 1.5 },
+        lineStyle: { color: palette.accent, type: 'dashed', width: 1.5 },
         label: props.markLabel
-          ? { show: true, formatter: () => props.markLabel!, position: 'insideStartTop', color: '#06282a', backgroundColor: '#35c2c9', padding: [1, 6], borderRadius: 3, fontSize: 9.5, fontWeight: 700 }
+          ? { show: true, formatter: () => props.markLabel!, position: 'insideStartTop', color: palette.tooltipBg, backgroundColor: palette.accent, padding: [1, 6], borderRadius: 3, fontSize: 9.5, fontWeight: 700 }
           : { show: false },
         data: markLineData(),
       },
@@ -417,8 +419,8 @@ onMounted(() => {
   })
   hoverLineX = makeCrosshairLine('rgba(255,255,255,0.45)', 1, true)
   hoverLineY = makeCrosshairLine('rgba(255,255,255,0.45)', 1, true)
-  clickLineX = makeCrosshairLine('#ffb300', 1.5, false)
-  clickLineY = makeCrosshairLine('#ffb300', 1.5, false)
+  clickLineX = makeCrosshairLine(palette.accent, 1.5, false)
+  clickLineY = makeCrosshairLine(palette.accent, 1.5, false)
   // With a strip, the cursor line stands in for the hover crosshair's vertical.
   if (!hasStrip.value) chart.getZr().add(hoverLineX)
   chart.getZr().add(hoverLineY)
@@ -485,10 +487,10 @@ defineExpose({ resize, visibleValues })
   border-radius: 50%; font-size: 13px; pointer-events: none; z-index: 2;
   color: #eef3f7; background: rgba(255, 255, 255, 0.18);
 }
-.tdh-add.on { background: #35c2c9; color: #0b1116; }
+.tdh-add.on { background: var(--ui-primary); color: var(--ui-bg); }
 
 .tdh-label {
-  position: absolute; top: 5px; left: 7px;
+  position: absolute; left: 48px;
   font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
   color: #eef3f7; background: rgba(11, 17, 22, 0.55);
   padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 2;

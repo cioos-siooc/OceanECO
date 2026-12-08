@@ -29,6 +29,7 @@ import { useRuntimeConfig } from '#app'
 import { useMainStore } from '~/stores/main'
 import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
+import { fmtCoord, fmtDepth } from '@/utils/format'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
@@ -131,7 +132,7 @@ const timeLabel = computed(() => (cast.value ? moment.utc(cast.value.time).tz(AP
 const coordLabel = computed(() => {
   const c = cast.value
   if (!c) return ''
-  return `${Math.abs(c.lat).toFixed(3)}${c.lat >= 0 ? 'N' : 'S'} ${Math.abs(c.lon).toFixed(3)}${c.lon >= 0 ? 'E' : 'W'}`
+  return fmtCoord(c.lat, c.lon)
 })
 const model = computed(() => (modelled.value ? data.value?.model ?? null : null))
 const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest output'}` : ''))
@@ -186,7 +187,7 @@ function render() {
       trigger: 'item',
       formatter: (p: unknown) => {
         const { seriesName, value } = p as { seriesName: string, value: [number, number] }
-        return `${seriesName === 'Model' ? modelLabel.value : kindLabel.value}<br/>${label}: ${fmt(v, value?.[0])}<br/>${Number(value?.[1]).toFixed(1)} m below surface`
+        return `${seriesName === 'Model' ? modelLabel.value : kindLabel.value}<br/>${label}: ${fmt(v, value?.[0])}<br/>Depth: ${fmtDepth(Number(value?.[1]))}`
       },
     },
     xAxis: {

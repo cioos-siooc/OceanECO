@@ -20,6 +20,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as palette } from '@/config/palette'
+import { fmtDepth } from '@/utils/format'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 
 /**
@@ -103,7 +105,7 @@ const rows = computed(() => {
   return { step, top, bottom: d[d.length - 1]! + step / 2 }
 })
 const fracToDepth = (f: number) => f * f * rows.value.bottom
-const depthLabel = (f: number) => { const d = fracToDepth(f); return d.toFixed(d < 10 ? 1 : 0) + 'm' }
+const depthLabel = (f: number) => fmtDepth(fracToDepth(f))
 
 // ── CELL COLOURS — packed RGBA per cell, computed once per layer and palette. ─
 let colourCache = new WeakMap<SectionLayer, Uint32Array>()
@@ -242,7 +244,7 @@ watch([() => props.marks, () => props.markDepth], () => chart?.setOption({ serie
 function markLine() {
   const d = props.markDepth
   const across = d != null && d >= 0 && d <= rows.value.bottom
-    ? [{ yAxis: Math.sqrt(d / rows.value.bottom), lineStyle: { color: '#35c2c9', width: 1.5, type: 'dashed' as const } }]
+    ? [{ yAxis: Math.sqrt(d / rows.value.bottom), lineStyle: { color: palette.accent, width: 1.5, type: 'dashed' as const } }]
     : []
   return {
     silent: true, symbol: 'none', label: { show: false }, animation: false,
@@ -438,7 +440,7 @@ defineExpose({ visibleValues })
   border-radius: 50%; font-size: 13px; pointer-events: none; z-index: 2;
   color: #eef3f7; background: rgba(255, 255, 255, 0.18);
 }
-.gsc-add.on { background: #35c2c9; color: #0b1116; }
+.gsc-add.on { background: var(--ui-primary); color: var(--ui-bg); }
 
 .gsc-label {
   position: absolute; left: 48px;

@@ -6,6 +6,7 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { chart as palette } from '@/config/palette'
+import { fmtDepth } from '@/utils/format'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import type { BiasRow } from '@/utils/residuals'
 
@@ -28,7 +29,7 @@ const chartRef = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 
 const toFrac = (d: number) => Math.sqrt(Math.max(0, d) / props.bottom)
-const depthLabel = (f: number) => { const d = f * f * props.bottom; return d.toFixed(d < 10 ? 1 : 0) + 'm' }
+const depthLabel = (f: number) => fmtDepth(f * f * props.bottom)
 
 function option(): echarts.EChartsOption {
   const line = (pick: (r: BiasRow) => number) => props.rows.map(r => [pick(r), toFrac(r.depth)])
@@ -48,7 +49,7 @@ function option(): echarts.EChartsOption {
       trigger: 'axis', axisPointer: { type: 'line', axis: 'y' },
       formatter: (ps) => {
         const r = props.rows[(Array.isArray(ps) ? ps[0]?.dataIndex : ps.dataIndex) ?? -1]
-        return r ? `${r.depth.toFixed(0)} m<br>bias <b>${props.format(r.mean)}</b> · SD ${props.format(r.sd)}` : ''
+        return r ? `${fmtDepth(r.depth)}<br>bias <b>${props.format(r.mean)}</b> · SD ${props.format(r.sd)}` : ''
       },
     },
     series: [

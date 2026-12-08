@@ -40,6 +40,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { useMainStore, type GliderPin } from '~/stores/main'
 import { chart as palette } from '@/config/palette'
+import { fmtCoord, fmtDepth } from '@/utils/format'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { fetchGliderProfile, type GliderProfileResponse } from '~~/composables/useGliderSectionFetch'
@@ -106,7 +107,7 @@ const pinLabel = (p: GliderPin) => {
 }
 const pinTitle = (p: GliderPin) => {
   const r = profiles.value[p.profile]
-  return r ? `Profile ${r.profile} · ${fmtTime(r.time)} UTC · ${r.lat.toFixed(3)}°, ${r.lon.toFixed(3)}°` : `Profile ${p.profile}`
+  return r ? `Profile ${r.profile} · ${fmtTime(r.time)} UTC · ${fmtCoord(r.lat, r.lon)}` : `Profile ${p.profile}`
 }
 const subtitle = computed(() => {
   const n = pins.value.length
@@ -121,7 +122,7 @@ const modelLabel = computed(() => (model.value ? `${model.value.source}${model.v
 const contextItems = computed<ContextItem[]>(() => {
   const r = latest.value && profiles.value[latest.value.profile]
   if (!r) return []
-  const items: ContextItem[] = [{ label: 'Latest', value: `${r.lat.toFixed(3)}°, ${r.lon.toFixed(3)}°`, title: `Profile ${r.profile}` }]
+  const items: ContextItem[] = [{ label: 'Latest', value: fmtCoord(r.lat, r.lon), title: `Profile ${r.profile}` }]
   if (model.value) items.push({ label: 'Model', value: modelLabel.value })
   else items.push({ label: 'Model', value: 'no data here', tone: 'muted', title: r.modelError?.message })
   return items
@@ -168,7 +169,7 @@ function render() {
       trigger: 'item',
       formatter: (p: unknown) => {
         const { seriesName, value } = p as { seriesName: string, value: [number, number] }
-        return `${seriesName}<br/>${variableLabel(v)}: ${formatDisplayValue(v, value?.[0], { unit: true })}<br/>${Number(value?.[1]).toFixed(1)} m below surface`
+        return `${seriesName}<br/>${variableLabel(v)}: ${formatDisplayValue(v, value?.[0], { unit: true })}<br/>Depth: ${fmtDepth(Number(value?.[1]))}`
       },
     },
     xAxis: {

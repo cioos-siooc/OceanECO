@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
-    <div class="p-2 flex flex-col shrink-0" style="width:200px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
+    <div class="oe-side oe-side--left">
       <div class="flex items-center mb-3" style="gap:4px;">
         <SegmentedControl v-model="view" :items="viewItems" size="xs" item-class="px-1.5 whitespace-nowrap" class="grow" aria-label="View" />
         <UPopover>
@@ -45,7 +45,7 @@ v-if="c.mode === 'fixed'" :model-value="c.fixed" type="number" size="xs" class="
       </template>
       <UTooltip v-if="conds.length < MAX_CONDITIONS" :text="variableChoices(-1).length ? 'Compound events: every condition must hold on the same day' : 'No other variable at this source'">
         <span class="inline-flex w-full"><UButton
-variant="soft" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
+variant="outline" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
         label="Add variable" :disabled="!variableChoices(-1).length"
         @click="addCond" /></span>
       </UTooltip>
@@ -54,16 +54,16 @@ variant="soft" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
         <UTooltip text="10 means the 90th percentile above, the 10th below">
           <div class="ctrl-label">Percentile tail (%)</div>
         </UTooltip>
-        <UInput v-model.number="tailPct" type="number" class="mb-3" min="0.1" max="50" step="any" />
+        <UInputNumber v-model="tailPct" size="xs" class="mb-3 w-full" :min="0.1" :max="50" :step="1" :step-snapping="false" />
         <div class="ctrl-label">Baseline window (± days)</div>
-        <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />
+        <UInputNumber v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
       </template>
 
       <div class="ctrl-label">Min duration (days)</div>
-      <UInput v-model.number="minDurationDays" type="number" class="mb-3" min="1" />
+      <UInputNumber v-model="minDurationDays" size="xs" class="mb-3 w-full" :min="1" />
 
       <div class="ctrl-label">Max merge gap (days)</div>
-      <UInput v-model.number="maxGapDays" type="number" class="mb-3" min="0" />
+      <UInputNumber v-model="maxGapDays" size="xs" class="mb-3 w-full" :min="0" />
 
       <UAlert
         v-if="thresholdMode === 'percentile' && isShortHistory"
@@ -81,7 +81,7 @@ variant="soft" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
       <div
 v-if="extrasLoading" class="flex items-center justify-center"
         style="position:absolute; inset:0; z-index:1; background:rgba(0,0,0,0.45);">
-        <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-warning" />
+        <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
       </div>
       <div v-show="view === 'chart'" ref="chartContainerRef" class="w-full h-full" />
       <div v-if="view === 'events'" class="h-full p-2" style="overflow-y:auto;">
@@ -113,7 +113,7 @@ import {
 const thresholdModeItems = [{ value: 'percentile', label: 'Percentile' }, { value: 'fixed', label: 'Fixed value' }]
 const directionItems = [{ value: 'above', label: 'Above (high)' }, { value: 'below', label: 'Below (low)' }]
 const MAX_CONDITIONS = 2
-const LINE_COLORS = ['#58d9f9', ...chartPalette.instruments.slice(1)]
+const LINE_COLORS = [chartPalette.accent, ...chartPalette.instruments.slice(1)]
 
 const VIEW_SCOPE = 'analysis.extremes'
 
@@ -504,5 +504,4 @@ onBeforeUnmount(() => {
   padding: 2px 6px !important;
 }
 
-:deep(.v-text-field) { flex: none; }
 </style>

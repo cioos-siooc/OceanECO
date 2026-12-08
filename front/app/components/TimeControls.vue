@@ -1,30 +1,19 @@
 <template>
-  <div class="flex flex-wrap -m-3 time-controls">
-    <div class="grow" />
-    <UTooltip :text="`Back one ${unitLabel}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Back one ${unitLabel}`" @click="stepBackward"><UIcon name="i-mdi-skip-previous" class="size-[14px]" /></UButton></UTooltip>
+  <div class="time-controls">
+    <UTooltip :text="`Back one ${unitLabel}`"><UButton size="xs" variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Back one ${unitLabel}`" @click="stepBackward"><UIcon name="i-mdi-skip-previous" class="size-[14px]" /></UButton></UTooltip>
     <UTooltip :text="playing ? 'Pause' : 'Play'">
-      <UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay">
+      <UButton size="xs" variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay">
         <UIcon v-if="!playing" name="i-mdi-play" class="size-[14px]" />
         <UIcon v-else name="i-mdi-pause" class="size-[14px]" />
       </UButton>
     </UTooltip>
-    <UTooltip :text="`Forward one ${unitLabel}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Forward one ${unitLabel}`" @click="stepForward"><UIcon name="i-mdi-skip-next" class="size-[14px]" /></UButton></UTooltip>
+    <UTooltip :text="`Forward one ${unitLabel}`"><UButton size="xs" variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Forward one ${unitLabel}`" @click="stepForward"><UIcon name="i-mdi-skip-next" class="size-[14px]" /></UButton></UTooltip>
 
     <USeparator orientation="vertical" class="mx-2" style="height: 24px" />
 
-    <UPopover>
-  <UTooltip :text="`Speed: x${speed}`"><UButton variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Speed: x${speed}`"><UIcon name="i-mdi-speedometer" class="size-[14px]" /></UButton></UTooltip>
-  <template #content>
-    <div class="py-1">
-            <div
-v-for="s in speeds" :key="s" role="button" tabindex="0" class="px-3 py-1 text-sm cursor-pointer hover:bg-elevated"
-              @click="setSpeed(s)">
-              {{ s }}x
-            </div>
-          </div>
-  </template>
-</UPopover>
-    <div class="grow" />
+    <UDropdownMenu :items="speedItems">
+      <UTooltip :text="`Speed: x${speed}`"><UButton size="xs" variant="outline" color="neutral" class="size-[24px] p-0 justify-center shrink-0" :aria-label="`Speed: x${speed}`"><UIcon name="i-mdi-speedometer" class="size-[14px]" /></UButton></UTooltip>
+    </UDropdownMenu>
   </div>
 </template>
 
@@ -43,6 +32,7 @@ const { stepHours } = useModelSource();
 const playing = ref(false);
 
 const speeds = [0.5, 1, 2];
+const speedItems = computed(() => speeds.map(s => ({ label: `${s}x`, type: 'checkbox' as const, checked: s === speed.value, onSelect: () => setSpeed(s) })));
 const speed = ref(1);
 let timer: number | null = null;
 const baseInterval = 1000; // ms between steps at 1x speed

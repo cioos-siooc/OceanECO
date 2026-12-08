@@ -7,15 +7,19 @@
       <SegmentedControl v-model="sourceModel" :items="sourceItems" size="xs" aria-label="Analysis source" />
       <SegmentedControl v-model="activeTab" :items="tabItems" size="xs" aria-label="Analysis" />
       <SegmentedControl v-model="selectedSeason" :items="seasonItems" size="xs" aria-label="Season" />
-      <CoordinateEntry v-if="source === 'model'" :points="mainStore.lastClickedMapPoint ? [mainStore.lastClickedMapPoint] : null" @apply="goToPoint">
-        <UTooltip text="Go to coordinates">
-          <button type="button" class="ctx-edit"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ contextLabel || 'Enter coordinates' }}</button>
-        </UTooltip>
-      </CoordinateEntry>
-      <UBadge v-else-if="contextLabel" size="sm" color="neutral" variant="subtle" class="rounded-full">{{ contextLabel }}</UBadge>
       <div class="grow" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>
+
+    <ChartContextBar :items="contextItems">
+      <template #point>
+        <CoordinateEntry :points="mainStore.lastClickedMapPoint ? [mainStore.lastClickedMapPoint] : null" @apply="goToPoint">
+          <UTooltip text="Go to coordinates">
+            <button type="button" class="ctx-edit"><UIcon name="i-mdi-crosshairs-gps" class="ctx-edit-icon" />{{ contextLabel || 'Enter coordinates' }}</button>
+          </UTooltip>
+        </CoordinateEntry>
+      </template>
+    </ChartContextBar>
 
     <div class="grow" style="min-height:0; overflow:hidden;">
       <!-- Overview keeps its own fetch and chart; the deep-dive tabs share one
@@ -39,7 +43,7 @@ v-else-if="!location || !variable || depth == null"
         <div
 v-else-if="primaryLoading && !primarySeries.length"
           class="grow flex items-center justify-center" style="min-height:0;">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[48px] text-warning" />
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
         </div>
 
         <div v-else class="grow" style="min-height:0;">
@@ -77,6 +81,8 @@ import Correlation from './Correlation.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
+import { fmtCoord, fmtDepth } from '~/utils/format'
+import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 const seasonItems = [{ value: 'full_year', label: 'All', title: 'All months' }, { value: 'mam', label: 'MAM', title: 'Spring: March, April, May' }, { value: 'jja', label: 'JJA', title: 'Summer: June, July, August' }, { value: 'son', label: 'SON', title: 'Autumn: September, October, November' }, { value: 'djf', label: 'DJF', title: 'Winter: December, January, February' }]
 // Trend and Anomaly need a multi-year record, which a model like LiveOcean
 // (archive from mid-2025) doesn't have; a sensor's own series still can.
@@ -137,7 +143,21 @@ const depth = computed(() => {
 const contextLabel = computed(() => {
   if (source.value === 'sensor') return sensorInfo.value?.name ?? ''
   const pt = mainStore.lastClickedMapPoint
-  return pt ? `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}` : ''
+  return pt ? fmtCoord(pt.lat, pt.lng) : ''
+})
+
+// One item per source, as in Explore: the depth is always the model's level or the sensor's own.
+const contextItems = computed<ContextItem[]>(() => {
+  const d = depth.value
+  const depthStr = d == null ? '' : d === -1 ? (source.value === 'sensor' ? 'profiler' : 'bottom') : fmtDepth(d)
+  const items: ContextItem[] = [{ label: 'Field', value: varName.value }]
+  if (source.value === 'sensor') {
+    items.push({ label: 'Sensor', value: [sensorInfo.value?.name ?? 'none selected', depthStr].filter(Boolean).join(' · '), tone: sensorInfo.value ? 'normal' : 'muted' })
+  } else {
+    items.push({ label: 'Model', value: [modelLabel(), depthStr].filter(Boolean).join(' · ') })
+    items.push({ label: 'Point', value: contextLabel.value })
+  }
+  return items
 })
 
 // Same as Explore's typed point: it replaces any sensor, so the source falls back to model.

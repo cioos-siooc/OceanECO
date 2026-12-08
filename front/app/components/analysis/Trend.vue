@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
-    <div class="p-3 flex flex-col shrink-0" style="width:240px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
+    <div class="oe-side oe-side--left">
       <div class="flex items-center justify-between">
         <div class="ctrl-label">Theil-Sen slope</div>
         <UPopover>
@@ -13,7 +13,7 @@
           </template>
         </UPopover>
       </div>
-      <div class="mb-3">{{ result ? result.theilSen.slope.toFixed(4) : '—' }} <span class="text-gray-500">{{ unit ? `${unit} / year` : '/ year' }}</span></div>
+      <div class="mb-3">{{ result ? formatDisplayValue(variable ?? '', result.theilSen.slope * 10, { unit: true }) : '—' }} <span class="text-gray-500">/ decade</span></div>
 
       <div class="ctrl-label">Mann-Kendall significance</div>
       <div class="mb-1">
@@ -142,7 +142,7 @@ function render() {
       axisLabel: { fontSize: 10, color: '#ccc' }, scale: true,
     },
     series: [
-      { name: 'Annual Mean', type: 'line', data: means, symbol: 'circle', symbolSize: 6, itemStyle: { color: '#58d9f9' }, lineStyle: { color: '#58d9f9' } },
+      { name: 'Annual Mean', type: 'line', data: means, symbol: 'circle', symbolSize: 6, itemStyle: { color: chartPalette.accent }, lineStyle: { color: chartPalette.accent } },
       { name: 'Theil-Sen Trend', type: 'line', data: trendLine, symbol: 'none', lineStyle: { color: chartPalette.accent, type: 'dashed', width: 1.5 }, itemStyle: { color: chartPalette.accent } },
     ],
   }, true)

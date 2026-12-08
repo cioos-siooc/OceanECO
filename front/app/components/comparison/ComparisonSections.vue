@@ -1,16 +1,22 @@
 <template>
-  <div ref="rootRef" class="sections flex flex-col h-full p-3">
+  <div ref="rootRef" class="sections flex flex-col h-full">
     <div class="flex items-center mb-2" style="gap:8px;">
       <SegmentedControl
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
         aria-label="Time bin resolution" />
       <AutoColorButton v-if="view !== 'scatter'" :values="() => [...modelPanel?.visibleValues() ?? [], ...sensorPanel?.visibleValues() ?? []]" />
-      <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-teal-400" />
-      <div class="grow" />
-      <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="shrink-0" :disabled="!canPageBack || loading" @click="page(-1)" />
-      <span class="range-label">{{ rangeLabel }}</span>
-      <UButton variant="ghost" size="xs" icon="i-mdi-chevron-right" class="shrink-0" :disabled="!canPageForward || loading" @click="page(1)" />
+      <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
     </div>
+
+    <ChartContextBar :items="contextItems">
+      <template #range>
+        <span class="flex items-center">
+          <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="-my-1" :disabled="!canPageBack || loading" aria-label="Earlier" @click="page(-1)" />
+          <span class="oe-tnum">{{ rangeLabel }}</span>
+          <UButton variant="ghost" size="xs" icon="i-mdi-chevron-right" class="-my-1" :disabled="!canPageForward || loading" aria-label="Later" @click="page(1)" />
+        </span>
+      </template>
+    </ChartContextBar>
 
     <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadError" />
 
@@ -36,41 +42,30 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
         :obs-name="axisName('Sensor')" :model-name="axisName(sourceLabel())" />
     </div>
     <div v-show="view !== 'scatter'" class="flex grow" style="min-height:0; gap:12px;">
-    <div ref="columnRef" class="grow" style="min-height:0; min-width:0;" @mouseleave="hoverCell = null">
+    <div ref="columnRef" class="grow" style="min-height:0; min-width:0;">
       <div class="hm-slot" :style="{ height: panelH + 'px' }">
         <TimeDepthHeatmap
-ref="modelPanel" label="MODEL" :depths="shownDepths" :values="shownModelGrid"
+ref="modelPanel" label="Model" :depths="shownDepths" :values="shownModelGrid"
           :bin-count="binCount" :color-fn="colorFn" :gridline-bins="gridlineBins"
           :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-label="depthLabel" :mark-cell="markCell"
-          @cell-click="onCellClick" @hover="hoverCell = $event" />
+          :tooltip-formatter="cellTooltip" @cell-click="onCellClick" />
       </div>
       <div class="hm-slot" :style="{ height: panelH + 'px' }">
         <TimeDepthHeatmap
-ref="sensorPanel" label="SENSOR &#183; BINNED" :depths="shownDepths" :values="shownSensorGrid"
+ref="sensorPanel" label="Sensor &#183; binned" :depths="shownDepths" :values="shownSensorGrid"
           :bin-count="binCount" :color-fn="colorFn" :gridline-bins="gridlineBins"
           :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-cell="markCell"
-          @cell-click="onCellClick" @hover="hoverCell = $event" />
+          :tooltip-formatter="cellTooltip" @cell-click="onCellClick" />
       </div>
       <div class="hm-slot" :style="{ height: panelH + 'px' }">
         <TimeDepthHeatmap
-ref="diffPanel" label="MODEL − SENSOR" :depths="shownDepths" :values="shownDiffGrid"
+ref="diffPanel" label="Model − sensor" :depths="shownDepths" :values="shownDiffGrid"
           :bin-count="binCount" :color-fn="diffColorFn" :gridline-bins="gridlineBins"
           :chart-group="CHART_GROUP" :mark-depth="markDepth" :mark-cell="markCell"
           show-x-axis :x-label="xLabel"
-          @cell-click="onCellClick" @hover="hoverCell = $event" />
+          :tooltip-formatter="cellTooltip" @cell-click="onCellClick" />
       </div>
 
-      <div class="info-row">
-        <template v-if="hoverInfo">
-          <span class="hover-dt">{{ hoverInfo.dt }} &#183; {{ hoverInfo.depth }}</span>
-          <span class="hover-val"><span class="dot" :style="{ background: chartPalette.model }" />Model <b>{{ hoverInfo.model }}</b></span>
-          <span class="hover-val"><span class="dot" :style="{ background: chartPalette.sensor }" />Sensor <b>{{ hoverInfo.sensor }}</b></span>
-          <span class="hover-val"><span class="dot" style="background:#c53030;" />Diff <b>{{ hoverInfo.diff }}</b></span>
-        </template>
-        <span v-else class="hover-placeholder">
-          Model and sensor share the map's colour scale; the difference has its own &#183; hover to inspect
-        </span>
-      </div>
     </div>
     <BiasSidebar :stats="stats" :reach="diffReach" :format="fmtVal" :bottom="shownDepths[shownDepths.length - 1] ?? 1" />
     </div>
@@ -80,7 +75,6 @@ ref="diffPanel" label="MODEL − SENSOR" :depths="shownDepths" :values="shownDif
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import moment from 'moment'
-import { chart as chartPalette } from '@/config/palette'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
 import { useModelSource } from '~~/composables/useModelSource'
 import { fetchDepthProfile, asOutsideDomainError, type DepthProfileResponse, type OutsideDomainError, dataDepthCount } from '~~/composables/useDepthProfileFetch'
@@ -91,6 +85,8 @@ import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
 import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
+import { fmtDepth } from '@/utils/format'
 import BiasSidebar from './BiasSidebar.vue'
 import SectionScatter from './SectionScatter.vue'
 import { residualReach, residualRgb, residualStats } from '@/utils/residuals'
@@ -305,7 +301,7 @@ if (csv) csv.register((): CsvDataset[] => {
 
 const depthLabel = computed(() => {
   const d = depths.value[selectedDepthIdx.value]
-  return d != null ? `${d.toFixed(d < 10 ? 1 : 0)} m` : '—'
+  return d != null ? fmtDepth(d) : '—'
 })
 watch(depths, (ds) => { selectedDepthIdx.value = nearestLevelIdx(mainStore.selected_variable.depth_nc ?? 14, ds) }, { immediate: true })
 watch(() => mainStore.selected_variable.depth_nc, (d) => {
@@ -333,25 +329,26 @@ function onCellClick({ binIdx, depthIdx }: { binIdx: number, depthIdx: number })
   })
 }
 
-const hoverCell = ref<{ binIdx: number, depthIdx: number } | null>(null)
-const hoverInfo = computed(() => {
-  const cell = hoverCell.value
-  if (!cell) return null
-  const mv = modelGrid.value[cell.depthIdx]?.[cell.binIdx] ?? null
-  const sv = sensorGrid.value[cell.depthIdx]?.[cell.binIdx] ?? null
+// One tooltip for all three panels: the cell's model, sensor and difference.
+function cellTooltip(binIdx: number, depthIdx: number): string {
+  const mv = shownModelGrid.value[depthIdx]?.[binIdx] ?? null
+  const sv = shownSensorGrid.value[depthIdx]?.[binIdx] ?? null
   const dv = (mv == null || sv == null) ? null : mv - sv
-  const depth = depths.value[cell.depthIdx]
-  const dt = binStarts.value[cell.binIdx]
-  return {
-    dt: dt ? dt.toLocaleString('en-US', binMode.value === 'hourly'
-      ? { month: 'short', day: 'numeric', hour: 'numeric', timeZone: 'UTC' }
-      : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—',
-    depth: depth != null ? `${depth.toFixed(depth < 10 ? 1 : 0)}m` : '—',
-    model: mv == null ? 'no data' : formatDisplayValue(varId.value, mv),
-    sensor: sv == null ? 'no cast' : formatDisplayValue(varId.value, sv),
-    diff: dv == null ? '—' : `${dv >= 0 ? '+' : ''}${formatDisplayValue(varId.value, dv)}`,
-  }
-})
+  const depth = shownDepths.value[depthIdx]
+  const dt = binStarts.value[binIdx]
+  const dtStr = dt ? dt.toLocaleString('en-US', binMode.value === 'hourly'
+    ? { month: 'short', day: 'numeric', hour: 'numeric', timeZone: 'UTC' }
+    : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—'
+  return `<div style="opacity:.7;margin-bottom:2px;">${dtStr} &middot; ${depth != null ? fmtDepth(depth) : '—'}</div>`
+    + `<div>${sourceLabel()}: <b>${mv == null ? 'no data' : fmtVal(mv)}</b></div>`
+    + `<div>Sensor: <b>${sv == null ? 'no cast' : fmtVal(sv)}</b></div>`
+    + `<div>Model − sensor: <b>${dv == null ? '—' : `${dv >= 0 ? '+' : ''}${fmtVal(dv)}`}</b></div>`
+}
+
+const contextItems = computed<ContextItem[]>(() => [
+  { label: 'Range', value: rangeLabel.value },
+  { label: 'Scale', value: 'model and sensor on the map\'s colours, the difference on its own', tone: 'muted' },
+])
 
 // ── DIFFERENCE AND AGREEMENT — over every depth and bin in the window. ──────
 const fmtVal = (v: number) => formatDisplayValue(varId.value, v, { unit: true })
@@ -382,12 +379,10 @@ const diffPanel = ref<InstanceType<typeof TimeDepthHeatmap> | null>(null)
 const columnRef = ref<HTMLDivElement | null>(null)
 const panelH = ref(200)
 
-const INFO_ROW_PX = 40
-
 function computeLayout() {
   const el = columnRef.value
   if (!el) return
-  panelH.value = Math.max(70, Math.floor((el.getBoundingClientRect().height - INFO_ROW_PX) / 3) - 3)
+  panelH.value = Math.max(70, Math.floor(el.getBoundingClientRect().height / 3) - 3)
 }
 
 function resizeAll() { modelPanel.value?.resize(); sensorPanel.value?.resize(); diffPanel.value?.resize() }
@@ -409,16 +404,4 @@ onBeforeUnmount(() => resizeObs?.disconnect())
 <style scoped>
 .sections { min-height: 0; }
 .hm-slot { margin-bottom: 3px; }
-.range-label { min-width: 150px; text-align: center; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
-
-.info-row {
-  display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap;
-  margin-top: 6px; padding: 4px 10px; min-height: 30px;
-  background: rgba(255,255,255,0.03); border-radius: 4px; font-size: 11.5px;
-}
-.hover-dt { color: rgba(255,255,255,0.55); font-variant-numeric: tabular-nums; }
-.hover-val { display: flex; align-items: center; gap: 6px; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
-.hover-val b { color: #eef3f7; font-weight: 700; }
-.hover-val .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.hover-placeholder { color: rgba(255,255,255,0.3); font-size: 11px; }
 </style>

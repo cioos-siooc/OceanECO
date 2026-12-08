@@ -1,5 +1,5 @@
 <template>
-  <UPopover v-model:open="open">
+  <UPopover v-model:open="open" arrow :content="{ side: 'bottom' }">
     <!-- The trigger: a ChartContextBar value (Cross-Section's Datetime). -->
     <slot />
     <template #content>

@@ -7,6 +7,9 @@
 :model-value="viewMode" :items="exploreSubViews" size="xs" aria-label="Explore view"
           @update:model-value="(v) => mainStore.setExploreView(v as typeof viewMode.value)" />
       </template>
+      <template #actions>
+        <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
+      </template>
     </GliderSection>
 
     <!-- A ship cast is one profile at one moment: nothing to draw over time, and
@@ -47,6 +50,7 @@
           :disabled="loading"
           aria-label="Time bin resolution"
         />
+        <AutoColorButton v-if="showSection" :values="() => modelPanel?.visibleValues() ?? []" />
         <UIcon v-if="busy" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
 
         <div class="grow" />
@@ -54,9 +58,7 @@
         <!-- Model clock: steps/animates which timestamp the raster layer paints.
            Shared across all three sub-views — the depth sections' "MAP" marker
            and the map's own raster layer both read `selected_variable.dt`. -->
-        <div class="time-controls-row mb-2">
-          <TimeControls />
-        </div>
+        <TimeControls />
 
         <div class="grow" />
         <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
@@ -140,14 +142,11 @@ ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
              rect to measure. -->
         <div ref="depthHeaderRef" class="info-row" :class="{ 'info-row--compact': !showSection }">
           <template v-if="showSection">
-            <AutoColorButton :values="() => modelPanel?.visibleValues() ?? []" />
             <div class="grow" />
             <!-- Scale is the map's; its colorbar is the legend. Only the
                  "no data" convention is specific to this view. -->
             <div class="legend">
-              <UTooltip :text="emptyCellLabel">
-                <span class="swatch-hatch" />
-              </UTooltip>
+              <span class="swatch-hatch" />
               <span class="legend-label">{{ emptyCellLabel }}</span>
             </div>
           </template>
@@ -163,7 +162,7 @@ ref="lineChart" :window-start="windowStart" :window-end="chartWindowEnd"
         </div>
 
         <div v-if="busy" class="loading-overlay">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[42px] text-primary" />
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
         </div>
       </div>
       </div>
@@ -188,6 +187,7 @@ import { formatDataRange } from '~~/composables/useSensorFormat'
 import DownloadButton from './ui/DownloadButton.vue'
 import CoordinateEntry from './ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
+import { fmtCoord, fmtDepth } from '~/utils/format'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import TimeDepthHeatmap from './depth/TimeDepthHeatmap.vue'
 import AutoColorButton from './ui/AutoColorButton.vue'
@@ -226,7 +226,7 @@ const { displayUnit, formatDisplayValue } = useVariableRegistry()
 const point = computed(() => mainStore.lastClickedMapPoint)
 
 /** A typed coordinate is a map click without the map: same deselection (index.vue's onMapClick), then bring it into view. */
-const pointLabel = computed(() => point.value ? `${point.value.lat.toFixed(4)}, ${point.value.lng.toFixed(4)}` : '')
+const pointLabel = computed(() => point.value ? fmtCoord(point.value.lat, point.value.lng) : '')
 function goToPoint([p]: LatLng[]) {
   mainStore.setSelectedSensor(null)
   mainStore.selectGlider(null)
@@ -240,7 +240,7 @@ const varId = computed(() => mainStore.selected_variable.var)
 const varMeta = computed(() => mainStore.variables.find(v => v.source === source.value && v.var === varId.value) ?? null)
 const varName = computed(() => varMeta.value?.name || varId.value || 'Variable')
 
-const panelLabel = computed(() => `${showingSensor.value ? 'SENSOR · BINNED' : 'MODEL'} · ${BIN_CONFIG[binMode.value].short}`)
+const panelLabel = computed(() => `${showingSensor.value ? 'Sensor · binned' : 'Model'} · ${BIN_CONFIG[binMode.value].short}`)
 
 // ── DEPTH LEVELS — as in the Comparison view: real model levels, minus the -1
 // "bottom" pseudo-level which would NaN out the sqrt depth scale. ─────────────
@@ -738,7 +738,7 @@ function cellTooltip(binIdx: number, depthIdx: number, value: number | null): st
       ? { month: 'short', year: 'numeric', timeZone: 'UTC' }
       : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }
   const dtStr = dt ? dt.toLocaleString('en-US', dtOpts) : '—'
-  const depthStr = depth != null ? `${depth.toFixed(depth < 10 ? 1 : 0)}m` : '—'
+  const depthStr = depth != null ? fmtDepth(depth) : '—'
   const valueStr = value == null ? 'no data' : formatDisplayValue(varId.value, value, { unit: true })
   return `<div style="opacity:.7;margin-bottom:2px;">${dtStr} &middot; ${depthStr}</div><div>${varName.value}: <b>${valueStr}</b></div>`
 }
@@ -750,7 +750,7 @@ const selectedRow = computed(() => atBottom.value ? bottomRow.value : (grid.valu
 const depthLabel = computed(() => {
   if (atBottom.value) return 'bottom'
   const d = depths.value[selectedDepthIdx.value]
-  return d != null ? `${d.toFixed(d < 10 ? 1 : 0)} m` : '—'
+  return d != null ? fmtDepth(d) : '—'
 })
 const depthHasData = computed(() => selectedRow.value.some(v => v != null))
 
@@ -895,7 +895,7 @@ const contextItems = computed<ContextItem[]>(() => {
       label: 'Model cell',
       value: `${gridCell.value.distanceKm.toFixed(1)} km away`,
       tone: 'muted',
-      title: `Nearest model grid cell: ${gridCell.value.lat.toFixed(4)}, ${gridCell.value.lon.toFixed(4)}`,
+      title: `Nearest model grid cell: ${fmtCoord(gridCell.value.lat, gridCell.value.lon)}`,
     })
   }
   return items
@@ -1203,12 +1203,6 @@ onBeforeUnmount(() => {
 
 /* TimeControls is a v-row, whose negative Vuetify gutters collapse this
    wrapper to zero height unless neutralised directly. */
-.time-controls-row :deep(.time-controls) {
-  margin: 0 !important;
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
 .explore-body {
   display: flex;
   align-items: stretch;
@@ -1264,34 +1258,9 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.legend-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .legend-label {
   font-size: 9.5px;
   color: rgba(255, 255, 255, 0.4);
-}
-
-.ramp {
-  width: 130px;
-  height: 7px;
-  border-radius: 4px;
-}
-
-.ramp-div {
-  background: linear-gradient(90deg, #2b6cb0, #ffffff, #c53030);
-}
-
-.ramp-ticks {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.4);
-  width: 130px;
-  font-variant-numeric: tabular-nums;
 }
 
 .swatch-hatch {

@@ -27,24 +27,18 @@
         </label>
         </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
-        <USelect v-model="bin" :items="binItems" size="xs" class="w-28" aria-label="Time bin" />
+        <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
         <UTooltip v-if="hasModel" :text="`${sourceLabel()} sampled where, when and at the depths each observation was taken`">
           <UButton
 size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
           @click="showModel = !showModel">Model</UButton>
         </UTooltip>
+        <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
-        <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
-        <UTooltip text="Show the seafloor around the circle when the map is tilted">
-          <UButton
-size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
-          :aria-pressed="mainStore.showSeafloor"
-          @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
-        </UTooltip>
         <UTooltip :text="areas.length >= MAX_OBS_AREAS ? `Up to ${MAX_OBS_AREAS} areas` : 'Press and drag on the map for another circle to compare'">
           <span class="inline-flex"><UButton
-variant="subtle" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="areas.length >= MAX_OBS_AREAS"
+variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="areas.length >= MAX_OBS_AREAS"
           @click="mainStore.requestObsAreaRedraw()">
           Add area
         </UButton></span>
@@ -62,7 +56,7 @@ variant="subtle" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="a
         <div v-for="(a, i) in areas" :key="i" class="area-row">
           <div class="area-row__head">
             <span v-if="areas.length > 1" class="area-letter">{{ AREA_LETTERS[i] }}</span>
-            <span class="oe-num">{{ coordLabel(a.lat, a.lng) }}</span>
+            <span class="oe-num">{{ fmtCoord(a.lat, a.lng) }}</span>
             <label class="area-field">
               <span>Radius</span>
               <UInputNumber
@@ -71,6 +65,18 @@ variant="subtle" size="xs" leading-icon="i-mdi-plus-circle-outline" :disabled="a
                 @update:model-value="(v) => mainStore.setObsArea(i, { ...a, radiusKm: v ?? a.radiusKm })" />
               <span class="text-muted">km</span>
             </label>
+            <UTooltip text="Tilt the map to see this box and its observations in 3D (or flatten it)">
+              <UButton
+size="xs" variant="outline" color="neutral" :class="tilted && mainStore.obsAreaFocus === i ? 'oe-on' : ''"
+              :aria-pressed="tilted && mainStore.obsAreaFocus === i" @click="tilt(i)">3D</UButton>
+            </UTooltip>
+            <!-- The 3D box's seafloor follows the focused area, so the toggle sits beside that area's 3D. -->
+            <UTooltip v-if="mainStore.obsAreaFocus === i" text="Show the seafloor around the circle when the map is tilted">
+              <UButton
+size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
+              :aria-pressed="mainStore.showSeafloor"
+              @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
+            </UTooltip>
             <UTooltip text="Only what the map shows: layer toggles, sensor filters and the observation period apply">
               <span
 class="area-row__sources">
@@ -78,11 +84,6 @@ class="area-row__sources">
             </span>
             </UTooltip>
             <div class="grow" />
-            <UTooltip text="Tilt the map to see this box and its observations in 3D (or flatten it)">
-              <UButton
-size="xs" variant="outline" color="neutral" :class="tilted && mainStore.obsAreaFocus === i ? 'oe-on' : ''"
-              :aria-pressed="tilted && mainStore.obsAreaFocus === i" @click="tilt(i)">3D</UButton>
-            </UTooltip>
             <UTooltip text="Press and drag on the map to redraw this circle">
               <UButton
 size="xs" variant="outline" color="neutral" icon="i-mdi-circle-outline" label="Redraw" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
@@ -139,6 +140,7 @@ import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
 import { describeObsFilter, isoDay, squeezedAxis } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
+import { fmtCoord } from '@/utils/format'
 import { AREA_LETTERS } from '~~/composables/useObsAreaLayer'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { resolveColormap } from '~~/composables/useColormapResolver'
@@ -196,12 +198,12 @@ const viewItems = [
 const bin = ref<'auto' | Bin>('auto')
 const showModel = ref(true)
 const binItems = [
-  { value: 'auto', label: 'Auto bin' },
-  { value: 'hour', label: 'Hourly' },
-  { value: 'day', label: 'Daily' },
-  { value: 'week', label: 'Weekly' },
-  { value: 'month', label: 'Monthly' },
-  { value: 'year', label: 'Yearly' },
+  { value: 'auto', label: 'Auto', title: 'Bin size picked from the span shown (at most 300 bins)' },
+  { value: 'hour', label: '1H', title: 'Hourly bins' },
+  { value: 'day', label: '1D', title: 'Daily bins' },
+  { value: 'week', label: '1W', title: 'Weekly bins' },
+  { value: 'month', label: '1M', title: 'Monthly bins' },
+  { value: 'year', label: '1Y', title: 'Yearly bins' },
 ]
 
 const tilted = computed(() => (mainStore.mapView?.pitch ?? 0) > 10)

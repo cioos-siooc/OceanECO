@@ -94,6 +94,32 @@ body {
   color: var(--ui-text-muted);
 }
 
+/* A pane's side panel: settings on the left (Analysis lenses), statistics on the right (Comparison). */
+.oe-side {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 12px;
+}
+.oe-side--left { border-right: 1px solid var(--ui-border); }
+.oe-side--right { border-left: 1px solid var(--ui-border); }
+
+/* One label/value line in a statistics panel. */
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 11.5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.stat-label { color: var(--ui-text-muted); }
+.stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat-value--warn { color: var(--oe-warn); }
+
 code,
 pre,
 kbd,

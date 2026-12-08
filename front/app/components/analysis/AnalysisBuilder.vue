@@ -38,13 +38,13 @@ v-show="hasActivePlot" ref="chartContainerRef" class="w-full h-full"
         <div
 v-if="isGenerating && !hasActivePlot"
           class="flex flex-col items-center justify-center h-full">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[36px] text-warning mb-2" />
-          <div class="text-warning">Querying ClickHouse...</div>
+          <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary mb-2" />
+          <div class="text-muted">Loading…</div>
         </div>
 
         <!-- Reload badge shown over greyscale chart -->
         <div v-if="isGenerating && hasActivePlot" class="chart-reload-badge">
-          <UIcon name="i-mdi-loading" class="animate-spin size-[14px] text-warning mr-1" />
+          <UIcon name="i-mdi-loading" class="animate-spin size-[14px] text-primary mr-1" />
           <span>Updating…</span>
         </div>
 
@@ -68,6 +68,7 @@ v-else-if="!hasActivePlot && !isGenerating && !plotErrorMessage"
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from '@/utils/echarts'
+import { chart as palette } from '@/config/palette'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useMainStore } from '../../stores/main'
@@ -356,7 +357,7 @@ function renderOverlayChart(series: { year: number; data: SeriesPoint[] }[]) {
   // line/fill color.
   const BAND_FILL_COLOR = 'rgba(200,200,200,0.16)'
   const PCTL_COLOR = 'rgba(220,220,220,0.6)'
-  const MEAN_COLOR = '#eaeaea'
+  const MEAN_COLOR = palette.accent
 
   const statsSeries: any[] = [
     {

@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full" style="overflow:hidden;">
-    <div class="p-2 flex flex-col shrink-0" style="width:200px; overflow-y:auto; border-right:1px solid rgba(255,255,255,0.08);">
+    <div class="oe-side oe-side--left">
       <div class="flex items-center justify-between">
         <div class="ctrl-label">Baseline window (± days)</div>
         <UPopover>
@@ -17,7 +17,7 @@
           </template>
         </UPopover>
       </div>
-      <UInput v-model.number="windowDays" type="number" class="mb-3" min="1" max="30" />
+      <UInputNumber v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
       <USwitch v-model="detrend" label="Remove long-term trend" :disabled="isShortHistory" class="mb-1" />
       <div v-if="detrendResult" class="text-gray-500 mb-3">
         Trend removed: {{ formatDisplayValue(props.variable ?? '', detrendResult.slope * 10, { unit: true }) }} / decade
