@@ -4,9 +4,16 @@
     <div class="gsc-plot" :style="plotInset" />
     <canvas ref="cellsRef" class="gsc-cells" :style="cellsStyle" />
     <div ref="chartRef" class="gsc-chart" />
+    <!-- Cursor line with a + in the strip above the plot: click the plot to pin, the strip to add. -->
+    <template v-if="cursor">
+      <div class="gsc-cursor" :style="{ left: `${cursor.x}px`, bottom: `${GRID.bottom}px` }" />
+      <div class="gsc-add" :class="{ on: cursor.strip }" :style="{ left: `${cursor.x}px` }">
+        <UIcon :name="marks.some(m => m.profile === cursor!.profile) ? 'i-mdi-minus' : 'i-mdi-plus'" />
+      </div>
+    </template>
     <!-- eslint-disable-next-line vue/no-v-html -- built by the parent from numbers and dates -->
     <div v-if="tip" class="gsc-tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px` }" v-html="tip.html" />
-    <span v-if="label" class="gsc-label">{{ label }}</span>
+    <span v-if="label" class="gsc-label" :style="{ top: `${GRID.top + 3}px` }">{{ label }}</span>
   </div>
 </template>
 
@@ -27,9 +34,11 @@ import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
  * it covers. Both share the same depth rows (`/gliderSection` keeps them fixed
  * per deployment), so only the columns differ.
  *
- * A click (not a drag) picks the profile under the cursor (`pick`, with
- * whether Shift was held); moving over the cells reports the column under the
- * cursor (`hover`, null on leaving). `marks` draws a tick per pinned profile.
+ * A click (not a drag) picks the profile under the cursor (`pick`); a click
+ * in the strip above the plot, on the + that follows the cursor line, or with
+ * Shift held, adds it instead (`add`), or removes it when already pinned.
+ * Moving over the cells reports the column under the cursor (`hover`, null on
+ * leaving). `marks` draws a tick per pinned profile.
  */
 
 export type SectionLayer = {
@@ -62,12 +71,14 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   range: [range: [number, number] | null]
-  pick: [profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number }]
+  /** `depth` is null for a click in the strip, which has none. */
+  pick: [profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number | null }]
   hover: [cell: { layer: SectionLayer, col: number } | null]
   depth: [window: [number, number]]
 }>()
 
-const GRID = { left: 44, right: 26, top: 6, bottom: props.xAxis ? 44 : 6 }
+// `top` is the strip the + sits in.
+const GRID = { left: 44, right: 26, top: 22, bottom: props.xAxis ? 44 : 6 }
 const Y_SLIDER = 2
 const X_SLIDER = 0
 const RANGE_EMIT_MS = 250
@@ -196,6 +207,7 @@ const depthKey = (w: readonly [number, number]) => `${w[0].toFixed(4)},${w[1].to
 function onZoom() {
   schedulePaint()
   tip.value = null
+  cursor.value = null
   const y = visible().y
   if (depthKey(y) !== depthEmitted) { depthEmitted = depthKey(y); emit('depth', [y[0], y[1]]) }
   clearTimeout(emitTimer)
@@ -248,17 +260,22 @@ watch(() => props.xLabel, () => chart?.setOption({
 // ── HOVER ────────────────────────────────────────────────────────────────────
 const tip = ref<{ x: number, y: number, html: string } | null>(null)
 const tipFlip = ref('none')
+const cursor = ref<{ x: number, strip: boolean, profile: number } | null>(null)
 
-/** Profile number and cell under a pointer event, when it is over the cells. */
+/** Profile number and cell under a pointer event, when it is over the cells or the strip above them (`strip`, no depth). */
 function pointAt(e: { offsetX: number, offsetY: number }) {
   const el = chartRef.value
   if (!chart || !el) return null
   const inPlot = e.offsetX >= GRID.left && e.offsetX <= el.clientWidth - GRID.right
-    && e.offsetY >= GRID.top && e.offsetY <= el.clientHeight - GRID.bottom
+    && e.offsetY >= 0 && e.offsetY <= el.clientHeight - GRID.bottom
   if (!inPlot) return null
-  const [x, frac] = chart.convertFromPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY]) as [number, number]
+  const strip = e.offsetY < GRID.top
+  const [x, frac] = chart.convertFromPixel({ gridIndex: 0 }, [e.offsetX, Math.max(e.offsetY, GRID.top)]) as [number, number]
   const cell = cellAt(x)
-  return cell ? { x, frac, cell } : null
+  if (!cell) return null
+  // Inside an averaged column, the profile under the cursor.
+  const profile = Math.min(Math.max(Math.floor(x), cell.layer.profiles[cell.col]!), cell.layer.profileEnd[cell.col]!)
+  return { profile, frac, cell, strip }
 }
 
 let hovered: { layer: SectionLayer, col: number } | null = null
@@ -271,18 +288,20 @@ function setHovered(cell: { layer: SectionLayer, col: number } | null) {
 function onClick(e: { offsetX: number, offsetY: number, event?: MouseEvent }) {
   const pt = pointAt(e)
   if (!pt) return
-  // Inside an averaged column, the profile under the cursor.
   const { layer, col } = pt.cell
-  const p = Math.min(Math.max(Math.floor(pt.x), layer.profiles[col]!), layer.profileEnd[col]!)
-  emit('pick', p, !!e.event?.shiftKey, { layer, col, depth: fracToDepth(pt.frac) })
+  emit('pick', pt.profile, pt.strip || !!e.event?.shiftKey, { layer, col, depth: pt.strip ? null : fracToDepth(pt.frac) })
+  cursor.value = { x: e.offsetX, strip: pt.strip, profile: pt.profile } // a tap has no mousemove before it
 }
 
 function onMouseMove(e: { offsetX: number, offsetY: number }) {
   const el = chartRef.value
   const pt = pointAt(e)
   setHovered(pt?.cell ?? null)
+  cursor.value = pt ? { x: e.offsetX, strip: pt.strip, profile: pt.profile } : null
+  // zrender resets the cursor on every move, just before this handler runs.
+  if (pt) chart?.getZr().setCursorStyle(pt.strip ? 'pointer' : 'crosshair')
   const cell = pt?.cell
-  const row = pt ? rowAt(pt.frac) : -1
+  const row = pt && !pt.strip ? rowAt(pt.frac) : -1
   if (!el || !cell || row < 0) { tip.value = null; return }
   const v = cell.layer.values[row]?.[cell.col] ?? null
   // Keep the box inside the panel: flip to the cursor's other side past the middle.
@@ -352,7 +371,7 @@ onMounted(() => {
   chart.getZr().on('mousemove', onMouseMove)
   // zrender fires click only when the pointer didn't move, so a pan never picks.
   chart.getZr().on('click', onClick)
-  chart.getZr().on('globalout', () => { tip.value = null; setHovered(null) })
+  chart.getZr().on('globalout', () => { tip.value = null; cursor.value = null; setHovered(null) })
   if (typeof ResizeObserver !== 'undefined') {
     resizeObs = new ResizeObserver(() => { chart?.resize(); schedulePaint() })
     resizeObs.observe(chartRef.value)
@@ -393,8 +412,21 @@ onBeforeUnmount(() => {
   padding: 8px; font-size: 11px; color: #eef3f7;
 }
 
+.gsc-cursor {
+  position: absolute; top: 18px; width: 1px; margin-left: -0.5px;
+  background: rgba(255, 255, 255, 0.55); pointer-events: none; z-index: 2;
+}
+
+.gsc-add {
+  position: absolute; top: 2px; width: 16px; height: 16px; margin-left: -8px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-size: 13px; pointer-events: none; z-index: 2;
+  color: #eef3f7; background: rgba(255, 255, 255, 0.18);
+}
+.gsc-add.on { background: #35c2c9; color: #0b1116; }
+
 .gsc-label {
-  position: absolute; top: 9px; left: 48px;
+  position: absolute; left: 48px;
   font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
   color: #eef3f7; background: rgba(11, 17, 22, 0.55);
   padding: 2px 6px; border-radius: 3px; pointer-events: none; z-index: 2;

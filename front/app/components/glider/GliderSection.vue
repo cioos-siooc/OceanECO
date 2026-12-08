@@ -269,12 +269,12 @@ function cellTooltip(layer: SectionLayer, col: number, row: number, value: numbe
 
 // A click pins the profile (the drawer draws it) and, like a profiler's section,
 // moves the map to that profile's time and the model level nearest the click.
-function onPick(profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number }) {
+function onPick(profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number | null }) {
   mainStore.pinGliderProfile(profile, add)
   const sv = mainStore.selected_variable
   const meta = mainStore.variables.find(v => v.source === sv.source && v.var === sv.var)
   const levels = meta?.depths?.filter(d => d >= 0) ?? []
-  const level = levels.length ? levels[nearestLevelIdx(at.depth, levels)]! : null
+  const level = at.depth != null && levels.length ? levels[nearestLevelIdx(at.depth, levels)]! : null
   const time = sourceOf(at.layer).time[at.col]
   mainStore.updateSelectedVariable({
     ...(level != null ? { depth: formatDepthLabel(level), depth_nc: level } : {}),

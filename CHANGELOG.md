@@ -17,6 +17,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Glider and Argo sections**: a cursor line with a **+** above it follows the mouse; click the + to
+  add that profile to the comparison (Shift-click still works), so comparing profiles no longer needs a hidden shortcut
 - **Profiler depth sections** (Comparison) match the glider view: a model − sensor panel on the
   blue-white-red scale under the model and sensor panels, and bias by depth with bias, r, RMSE and
   n over the whole window beside them, in place of the stats at one marked depth. The panels now

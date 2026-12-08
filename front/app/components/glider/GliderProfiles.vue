@@ -26,7 +26,7 @@ variant="link" color="neutral" size="xs" icon="i-mdi-close" class="gp-x"
     </div>
     <div class="gp-hint truncate">
       <template v-if="hover">Preview · {{ hover.label }}</template>
-      <template v-else>Click the section to pin a profile · Shift-click to compare</template>
+      <template v-else>Click the section to pin a profile · + above it to compare</template>
     </div>
 
     <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadError" />
