@@ -35,6 +35,7 @@ size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :a
         </UTooltip>
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
+        <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
         <UTooltip text="Show the seafloor around the circle when the map is tilted">
           <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
@@ -146,6 +147,8 @@ import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDatas
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import AutoColorButton from '../ui/AutoColorButton.vue'
+import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
 
 type PlatformType = 'sensor' | 'glider' | 'argo' | 'ctd' | 'bottle'
@@ -565,15 +568,39 @@ const depthColors = computed(() => {
   return resolveColormap(mainStore.colormaps, name)?.stops.map(s => s[1]) ?? ['#0d366b', '#3987e5', '#cde2fb']
 })
 
-/** The map's colorbar range (display units) when on its field, else the data's extent. */
+/** Off the map's field, the auto colour fit (display units); cleared when the data changes. */
+const localFit = ref<[number, number] | null>(null)
+watch([variable, shown], () => { localFit.value = null })
+
+/** The map's colorbar range (display units) when on its field, else the auto colour fit, else the data's extent. */
 const depthRange = computed((): [number, number] | null => {
   const { colormapMin: lo, colormapMax: hi } = mainStore.selected_variable
   if (onMapVariable.value && lo != null && hi != null) {
     const min = show(variable.value, lo), max = show(variable.value, hi)
     if (min != null && max != null) return [min, max]
   }
-  return sharedValues.value
+  return localFit.value ?? sharedValues.value
 })
+
+/** Display values of every area's points inside the current time zoom (all depths: the y axis doesn't zoom). */
+function visibleValues(): (number | null)[] {
+  const z = (charts[0]?.getOption().dataZoom as { start: number, end: number }[] | undefined)?.[0]
+  const sq = squeeze.value, span = timeSpan.value
+  const [x0, x1] = sq ? [0, sq.length] : span ?? [0, 0]
+  const lo = x0 + (x1 - x0) * (z?.start ?? 0) / 100, hi = x0 + (x1 - x0) * (z?.end ?? 100) / 100
+  const v = variable.value
+  return loaded.value.flatMap(d => d.points.time.flatMap((iso, i) => {
+    const x = xOf(Date.parse(iso))
+    return x >= lo && x <= hi ? [show(v, d.points.value[i]!)] : []
+  }))
+}
+/** The 2nd–98th percentile fit for a variable the map isn't showing, so it stays local to this chart. */
+function fitLocal(values: (number | null)[]) {
+  const v = values.filter((x): x is number => Number.isFinite(x)).sort((a, b) => a - b)
+  if (v.length < 2) return
+  const a = percentileOf(v, 2), b = percentileOf(v, 98)
+  if (a !== b) localFit.value = [a, b]
+}
 
 function depthSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
   // Index third so the Points tooltip reads it; the display value is the colour.

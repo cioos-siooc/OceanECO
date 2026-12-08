@@ -88,7 +88,7 @@ const isOpen = computed({
 
 const mainStore = useMainStore();
 // A selected cast, glider or profiler column only owns the drawer where its own
-// view is: elsewhere (Cross-section, Area…) the drawer is the clicked point's model profile.
+// view is: elsewhere (Cross-section…) the drawer is the clicked point's model profile; Area hides it (index.vue).
 const platformTab = computed(() => mainStore.activeBottomTab === 'explore' || mainStore.activeBottomTab === 'comparison');
 const castMode = computed(() => platformTab.value && !!mainStore.selectedCastId);
 const gliderMode = computed(() => platformTab.value && !!mainStore.selectedGliderId);

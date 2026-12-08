@@ -142,7 +142,10 @@ const layerButtons = computed<ToolButton[]>(() => [
 const readoutButtons = computed<ToolButton[]>(() => [
   { label: "Cursor coordinates", icon: "i-mdi-crosshairs-gps", on: showCursorCoords.value, toggle: () => mainStore.setShowCursorCoords(!showCursorCoords.value) },
   { label: "Cursor value", icon: "i-mdi-eyedropper", on: showCursorValue.value, toggle: () => mainStore.setShowCursorValue(!showCursorValue.value) },
-  { label: "Vertical profile", component: profileIcon, on: mainStore.isVerticalProfileOpen, toggle: () => mainStore.toggleIsVerticalProfileOpen() },
+  // Area hides the profile drawer (index.vue), so no toggle there.
+  ...(mainStore.activeBottomTab === "area"
+    ? []
+    : [{ label: "Vertical profile", component: profileIcon, on: mainStore.isVerticalProfileOpen, toggle: () => mainStore.toggleIsVerticalProfileOpen() }]),
 ]);
 
 ////////////////////////////////////// METHODS //////////////////////////////////////

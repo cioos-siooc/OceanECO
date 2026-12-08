@@ -5,7 +5,7 @@
     <div
       ref="mapContainer"
       class="grow"
-      :style="{ position: 'relative', height: `calc(100% - ${footerHeight})`, '--nav-ctrl-right': (drawerOpen ? 300 : 0) + 'px' }"
+      :style="{ position: 'relative', height: `calc(100% - ${footerHeight})`, '--nav-ctrl-right': (drawerShown ? 300 : 0) + 'px' }"
     >
       <MapOverlays
         class="overlay"
@@ -51,9 +51,10 @@
             </div> -->
 
       <SelectedVariableDrawer
-        v-model="drawerOpen"
+        :model-value="drawerShown"
         :selected-point="lastClicked"
         :footer-height="footerHeight"
+        @update:model-value="(v: boolean) => (drawerOpen = v)"
       />
 
       <!-- Query mode toggle -->
@@ -128,7 +129,7 @@
 
       <!-- Colour legend for the raster layer, bottom-right like the layer
            readout's bottom-left. -->
-      <div class="map-legend" :style="{ right: (drawerOpen ? 300 : 0) + overlayGap + 'px', bottom: overlayGap + 'px' }">
+      <div class="map-legend" :style="{ right: (drawerShown ? 300 : 0) + overlayGap + 'px', bottom: overlayGap + 'px' }">
         <ColormapBar />
       </div>
 
@@ -255,6 +256,8 @@ const drawerOpen = computed({
     get: () => mainStore.isVerticalProfileOpen,
     set: (v: boolean) => mainStore.setIsVerticalProfileOpen(v),
 });
+// Area has no single point, so a profile of the last click would read as the circle's: hidden there, the open state kept.
+const drawerShown = computed(() => drawerOpen.value && mainStore.activeBottomTab !== 'area');
 
 // Auto-open the vertical profile drawer on switching into either depth
 // section — the section is a time-depth slice at one instant per column, the

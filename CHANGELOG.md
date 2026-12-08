@@ -16,6 +16,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - **Auto colour on heatmaps**: Explore's depth view, Cross-Section, the Comparison sections and the glider/Argo
   section get an Auto colour button that fits the shared colour range (map included) to the 2nd–98th
   percentile of the cells in view, depth zoom and glider window respected
+- **Auto colour in Area's Depth view**: fits the points in the time zoom; on the map's variable the map follows,
+  otherwise the fit stays in the Area charts
 - **Glider and Argo comparison**: the Comparison pane now opens for a selected glider or Argo float,
   stacking the model's section, the observed section and model − observation on one shared zoom
   (track and depth; the difference on a blue-white-red scale), with the bias by depth (±1 SD) and bias, r, RMSE and n over the zoomed window
@@ -23,6 +25,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area hides the vertical profile drawer** (and its map toolbar toggle): it showed the last clicked point,
+  which read as the circle's profile; the drawer comes back as it was on leaving Area
 - **Area platform colours**: gliders are violet and bottle casts teal (in the Area panel and the observation-period
   strip), so neither reads as the model's red any more.
 - **Buttons**: text buttons outside the header (dialog Cancel/OK/Close, Reset, Clear, Details, Redraw, Whole track,
