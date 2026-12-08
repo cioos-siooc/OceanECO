@@ -291,9 +291,7 @@ const TYPE_LABEL: Record<PlatformType, string> = {
   sensor: 'Moorings & sensors', glider: 'Gliders', argo: 'Argo floats', ctd: 'CTD casts', bottle: 'Bottle casts',
 }
 // As in the observation-period strip: sensors, gliders, Argo, then casts.
-const TYPE_COLOR: Record<PlatformType, string> = {
-  sensor: palette.instruments[1], glider: palette.instruments[2], argo: palette.instruments[4], ctd: palette.sensor, bottle: palette.instruments[3],
-}
+const TYPE_COLOR: Record<PlatformType, string> = palette.platform
 const TYPES: PlatformType[] = ['sensor', 'glider', 'argo', 'ctd', 'bottle']
 
 // Where the focused area's observations sit, for the 3D box under its circle

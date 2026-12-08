@@ -192,7 +192,7 @@ const diel = computed({
 
 // ── coverage strip ────────────────────────────────────────────────────
 const ROWS = ['Argo', 'Gliders', 'Sensors', 'Casts'] as const
-const ROW_COLORS = [chartPalette.instruments[4], chartPalette.instruments[2], chartPalette.instruments[1], chartPalette.sensor]
+const ROW_COLORS = [chartPalette.platform.argo, chartPalette.platform.glider, chartPalette.platform.sensor, chartPalette.platform.ctd]
 const gliderCount = (kind: string) => mainStore.filteredGliders.filter(g => g.kind === kind).length
 
 const perYear = computed(() => {

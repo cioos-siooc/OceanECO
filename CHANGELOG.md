@@ -23,6 +23,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area platform colours**: gliders are violet and bottle casts teal (in the Area panel and the observation-period
+  strip), so neither reads as the model's red any more.
 - **Buttons**: text buttons outside the header (dialog Cancel/OK/Close, Reset, Clear, Details, Redraw, Whole track,
   the model About link, the colour bar unit picker) and the heatmap Auto colour button are outlined like the rest
   of the app, so they no longer read as plain text; Auto colour sits on the left of its toolbar

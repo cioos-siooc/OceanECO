@@ -52,6 +52,8 @@ export const chart = {
     // One per instrument when a sensor's instruments are compared; the first
     // matches the single merged sensor line.
     instruments: ['#5fb3d6', '#9ad08a', '#c9a0dc', '#e07a7a', '#e3c46b'],
+    // One per platform type (Area panel, observation-period strip); kept off the model red.
+    platform: { sensor: '#9ad08a', glider: '#9d8df1', argo: '#e3c46b', ctd: '#5fb3d6', bottle: '#4fc9a4' },
     fontSans: "'IBM Plex Sans', system-ui, sans-serif",
     fontMono: "'IBM Plex Mono', ui-monospace, monospace",
 } as const
