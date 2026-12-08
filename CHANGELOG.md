@@ -27,6 +27,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area pane on two rows**: 3D and Seafloor move into the toolbar (they act on the focused area); each circle is a
+  chip in the context bar (one area) or in its chart's top-left (several) whose popover moves it by typed centre,
+  resizes, redraws or removes it, replacing the per-area head rows
 - **One layout across the panes**: toolbars read view switches → view options → 3D/Seafloor → Auto colour →
   spinner, with create actions and Download at the right (Area's Auto colour and Seafloor moved left, its
   Seafloor beside the focused area's 3D, its bin a segmented switch like Explore's). Every pane has its context row on

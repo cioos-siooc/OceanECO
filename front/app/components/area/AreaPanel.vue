@@ -33,6 +33,17 @@
 size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
           @click="showModel = !showModel">Model</UButton>
         </UTooltip>
+        <UTooltip :text="`Tilt the map to see ${areas.length > 1 ? `area ${AREA_LETTERS[mainStore.obsAreaFocus]}'s` : 'the'} box and its observations in 3D (or flatten it)`">
+          <UButton
+size="xs" variant="outline" color="neutral" :class="tilted ? 'oe-on' : ''" :aria-pressed="tilted"
+          @click="mainStore.toggleObsAreaTilt()">3D</UButton>
+        </UTooltip>
+        <UTooltip text="Show the seafloor around the circle when the map is tilted">
+          <UButton
+size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
+          :aria-pressed="mainStore.showSeafloor"
+          @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
+        </UTooltip>
         <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
@@ -48,54 +59,24 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
 
       <UAlert v-if="loadErrors.some(Boolean)" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadErrors.filter(Boolean).join(' ')" />
 
-      <ChartContextBar :items="contextItems" />
+      <ChartContextBar :items="contextItems">
+        <template #area>
+          <AreaChip :area="areas[0]!" :index="0" />
+        </template>
+      </ChartContextBar>
 
       <!-- One chart per area, stacked on shared axes: same time span, value
            scale (or depth and colour scale) and zoom, so they compare by eye. -->
       <div class="area-stack">
         <div v-for="(a, i) in areas" :key="i" class="area-row">
-          <div class="area-row__head">
-            <span v-if="areas.length > 1" class="area-letter">{{ AREA_LETTERS[i] }}</span>
-            <span class="oe-num">{{ fmtCoord(a.lat, a.lng) }}</span>
-            <label class="area-field">
-              <span>Radius</span>
-              <UInputNumber
-:model-value="a.radiusKm" :min="0.1" :max="200" :step="1" :step-snapping="false"
-                :format-options="{ maximumFractionDigits: 1 }" size="xs" class="w-24" aria-label="Radius (km)"
-                @update:model-value="(v) => mainStore.setObsArea(i, { ...a, radiusKm: v ?? a.radiusKm })" />
-              <span class="text-muted">km</span>
-            </label>
-            <UTooltip text="Tilt the map to see this box and its observations in 3D (or flatten it)">
-              <UButton
-size="xs" variant="outline" color="neutral" :class="tilted && mainStore.obsAreaFocus === i ? 'oe-on' : ''"
-              :aria-pressed="tilted && mainStore.obsAreaFocus === i" @click="tilt(i)">3D</UButton>
-            </UTooltip>
-            <!-- The 3D box's seafloor follows the focused area, so the toggle sits beside that area's 3D. -->
-            <UTooltip v-if="mainStore.obsAreaFocus === i" text="Show the seafloor around the circle when the map is tilted">
-              <UButton
-size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
-              :aria-pressed="mainStore.showSeafloor"
-              @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
-            </UTooltip>
-            <UTooltip text="Only what the map shows: layer toggles, sensor filters and the observation period apply">
-              <span
-class="area-row__sources">
-              {{ sourcesLabel(i) }}<template v-if="shown[i]?.castsTruncated"> (casts: latest {{ castCount(i).toLocaleString('en-CA') }} of {{ shown[i]!.castsTotal.toLocaleString('en-CA') }})</template>
-            </span>
-            </UTooltip>
-            <div class="grow" />
-            <UTooltip text="Press and drag on the map to redraw this circle">
-              <UButton
-size="xs" variant="outline" color="neutral" icon="i-mdi-circle-outline" label="Redraw" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
-              @click="mainStore.requestObsAreaRedraw(i)" />
-            </UTooltip>
-            <UTooltip text="Remove this area">
-              <UButton
-size="xs" variant="ghost" color="neutral" icon="i-mdi-close" :aria-label="`Remove area ${AREA_LETTERS[i]}`" @click="mainStore.setObsArea(i, null)" />
-            </UTooltip>
-          </div>
           <div class="area-chart-wrap">
             <div :ref="setChartEl(i)" class="area-chart" />
+            <!-- Several areas: each chart names its own, in the plot's top margin (the legend sits right). -->
+            <div v-if="areas.length > 1" class="area-label" :class="{ 'area-label--focus': mainStore.obsAreaFocus === i }">
+              <span class="area-letter">{{ AREA_LETTERS[i] }}</span>
+              <AreaChip :area="a" :index="i" />
+              <span class="area-label__sources">{{ sourcesText(i) }}</span>
+            </div>
             <div v-if="!loading && shown[i] && !shown[i]!.points.time.length" class="area-empty">
               {{ emptyMessage(i) }}
             </div>
@@ -140,7 +121,6 @@ import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
 import { describeObsFilter, isoDay, squeezedAxis } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
-import { fmtCoord } from '@/utils/format'
 import { AREA_LETTERS } from '~~/composables/useObsAreaLayer'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { resolveColormap } from '~~/composables/useColormapResolver'
@@ -150,6 +130,7 @@ import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
+import AreaChip from './AreaChip.vue'
 import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
 
@@ -207,11 +188,6 @@ const binItems = [
 ]
 
 const tilted = computed(() => (mainStore.mapView?.pitch ?? 0) > 10)
-/** Tilt onto area `i`, or flatten when it's the one tilted onto: the 3D box and seafloor follow the focused area. */
-function tilt(i: number) {
-  mainStore.focusObsArea(i)
-  mainStore.toggleObsAreaTilt()
-}
 
 // ── Fetch ───────────────────────────────────────────────────────────────────
 /** Visible sources, with sensors already cut to the circle (the API checks again). */
@@ -443,6 +419,10 @@ function sourcesLabel(i: number): string {
   if (casts) parts.push(`${casts.toLocaleString('en-CA')} cast${casts === 1 ? '' : 's'}`)
   return parts.join(' · ') || 'no sources'
 }
+function sourcesText(i: number): string {
+  const d = shown.value[i]
+  return sourcesLabel(i) + (d?.castsTruncated ? ` (casts: latest ${castCount(i).toLocaleString('en-CA')} of ${d.castsTotal.toLocaleString('en-CA')})` : '')
+}
 const hiddenLayers = computed(() => {
   const off: string[] = []
   if (!mainStore.showSensorLayer) off.push('sensors')
@@ -453,7 +433,12 @@ const hiddenLayers = computed(() => {
 })
 
 const contextItems = computed<ContextItem[]>(() => {
+  const one = areas.value.length === 1
   const items: ContextItem[] = [
+    ...(one ? [
+      { label: 'Area', value: '' },
+      { label: 'Sources', value: sourcesText(0), title: 'Only what the map shows: layer toggles, sensor filters and the observation period apply' },
+    ] : []),
     { label: 'Period', value: periodLabel.value, title: 'The observation period, set in the sensor panel' },
   ]
   if (hiddenLayers.value.length) items.push({ label: 'Hidden', value: hiddenLayers.value.join(', '), tone: 'muted', title: 'Layers switched off on the map are left out' })
@@ -880,20 +865,26 @@ csvExport.register((): CsvDataset[] => {
   display: flex;
   flex-direction: column;
 }
-.area-row__head {
+/* In the chart's 24 px top margin, clear of the legend at the right. */
+.area-label {
+  position: absolute;
+  top: 0;
+  left: 56px;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 11.5px;
-  min-height: 26px;
+  max-width: 60%;
 }
-.area-row__sources {
+.area-label__sources {
   color: var(--ui-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
+.area-label--focus .area-letter { border-color: var(--ui-text-muted); }
 .area-letter {
   font-weight: 600;
   color: var(--ui-text-highlighted);
