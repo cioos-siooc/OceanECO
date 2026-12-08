@@ -10,6 +10,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Area chart hover shows the platform on the map**: hovering a dot in the Points or Depth view rings its
+  sensor or cast on the map; a glider or Argo float shows all of its fixes in the box
 - **Compare profiles along a cross-section**: as on the glider section, a cursor line with a + in a strip
   above the plot adds that column's model profile to the drawer beside the clicked point's (up to 5, each
   in its colour, drawn as a line on the section and a dot on the map); − removes it, Shift-click adds too, a plain click starts over

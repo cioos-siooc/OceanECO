@@ -225,6 +225,25 @@ export function useMapDrawTools(
     }
     watch([activeTab, () => mainStore.focusedObsArea, () => mainStore.obsAreaMarkers], updateAreaVolume);
 
+    // The platform hovered in an Area chart (mainStore.obsAreaHover), on top of everything.
+    const AREA_HOVER = 'obs-area-hover';
+    watch(() => mainStore.obsAreaHover, h => {
+        const map = getMap();
+        if (!map) return;
+        const single = h?.coords.length === 1;
+        const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: (h?.coords ?? []).map(c => ({
+            type: 'Feature', properties: { color: h!.color, r: single ? 7 : 3.5 }, geometry: { type: 'Point', coordinates: c },
+        })) };
+        const src = map.getSource(AREA_HOVER) as mapboxgl.GeoJSONSource | undefined;
+        if (src) { src.setData(data); return; }
+        if (!map.isStyleLoaded()) return;
+        map.addSource(AREA_HOVER, { type: 'geojson', data });
+        map.addLayer({ id: AREA_HOVER, type: 'circle', source: AREA_HOVER, paint: {
+            'circle-radius': ['get', 'r'], 'circle-color': ['get', 'color'],
+            'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
+        } });
+    });
+
     // AreaPanel's 3D buttons: tilt onto the focused box (north up), or
     // flatten when already tilted onto it; tilted onto another, move across.
     let tiltedOnto: ObsArea | null = null;

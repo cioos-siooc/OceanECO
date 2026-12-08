@@ -377,6 +377,9 @@ function createInitialState() {
         // The loaded observations' positions (AreaPanel), drawn inside the
         // circle's 3D cylinder; not shared in links.
         obsAreaMarkers: [] as ObsAreaMarker[],
+        // The platform under the cursor in an Area chart, ringed on the map
+        // (a glider's or float's fixes in the box); not shared in links.
+        obsAreaHover: null as { coords: [number, number][], color: string } | null,
         // Bumped by AreaPanel's 3D button, as gliderTiltToken.
         obsAreaTiltToken: 0,
 

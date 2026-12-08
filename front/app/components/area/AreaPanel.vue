@@ -323,7 +323,17 @@ watch([shown, () => mainStore.obsAreaFocus], () => {
   }
   mainStore.setObsAreaMarkers(markers)
 })
-onBeforeUnmount(() => mainStore.setObsAreaMarkers([]))
+onBeforeUnmount(() => { mainStore.setObsAreaMarkers([]); mainStore.obsAreaHover = null })
+
+/** Ring point `k`'s platform on the map: a glider or float has no per-point fix, so all of its fixes in the box. */
+function hoverPoint(i: number, k: number | undefined) {
+  const d = shown.value[i]
+  if (view.value === 'mean' || !d || k == null) return
+  const pl = d.platforms[d.points.platform[k]!]!
+  const coords: [number, number][] = pl.samples ? pl.samples.map(([lon, lat]) => [lon, lat])
+    : pl.lat != null && pl.lon != null ? [[pl.lon, pl.lat]] : []
+  mainStore.obsAreaHover = coords.length ? { coords, color: TYPE_COLOR[pl.type] } : null
+}
 
 function countsOf(d: AreaResponse | null | undefined) {
   const c: Record<PlatformType, number> = { sensor: 0, glider: 0, argo: 0, ctd: 0, bottle: 0 }
@@ -663,6 +673,8 @@ function renderOne(i: number) {
   if (!chart) {
     chart = charts[i] = echarts.init(el, 'dark', { renderer: 'canvas' })
     chart.on('datazoom', () => syncZoom(chart!))
+    chart.on('mouseover', p => hoverPoint(i, (p as { value?: number[] }).value?.[2]))
+    chart.on('mouseout', () => { mainStore.obsAreaHover = null })
   }
   const d = shown.value[i]
   const v = variable.value
