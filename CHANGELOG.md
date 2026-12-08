@@ -10,6 +10,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Auto colour on heatmaps**: Explore's depth view, Cross-Section, the Comparison sections and the glider/Argo
+  section get an Auto colour button that fits the shared colour range (map included) to the 2nd–98th
+  percentile of the cells in view, depth zoom and glider window respected
 - **Glider and Argo comparison**: the Comparison pane now opens for a selected glider or Argo float,
   stacking the model's section, the observed section and model − observation on one shared zoom
   (track and depth; the difference on a blue-white-red scale), with the bias by depth (±1 SD) and bias, r, RMSE and n over the zoomed window

@@ -73,6 +73,7 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
         <div class="info-row">
           <span class="hint-text">Numbered markers match the drawn line's vertices on the map</span>
           <div class="grow" />
+          <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
           <div class="legend">
             <UTooltip text="no model data (below seabed)">
               <span class="swatch-hatch" />
@@ -100,6 +101,7 @@ import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { BIN_CONFIG, nearestLevelIdx, type BinMode } from '~~/composables/useTimeDepthWindow'
 import { utc2pst } from '~~/composables/useUTC2PST'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
+import AutoColorButton from '../ui/AutoColorButton.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import DatetimePicker from '../ui/DatetimePicker.vue'

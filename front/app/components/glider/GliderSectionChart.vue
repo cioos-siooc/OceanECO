@@ -385,6 +385,21 @@ onBeforeUnmount(() => {
   chart?.dispose()
   chart = null
 })
+
+/** Values of the cells in the zoom window: from `detail` when it covers the window, as `paint` does. */
+function visibleValues(): (number | null)[] {
+  if (!chart) return []
+  const { x: [x0, x1], y: [y0, y1] } = visible()
+  const d = props.detail
+  const layer = d && d.profiles.length && d.profiles[0]! <= x0 && d.profileEnd.at(-1)! + 1 >= x1 ? d : props.overview
+  const cols = layer.profiles.flatMap((p, c) => (p < x1 && layer.profileEnd[c]! + 1 > x0 ? [c] : []))
+  return layer.values.flatMap((row, r) => {
+    const f = Math.sqrt(layer.depths[r]! / rows.value.bottom)
+    return f >= y0 && f <= y1 ? cols.map(c => row[c] ?? null) : []
+  })
+}
+
+defineExpose({ visibleValues })
 </script>
 
 <style scoped>

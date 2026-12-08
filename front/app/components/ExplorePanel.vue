@@ -141,6 +141,7 @@ ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
         <div ref="depthHeaderRef" class="info-row" :class="{ 'info-row--compact': !showSection }">
           <template v-if="showSection">
             <div class="grow" />
+            <AutoColorButton :values="() => modelPanel?.visibleValues() ?? []" />
             <!-- Scale is the map's; its colorbar is the legend. Only the
                  "no data" convention is specific to this view. -->
             <div class="legend">
@@ -189,6 +190,7 @@ import CoordinateEntry from './ui/CoordinateEntry.vue'
 import type { LatLng } from '~/utils/coords'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import TimeDepthHeatmap from './depth/TimeDepthHeatmap.vue'
+import AutoColorButton from './ui/AutoColorButton.vue'
 import TimeseriesChart from './TimeseriesChart.vue'
 import TimeControls from './TimeControls.vue'
 import ChartContextBar, { type ContextItem } from './ChartContextBar.vue'

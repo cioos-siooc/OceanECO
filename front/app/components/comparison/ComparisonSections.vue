@@ -6,6 +6,7 @@ v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
         aria-label="Time bin resolution" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-teal-400" />
       <div class="grow" />
+      <AutoColorButton v-if="view !== 'scatter'" :values="() => [...modelPanel?.visibleValues() ?? [], ...sensorPanel?.visibleValues() ?? []]" />
       <UButton variant="ghost" size="xs" icon="i-mdi-chevron-left" class="shrink-0" :disabled="!canPageBack || loading" @click="page(-1)" />
       <span class="range-label">{{ rangeLabel }}</span>
       <UButton variant="ghost" size="xs" icon="i-mdi-chevron-right" class="shrink-0" :disabled="!canPageForward || loading" @click="page(1)" />
@@ -87,6 +88,7 @@ import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { BIN_CONFIG, useTimeDepthWindow, toApiIso, nearestLevelIdx, binInstant, floorToBin, type BinMode } from '~~/composables/useTimeDepthWindow'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
+import AutoColorButton from '../ui/AutoColorButton.vue'
 import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import BiasSidebar from './BiasSidebar.vue'

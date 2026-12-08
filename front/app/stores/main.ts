@@ -595,6 +595,13 @@ export const useMainStore = defineStore('main', {
             this.colormaps = colormaps;
         },
 
+        /** Set the colour range (canonical units), widened outward to the variable's precision step. */
+        setColorRange(min: number, max: number) {
+            const p = this.selected_variable.precision || 0;
+            const snap = (v: number, f: (x: number) => number) => (p > 0 ? +(f(v / p) * p).toPrecision(12) : v);
+            this.updateSelectedVariable({ colormapMin: snap(min, Math.floor), colormapMax: snap(max, Math.ceil) });
+        },
+
         setAutoRangeDisabled(value: boolean) {
             this.autoRangeDisabled = value;
         },

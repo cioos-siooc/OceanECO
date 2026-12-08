@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import { useMainStore } from '~/stores/main';
 import { resolveColormap } from './useColormapResolver';
 import { useVariableRegistry } from './useVariableRegistry';
+import { percentileOf } from './useAnalysisStatistics';
 
 export function hexToRgb(hex: string): [number, number, number] {
     const n = parseInt(hex.slice(1), 16);
@@ -36,7 +37,7 @@ const SEQ = [hexToRgb('#0d366b'), hexToRgb('#3987e5'), hexToRgb('#cde2fb')];
  */
 export function useFieldColorRamp() {
     const mainStore = useMainStore();
-    const { toDisplayValue } = useVariableRegistry();
+    const { toDisplayValue, toCanonicalValue } = useVariableRegistry();
 
     const varId = computed(() => mainStore.selected_variable.var);
     const varMeta = computed(() => mainStore.variables.find(v => v.source === mainStore.selected_variable.source && v.var === varId.value) ?? null);
@@ -65,5 +66,18 @@ export function useFieldColorRamp() {
         return (v: number) => rgbCss(f(v));
     });
 
-    return { rgbFn, colorFn };
+    /**
+     * Fit the shared range (so the map too) to the 2nd–98th percentile of
+     * `values`, in the display unit: per-cell values are noisy enough that a
+     * single spike would otherwise flatten the rest of the picture.
+     */
+    function autoFit(values: (number | null)[]) {
+        const v = values.filter((x): x is number => Number.isFinite(x)).sort((a, b) => a - b);
+        if (v.length < 2) return;
+        const a = toCanonicalValue(varId.value, percentileOf(v, 2))!;
+        const b = toCanonicalValue(varId.value, percentileOf(v, 98))!;
+        if (a !== b) mainStore.setColorRange(Math.min(a, b), Math.max(a, b));
+    }
+
+    return { rgbFn, colorFn, autoFit };
 }

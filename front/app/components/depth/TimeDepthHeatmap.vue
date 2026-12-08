@@ -401,7 +401,15 @@ onBeforeUnmount(() => {
   chart = null
 })
 
-defineExpose({ resize })
+/** Values of the cells inside the current depth zoom, every bin (x never zooms). */
+function visibleValues(): (number | null)[] {
+  const dz = (chart?.getOption() as { dataZoom?: { start: number, end: number }[] } | undefined)?.dataZoom?.[0]
+  const lo = (dz?.start ?? 0) / 100, hi = (dz?.end ?? 100) / 100
+  const b = bounds.value
+  return props.values.flatMap((row, d) => (b[d + 1]! > lo && b[d]! < hi ? row.slice(0, props.binCount) : []))
+}
+
+defineExpose({ resize, visibleValues })
 </script>
 
 <style scoped>

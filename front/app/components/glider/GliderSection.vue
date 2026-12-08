@@ -22,6 +22,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
       <span v-if="glider" class="range-label oe-tnum">{{ name }} · {{ rangeLabel }}</span>
+      <AutoColorButton v-if="overview && gliderHasVar && view === 'sections'" :values="visibleCells" />
       <slot name="actions" />
     </div>
 
@@ -55,7 +56,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
         <div class="flex flex-col grow min-w-0" style="gap:4px;">
           <div v-for="p in comparePanels" :key="p.key" class="cmp-slot" :class="{ 'cmp-last': p.key === 'diff' }">
             <GliderSectionChart
-              :key="glider!.id" :label="p.label"
+              :ref="(c) => { charts[p.key] = c as ChartRef }" :key="glider!.id" :label="p.label"
               :overview="p.overview!" :detail="p.detail" :extent="section!.extent" :range="mainStore.gliderRange"
               :rgb-fn="p.rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
               :x-axis="p.key === 'diff'" :depth-window="depthWindow"
@@ -70,7 +71,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
       <ChartContextBar :items="contextItems" />
       <div class="hm-slot">
         <GliderSectionChart
-v-if="overview" :key="glider!.id" :label="`${glider!.kind === 'argo' ? 'ARGO FLOAT' : 'GLIDER'} · ${xAxis === 'time' ? 'BY TIME' : 'ALONG TRACK'}`"
+v-if="overview" :ref="(c) => { charts.single = c as ChartRef }" :key="glider!.id" :label="`${glider!.kind === 'argo' ? 'ARGO FLOAT' : 'GLIDER'} · ${xAxis === 'time' ? 'BY TIME' : 'ALONG TRACK'}`"
           :overview="overview" :detail="detail" :extent="section!.extent" :range="mainStore.gliderRange"
           :rgb-fn="rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
           @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
@@ -95,6 +96,7 @@ import BiasSidebar from '../comparison/BiasSidebar.vue'
 import SectionScatter from '../comparison/SectionScatter.vue'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
+import AutoColorButton from '../ui/AutoColorButton.vue'
 
 /**
  * One C-PROOF glider deployment or Argo float (its cycles as profiles) as a depth x profile section. The x-axis runs
@@ -119,6 +121,10 @@ const mainStore = useMainStore()
 const { sourceLabel } = useModelSource()
 const { variableLabel, toDisplayValue, formatDisplayValue, displayUnit } = useVariableRegistry()
 const { rgbFn } = useFieldColorRamp()
+type ChartRef = InstanceType<typeof GliderSectionChart> | null
+const charts: Record<string, ChartRef> = {}
+// The difference panel has its own scale.
+const visibleCells = () => Object.entries(charts).flatMap(([k, c]) => (k === 'diff' || !c ? [] : c.visibleValues()))
 const glider = computed(() => mainStore.gliders.find(g => g.id === mainStore.selectedGliderId) ?? null)
 const varId = computed(() => mainStore.selected_variable.var)
 const name = computed(() => (glider.value?.kind === 'argo' ? `Float ${glider.value.glider}` : glider.value?.id ?? ''))

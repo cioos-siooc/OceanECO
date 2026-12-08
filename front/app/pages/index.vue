@@ -784,20 +784,7 @@ async function autorange() {
         console.log(response.data);
 
         if (response.data && response.data.min !== null && response.data.max !== null) {
-            let minVal = response.data.min;
-            let maxVal = response.data.max;
-
-            // Round using the precision from the selected variable
-            const precision = mainStore.selected_variable.precision || 0;
-            if (precision > 0) {
-                minVal = Math.round(minVal / precision) * precision;
-                maxVal = Math.round(maxVal / precision) * precision;
-            }
-
-            mainStore.updateSelectedVariable({
-                colormapMin: minVal,
-                colormapMax: maxVal
-            });
+            mainStore.setColorRange(response.data.min, response.data.max);
         } else {
             console.warn('No valid min/max values in response');
         }
