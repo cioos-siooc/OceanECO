@@ -1,6 +1,6 @@
 <template>
   <UTooltip text="Fit the colour range to the visible cells (2nd–98th percentile); the map follows">
-    <UButton size="xs" variant="ghost" color="neutral" aria-label="Auto colour range" @click="autoFit(values())">
+    <UButton size="xs" variant="outline" color="neutral" aria-label="Auto colour range" @click="autoFit(values())">
       <IconsAutorange />
     </UButton>
   </UTooltip>

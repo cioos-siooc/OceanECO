@@ -71,9 +71,9 @@ v-for="v in vertexMarks" :key="v.num" class="vertex-mark" :class="{ 'vertex-mark
              `cellTooltip`) — this row is left for the two things that aren't
              hover-dependent: the vertex-marker hint and the empty-cell legend. -->
         <div class="info-row">
+          <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
           <span class="hint-text">Numbered markers match the drawn line's vertices on the map</span>
           <div class="grow" />
-          <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
           <div class="legend">
             <UTooltip text="no model data (below seabed)">
               <span class="swatch-hatch" />

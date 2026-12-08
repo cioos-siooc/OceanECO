@@ -45,7 +45,7 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                                     <USelectMenu v-model="variableFilter" :items="variableOptions" label-key="label" value-key="value" clearable multiple class="w-full" />
                                 </UFormField>
                                 <div class="flex justify-end">
-                                    <UButton variant="ghost" size="xs" :disabled="!activeFilterCount" @click="clearFilters">
+                                    <UButton variant="outline" color="neutral" size="xs" :disabled="!activeFilterCount" @click="clearFilters">
                                         Clear filters
                                     </UButton>
                                 </div>

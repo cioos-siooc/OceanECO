@@ -84,7 +84,7 @@ size="xs" variant="outline" color="neutral" :class="tilted && mainStore.obsAreaF
             </UTooltip>
             <UTooltip text="Press and drag on the map to redraw this circle">
               <UButton
-size="xs" variant="ghost" color="neutral" icon="i-mdi-circle-outline" label="Redraw" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
+size="xs" variant="outline" color="neutral" icon="i-mdi-circle-outline" label="Redraw" :aria-label="`Redraw area ${AREA_LETTERS[i]}`"
               @click="mainStore.requestObsAreaRedraw(i)" />
             </UTooltip>
             <UTooltip text="Remove this area">

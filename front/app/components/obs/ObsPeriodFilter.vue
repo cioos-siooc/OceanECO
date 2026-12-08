@@ -13,7 +13,7 @@ variant="outline" color="neutral" size="xs" icon="i-mdi-calendar-range"
             <div class="obs-period">
                 <div class="flex items-center justify-between">
                     <span class="oe-label">Observation period</span>
-                    <UButton variant="ghost" size="xs" :disabled="!active" @click="reset">Reset</UButton>
+                    <UButton variant="outline" color="neutral" size="xs" :disabled="!active" @click="reset">Reset</UButton>
                 </div>
                 <p class="text-xs text-muted">
                     Which sensors, glider and Argo stretches and ship casts the map and list show. The model follows the map date.

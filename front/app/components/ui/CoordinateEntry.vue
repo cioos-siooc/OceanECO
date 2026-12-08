@@ -3,7 +3,7 @@
     <!-- The trigger: a ChartContextBar value, or this button where there's no bar yet. -->
     <slot>
       <UTooltip :text="title">
-        <UButton :icon="icon" size="xs" variant="ghost" color="neutral" :aria-label="title">
+        <UButton :icon="icon" size="xs" variant="outline" color="neutral" :aria-label="title">
         {{ label }}
       </UButton>
       </UTooltip>
@@ -25,8 +25,8 @@
         <div v-if="error" class="text-xs text-error" role="alert">{{ error }}</div>
         <div class="flex items-center gap-2">
           <div class="grow" />
-          <UButton variant="ghost" size="sm" @click="open = false">Cancel</UButton>
-          <UButton type="submit" variant="ghost" color="primary" size="sm">{{ multi ? 'Draw line' : 'Go' }}</UButton>
+          <UButton variant="outline" color="neutral" size="sm" @click="open = false">Cancel</UButton>
+          <UButton type="submit" color="primary" size="sm">{{ multi ? 'Draw line' : 'Go' }}</UButton>
         </div>
       </form>
     </template>

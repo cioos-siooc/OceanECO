@@ -58,7 +58,7 @@ v-for="v in downloads.variables" :key="v.canonical"
                     Go to {{ downloads.api }}
                 </UButton>
                 <div class="grow" />
-                <UButton variant="ghost" size="sm" @click="open = false">Close</UButton>
+                <UButton variant="outline" color="neutral" size="sm" @click="open = false">Close</UButton>
             </div>
         </div>
         </template>

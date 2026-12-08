@@ -9,7 +9,7 @@
           :is-date-disabled="isCalendarDateDisabled" />
         <div class="flex items-center gap-2 px-2 py-2">
           <div class="grow" />
-          <UButton variant="ghost" @click="cancel">Cancel</UButton>
+          <UButton variant="outline" color="neutral" @click="cancel">Cancel</UButton>
           <UButton color="primary" @click="confirm">OK</UButton>
         </div>
       </div>

@@ -17,12 +17,12 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
         @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
       </UTooltip>
       <UTooltip v-if="mainStore.gliderRange" text="Zoom back out to the whole deployment">
-        <UButton size="xs" variant="ghost" color="neutral" icon="i-mdi-arrow-expand-horizontal" @click="mainStore.setGliderRange(null)">Whole track</UButton>
+        <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-arrow-expand-horizontal" @click="mainStore.setGliderRange(null)">Whole track</UButton>
       </UTooltip>
+      <AutoColorButton v-if="overview && gliderHasVar && view === 'sections'" :values="visibleCells" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
       <span v-if="glider" class="range-label oe-tnum">{{ name }} · {{ rangeLabel }}</span>
-      <AutoColorButton v-if="overview && gliderHasVar && view === 'sections'" :values="visibleCells" />
       <slot name="actions" />
     </div>
 

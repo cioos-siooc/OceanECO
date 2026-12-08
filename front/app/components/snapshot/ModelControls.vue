@@ -6,7 +6,7 @@
       <div class="mc__lab">
         <label class="oe-label" for="source-select">Model</label>
         <UTooltip text="About this model">
-          <button type="button" class="mc__link" @click="showSourceInfo = true">About</button>
+          <UButton variant="outline" color="neutral" size="xs" @click="showSourceInfo = true">About</UButton>
         </UTooltip>
       </div>
       <USelectMenu
@@ -154,18 +154,9 @@ function step(dir: 1 | -1) {
   justify-content: space-between;
 }
 
-.mc__meta,
-.mc__link {
+.mc__meta {
   font-size: 10.5px;
   color: var(--ui-text-muted);
-}
-
-.mc__link {
-  cursor: pointer;
-}
-
-.mc__link:hover {
-  color: var(--ui-text);
 }
 
 .mc__step {

@@ -100,8 +100,8 @@
                   <UCalendar v-model="pickedCalendarDate" :min-value="minCalendarDate" :max-value="maxCalendarDate" />
                   <div class="flex items-center gap-2 px-2 py-2">
                     <div class="grow" />
-                    <UButton variant="ghost" @click="dateMenuOpen = false">Cancel</UButton>
-                    <UButton variant="ghost" color="primary" @click="confirmDatePickAndUnpin">OK</UButton>
+                    <UButton variant="outline" color="neutral" @click="dateMenuOpen = false">Cancel</UButton>
+                    <UButton color="primary" @click="confirmDatePickAndUnpin">OK</UButton>
                   </div>
                 </div>
               </template>
@@ -140,8 +140,8 @@ ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
              rect to measure. -->
         <div ref="depthHeaderRef" class="info-row" :class="{ 'info-row--compact': !showSection }">
           <template v-if="showSection">
-            <div class="grow" />
             <AutoColorButton :values="() => modelPanel?.visibleValues() ?? []" />
+            <div class="grow" />
             <!-- Scale is the map's; its colorbar is the legend. Only the
                  "no data" convention is specific to this view. -->
             <div class="legend">

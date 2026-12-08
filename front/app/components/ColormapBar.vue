@@ -10,9 +10,7 @@
         </div>
         <div style="flex: 0 0 auto; padding-bottom: 2px;">
             <UPopover v-if="unitOptions.length > 1" arrow :content="{ side: 'top' }">
-  <button type="button" class="unit-label unit-label--clickable">
-                          {{ unit }}<UIcon name="i-mdi-menu-down" class="size-[10px] ml-1" />
-                      </button>
+  <UButton variant="outline" color="neutral" size="xs" trailing-icon="i-mdi-menu-down">{{ unit }}</UButton>
   <template #content>
     <div class="py-1">
                         <div
@@ -110,16 +108,5 @@ const barStyle = computed(() => {
     align-items: center;
     font-size: 11px;
     color: var(--ui-text-muted);
-}
-
-.unit-label--clickable {
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-}
-
-.unit-label--clickable:hover {
-    color: var(--ui-text);
 }
 </style>

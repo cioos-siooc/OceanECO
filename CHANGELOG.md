@@ -20,6 +20,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Buttons**: text buttons outside the header (dialog Cancel/OK/Close, Reset, Clear, Details, Redraw, Whole track,
+  the model About link, the colour bar unit picker) and the heatmap Auto colour button are outlined like the rest
+  of the app, so they no longer read as plain text; Auto colour sits on the left of its toolbar
 - **Glider and Argo sections**: a cursor line with a **+** above it follows the mouse; click the + to
   add that profile to the comparison (Shift-click still works), so comparing profiles no longer needs a hidden shortcut
 - **Profiler depth sections** (Comparison) match the glider view: a model − sensor panel on the

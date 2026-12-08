@@ -22,7 +22,7 @@ variant="link" color="neutral" size="xs" icon="i-mdi-close" class="gp-x"
           :aria-label="`Remove ${pinLabel(p)}`" @click="mainStore.unpinGliderProfile(p.profile)" />
       </span>
       </UTooltip>
-      <UButton v-if="pins.length > 1" variant="ghost" color="neutral" size="xs" @click="mainStore.clearGliderPins()">Clear</UButton>
+      <UButton v-if="pins.length > 1" variant="outline" color="neutral" size="xs" @click="mainStore.clearGliderPins()">Clear</UButton>
     </div>
     <div class="gp-hint truncate">
       <template v-if="hover">Preview · {{ hover.label }}</template>
