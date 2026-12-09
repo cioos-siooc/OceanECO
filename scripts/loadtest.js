@@ -1,4 +1,4 @@
-// k6 load test for the ocean-acidification-dashboard API.
+// k6 load test for the OceanECO API.
 //
 // Simulates a realistic browsing session (map load -> click a model point ->
 // click a sensor -> occasionally open the Analysis Builder) rather than

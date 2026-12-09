@@ -4,9 +4,6 @@
         <div class="hero-banner text-white text-center py-16 px-4">
             <div class="mx-auto w-full max-w-screen-xl py-10">
                 <h1 class="text-[57px] font-bold mb-6">Ocean Environmental Conditions Observer</h1>
-                <!-- <p class="font-normal opacity-90 mb-0">
-                    The Coastal Hypoxia, Ocean acidification, and 'Klimate' variables Evaluator.
-                </p> -->
             </div>
         </div>
 

@@ -115,7 +115,7 @@ if __name__ == '__main__':
             # shared with other apps, and all of these are global on it.
             name=name,
             tags=['oceaneco'],
-            description=f'{what} sensors -> ClickHouse sensor_timeseries (ocean-acidification-dashboard)',
+            description=f'{what} sensors -> ClickHouse sensor_timeseries (OceanECO)',
             cron=cron,
             paused=paused,
             concurrency_limit=ConcurrencyLimitConfig(

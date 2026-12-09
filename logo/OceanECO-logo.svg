@@ -74,7 +74,7 @@
     <text x="124" y="204" text-anchor="middle" font-size="27" letter-spacing="-0.6">
       <tspan class="wm-light" fill="#e9ebf2">Ocean</tspan><tspan class="wm-bold" fill="url(#eco-grad)">ECO</tspan>
     </text>
-    <text x="124" y="220" text-anchor="middle" class="wm-sub" font-size="6" letter-spacing="1.7" fill="#5a6172">ENVIRONMENTAL CONDITIONS MONITORING</text>
+    <text x="124" y="220" text-anchor="middle" class="wm-sub" font-size="6" letter-spacing="1.2" fill="#5a6172">OCEAN ENVIRONMENTAL CONDITIONS OBSERVER</text>
   </g>
 
   

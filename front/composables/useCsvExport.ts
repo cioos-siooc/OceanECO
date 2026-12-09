@@ -274,7 +274,7 @@ function metaLine(label: string, value: unknown): string {
  * `read.csv(f, comment.char='#')` — and Excel shows the lines as rows.
  */
 export function buildCsv(dataset: CsvDataset): string {
-    const lines: string[] = ['# OceanECO — ocean acidification dashboard']
+    const lines: string[] = ['# OceanECO — Ocean Environmental Conditions Observer']
     const preamble: CsvMetaEntry[] = [
         ...(dataset.omitDatasetLine ? [] : [['dataset', dataset.label] as CsvMetaEntry]),
         ['generated', moment().tz(APP_TIMEZONE).format()],

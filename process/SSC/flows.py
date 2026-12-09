@@ -178,7 +178,7 @@ if __name__ == '__main__':
         # is shared with other apps, and all of these are global on it.
         name='OceanECO-SSC',
         tags=['oceaneco'],
-        description='SalishSeaCast pipeline (ocean-acidification-dashboard): '
+        description='SalishSeaCast pipeline (OceanECO): '
                     'check -> download -> compute -> image -> ingest -> sync',
         cron=os.environ.get('RUN_CRON', DEFAULT_CRON),
         paused=_bool_env('RUN_SCHEDULE_PAUSED'),

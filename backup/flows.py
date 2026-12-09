@@ -48,7 +48,7 @@ if __name__ == '__main__':
     serve(flows.backup.to_deployment(
         name='OceanECO-backup',
         tags=['oceaneco'],
-        description='API machine ClickHouse + SSC tiles -> backup host (ocean-acidification-dashboard)',
+        description='API machine ClickHouse + SSC tiles -> backup host (OceanECO)',
         cron=os.environ.get('BACKUP_CRON', DEFAULT_CRON),
         paused=os.getenv('BACKUP_SCHEDULE_PAUSED', 'false').strip().lower() in ('1', 'true', 'yes', 'on'),
         entrypoint_type=EntrypointType.MODULE_PATH,

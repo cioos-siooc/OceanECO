@@ -104,7 +104,7 @@ if __name__ == '__main__':
     deployment = served.to_deployment(
         name='OceanECO-LO',
         tags=['oceaneco'],
-        description='LiveOcean pipeline (ocean-acidification-dashboard): '
+        description='LiveOcean pipeline (OceanECO): '
                     'check -> download -> compute -> image -> ingest -> sync',
         cron=os.environ.get('RUN_CRON', DEFAULT_CRON),
         paused=_bool_env('RUN_SCHEDULE_PAUSED'),
