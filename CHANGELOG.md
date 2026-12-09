@@ -10,6 +10,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Find a farm or protected area**: a search in the map toolbar's Context row matches names, species and
+  designations; a pick turns its layer on and zooms to it, and a farm becomes the clicked point
 - **Shellfish and finfish farms toggle separately**: the aquaculture layer splits in two, with distinct icons
   (ochre scallop, salmon fish); the map toolbar's long Layers row becomes Data, Context (protected areas and
   farms) and Basemap rows

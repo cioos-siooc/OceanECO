@@ -605,6 +605,11 @@ watch(() => mapCenter.value, (newCenter) => {
     map.easeTo({ center: [newCenter.lng, newCenter.lat] });
 }, { immediate: true })
 
+watch(() => mainStore.mapFocus, (b) => {
+    if (!map || !b) return;
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80, maxZoom: 11, duration: 1000 });
+})
+
 ///////////////////////////////////  MEDTHODS  ///////////////////////////////////
 async function init() {
     if (!map) return;

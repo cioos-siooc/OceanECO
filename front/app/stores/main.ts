@@ -334,6 +334,8 @@ function createInitialState() {
         timePlaying: false as boolean,
 
         mapCenter: null as { lat: number, lng: number } | null,
+        // [w, s, e, n] to fit the map to (a point when w = e); a new array each time, so a repeat refits.
+        mapFocus: null as [number, number, number, number] | null,
 
         snackMessages: [] as Array<{ color: string, text: string }>,
         // One-off notice about the map layer, shown above selectedInfo.vue.
@@ -927,6 +929,10 @@ export const useMainStore = defineStore('main', {
 
         setMapCenter(center: { lat: number, lng: number } | null) {
             this.mapCenter = center;
+        },
+
+        setMapFocus(bbox: [number, number, number, number]) {
+            this.mapFocus = [...bbox];
         },
 
         pushSnack(message: { color: string, text: string }) {

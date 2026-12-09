@@ -44,6 +44,17 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
           <span class="tb__marker" v-html="b.svg" />
         </button>
       </UTooltip>
+      <span class="tb__sep" aria-hidden="true" />
+      <UPopover v-model:open="siteSearchOpen" :content="{ side: 'bottom', align: 'start' }">
+        <UTooltip text="Find a farm or protected area" :content="{ side: 'bottom' }">
+          <button type="button" class="tb__btn" aria-label="Find a farm or protected area">
+            <UIcon name="i-mdi-magnify" class="size-[15px]" />
+          </button>
+        </UTooltip>
+        <template #content>
+          <SiteSearch @done="siteSearchOpen = false" />
+        </template>
+      </UPopover>
     </div>
 
     <div class="tb__row">
@@ -85,12 +96,14 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': showColorbarSettings }" a
 </template>
 
 <script setup lang="ts">
-import { computed, resolveComponent, type Component } from "vue";
+import { computed, ref, resolveComponent, type Component } from "vue";
 
 import { useMainStore } from "../stores/main";
 import { areaSvg, castSvg, fieldSvg, markerSvg, siteSvg } from "../utils/mapMarkers";
 
 const mainStore = useMainStore();
+
+const siteSearchOpen = ref(false);
 
 const emit = defineEmits<{
   (e: "autorange"): void;
