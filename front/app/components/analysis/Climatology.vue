@@ -17,7 +17,7 @@
           </template>
         </UPopover>
       </div>
-      <UInputNumber v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
+      <UInputNumber invert-wheel-change v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
       <USwitch v-model="detrend" label="Remove long-term trend" :disabled="isShortHistory" class="mb-1" />
       <div v-if="detrendResult" class="text-gray-500 mb-3">
         Trend removed: {{ formatDisplayValue(props.variable ?? '', detrendResult.slope * 10, { unit: true }) }} / decade

@@ -11,7 +11,7 @@
         <UInput :id="centreId" v-model="text" placeholder="48.6512, -123.4021" class="w-full font-mono" autofocus />
         <label class="flex items-center gap-2 text-xs text-muted">
           Radius
-          <UInputNumber
+          <UInputNumber invert-wheel-change
             v-model="radius" :min="0.1" :max="200" :step="1" :step-snapping="false"
             :format-options="{ maximumFractionDigits: 1 }" size="sm" class="w-28" aria-label="Radius (km)" />
           km

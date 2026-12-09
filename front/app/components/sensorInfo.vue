@@ -61,10 +61,10 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                                     </p>
                                     <div class="grid grid-cols-2 gap-2">
                                         <UFormField label="Within (m)">
-                                            <UInputNumber v-model="mergeDistance" :min="0" :max="20000" :step="100" size="sm" />
+                                            <UInputNumber invert-wheel-change v-model="mergeDistance" :min="0" :max="20000" :step="100" size="sm" />
                                         </UFormField>
                                         <UFormField label="Depth ± (m)">
-                                            <UInputNumber v-model="mergeDepth" :min="0" :max="50" :step="1" size="sm" :disabled="!mergeDistance" />
+                                            <UInputNumber invert-wheel-change v-model="mergeDepth" :min="0" :max="50" :step="1" size="sm" :disabled="!mergeDistance" />
                                         </UFormField>
                                     </div>
                                 </div>

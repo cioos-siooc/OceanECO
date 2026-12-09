@@ -54,16 +54,16 @@ variant="outline" color="neutral" size="xs" icon="i-mdi-plus" block class="mb-3"
         <UTooltip text="10 means the 90th percentile above, the 10th below">
           <div class="ctrl-label">Percentile tail (%)</div>
         </UTooltip>
-        <UInputNumber v-model="tailPct" size="xs" class="mb-3 w-full" :min="0.1" :max="50" :step="1" :step-snapping="false" />
+        <UInputNumber invert-wheel-change v-model="tailPct" size="xs" class="mb-3 w-full" :min="0.1" :max="50" :step="1" :step-snapping="false" />
         <div class="ctrl-label">Baseline window (± days)</div>
-        <UInputNumber v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
+        <UInputNumber invert-wheel-change v-model="windowDays" size="xs" class="mb-3 w-full" :min="1" :max="30" />
       </template>
 
       <div class="ctrl-label">Min duration (days)</div>
-      <UInputNumber v-model="minDurationDays" size="xs" class="mb-3 w-full" :min="1" />
+      <UInputNumber invert-wheel-change v-model="minDurationDays" size="xs" class="mb-3 w-full" :min="1" />
 
       <div class="ctrl-label">Max merge gap (days)</div>
-      <UInputNumber v-model="maxGapDays" size="xs" class="mb-3 w-full" :min="0" />
+      <UInputNumber invert-wheel-change v-model="maxGapDays" size="xs" class="mb-3 w-full" :min="0" />
 
       <UAlert
         v-if="thresholdMode === 'percentile' && isShortHistory"

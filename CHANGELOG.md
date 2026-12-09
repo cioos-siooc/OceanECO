@@ -154,6 +154,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Number inputs scroll the right way**: the mouse wheel raised the value when scrolled down; up now raises it
 - **Explore's glider/Argo view has a Download button** (the section as CSV); it was the only view without one
 - **Comparison statistics colours**: bias sign, slope and residual-trend warnings used leftover Vuetify classes and never showed
 - **Cross-section vertical profile**: a glider, cast or profiler column still selected from Explore no

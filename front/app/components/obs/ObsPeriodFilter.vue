@@ -65,7 +65,7 @@ size="xs" color="neutral"
                     <USwitch v-model="aroundOn" size="sm" :label="`Around the map date${mapDateLabel ? ` (${mapDateLabel})` : ''}`" />
                     <div class="obs-period__row" :class="{ 'opacity-50': !aroundOn }">
                         <span class="text-xs text-muted">±</span>
-                        <UInputNumber
+                        <UInputNumber invert-wheel-change
 v-model="aroundDays" :min="0" :max="182" :step="1" size="xs" class="w-24"
                             :disabled="!aroundOn" aria-label="Days either side of the map date" />
                         <span class="text-xs text-muted">days</span>

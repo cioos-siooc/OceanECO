@@ -16,11 +16,11 @@
         <UTooltip text="One depth range for every area">
           <label class="area-field">
           <span>Depth</span>
-          <UInputNumber
+          <UInputNumber invert-wheel-change
 :model-value="areas[0]!.depthMin" :min="0" :max="12000" :step="5" size="xs" class="w-22"
             aria-label="Depth from (m)" @update:model-value="(v) => mainStore.setObsAreaDepth(v ?? 0, areas[0]!.depthMax)" />
           <span class="text-muted">–</span>
-          <UInputNumber
+          <UInputNumber invert-wheel-change
 :model-value="areas[0]!.depthMax" :min="0" :max="12000" :step="5" size="xs" class="w-22"
             aria-label="Depth to (m)" @update:model-value="(v) => mainStore.setObsAreaDepth(areas[0]!.depthMin, v ?? areas[0]!.depthMax)" />
           <span class="text-muted">m</span>
