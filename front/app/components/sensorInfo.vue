@@ -99,11 +99,13 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
 
                     <span class="srow__sub oe-tnum">
                         <span>{{ sensor.organization }}</span>
-                        <span class="srow__vars">{{ shortVars(sensor) }}<template v-if="isProfiler(sensor)"> · profiler</template></span>
-                        <span v-if="distanceOf(sensor)">{{ distanceOf(sensor) }}</span>
                         <UTooltip :text="sensor.latest_data_at ? `Last reading ${new Date(sensor.latest_data_at).toLocaleString('en-CA')}` : undefined" :disabled="!sensor.latest_data_at">
                           <span class="srow__age">{{ ageOf(sensor) }}</span>
                         </UTooltip>
+                    </span>
+                    <span class="srow__sub oe-tnum">
+                        <span class="srow__vars"><span v-for="v in shortVars(sensor)" :key="v" class="srow__chip">{{ v }}</span><template v-if="isProfiler(sensor)">profiler</template></span>
+                        <UTooltip v-if="distanceOf(sensor)" text="Distance from the point you clicked on the map"><span class="srow__age">{{ distanceOf(sensor) }}</span></UTooltip>
                     </span>
 
                     <!-- The selected sensor expands with what a name and depth can't say. -->
@@ -161,7 +163,7 @@ class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" 
                     </UTooltip>
                     <span class="srow__sub oe-tnum">
                         <span>{{ g.kind === 'argo' ? 'Argo' : 'C-PROOF' }}</span>
-                        <span class="srow__vars">{{ g.variables.map(v => variableShort(v)).join(' ') }} · {{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
+                        <span class="srow__vars"><span v-for="v in g.variables.map(v => variableShort(v))" :key="v" class="srow__chip">{{ v }}</span>{{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
                         <UTooltip :text="`Last reading ${new Date(g.end).toLocaleString('en-CA')}`">
                           <span class="srow__age">{{ gliderAge(g.end) }}</span>
                         </UTooltip>
@@ -204,9 +206,11 @@ v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                     </UTooltip>
                     <span class="srow__sub oe-tnum">
                         <span>{{ c.area || 'DFO IOS' }}</span>
-                        <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId">{{ c.variables.map(v => mainStore.castVariables[v]?.short ?? v).join(' ') }} · </template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
-                        <span v-if="castKmTxt(c)">{{ castKmTxt(c) }}</span>
                         <span class="srow__age">{{ new Date(c.time).toLocaleDateString('en-CA') }}</span>
+                    </span>
+                    <span class="srow__sub oe-tnum">
+                        <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId"><span v-for="v in c.variables.map(v => mainStore.castVariables[v]?.short ?? v)" :key="v" class="srow__chip">{{ v }}</span></template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
+                        <UTooltip v-if="castKmTxt(c)" text="Distance from the point you clicked on the map"><span class="srow__age">{{ castKmTxt(c) }}</span></UTooltip>
                     </span>
                     <div v-if="c.id === mainStore.selectedCastId" class="srow__detail" @click.stop>
                         <div class="srow__kv">
@@ -437,7 +441,7 @@ function castKmTxt(c: ShipCast): string {
     if (sortMode.value !== 'distance') return '';
     const d = castKm(c);
     if (d == null) return '';
-    return d < 0.5 ? 'here' : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`;
+    return d < 0.5 ? 'at point' : d < 10 ? `${d.toFixed(1)} km away` : `${Math.round(d)} km away`;
 }
 
 function selectCastRow(c: ShipCast) {
@@ -514,15 +518,15 @@ function shortDepth(sensor: Sensor): string {
     return depth2txt(sensor);
 }
 
-function shortVars(sensor: Sensor): string {
-    return modelVariablesOf(sensor.variables).map(v => variableShort(v)).join(' ');
+function shortVars(sensor: Sensor): string[] {
+    return modelVariablesOf(sensor.variables).map(v => variableShort(v));
 }
 
 function distanceOf(sensor: Sensor): string {
     const d = distanceKm(sensor);
     if (d == null) return '';
-    if (d < 0.5) return 'here';
-    return d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`;
+    if (d < 0.5) return 'at point';
+    return d < 10 ? `${d.toFixed(1)} km away` : `${Math.round(d)} km away`;
 }
 
 /** Time since the last reading, compact: "3 h", "12 days", or the month for older records. */
@@ -712,12 +716,22 @@ function openInfoDialog(sensor: typeof mainStore.sensors[number]) {
 }
 
 .srow__sub > .srow__vars {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     flex-shrink: 1;
     color: var(--ui-text-toned);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
+}
+
+.srow__chip {
+    padding: 0 4px;
+    border: 1px solid var(--ui-border-accented);
+    border-radius: 3px;
+    line-height: 14px;
 }
 
 .srow__age {
