@@ -2,7 +2,8 @@
  * Reference layers: context drawn under the observations, from static GeoJSON
  * built by scripts/fetch_map_layers.py and loaded on first toggle.
  * - Protected areas: dashed off-white outlines (CPCAD marine + NOAA MPA Inventory).
- * - Aquaculture: ochre site points, shellfish dots and finfish hexagons (DFO licences).
+ * - Aquaculture: site points, shellfish (ochre scallop) and finfish (salmon fish)
+ *   as separate layers on one source (DFO licences).
  * Hovering any of them describes it in the cursor readout; clicks pass through
  * to the model point.
  */
@@ -15,21 +16,22 @@ import { addSvgImage, PROTECTED_INK, siteSvg } from '@/utils/mapMarkers';
 
 const NONE = ['==', ['id'], -1];
 const PA = { source: 'protected-areas', fill: 'protected-areas-fill', line: 'protected-areas-line', hover: 'protected-areas-hover' };
-const AQ = { source: 'aquaculture', points: 'aquaculture-points' };
+const AQ = { source: 'aquaculture', shellfish: 'aquaculture-shellfish', finfish: 'aquaculture-finfish' };
 const GROUPS = {
     protected: [PA.fill, PA.line, PA.hover],
-    aquaculture: [AQ.points],
+    shellfish: [AQ.shellfish],
+    finfish: [AQ.finfish],
 } as const;
 type Group = keyof typeof GROUPS;
 // Bottom to top. A group goes under the first layer above it that exists, so
 // any load order stacks the same; observation layers added later land on top.
-const STACK = [...GROUPS.protected, ...GROUPS.aquaculture, GLIDER_BASE_LAYER, ...CAST_CLICK_LAYERS, 'stations-selected'];
-const HOVERABLE = [AQ.points, PA.fill];
+const STACK = [...GROUPS.protected, ...GROUPS.shellfish, ...GROUPS.finfish, GLIDER_BASE_LAYER, ...CAST_CLICK_LAYERS, 'stations-selected'];
+const HOVERABLE = [AQ.finfish, AQ.shellfish, PA.fill];
 
 export type HoveredRef = { name: string; lines: string[] };
 
 function describe(layer: string, p: Record<string, any>): HoveredRef {
-    if (layer === AQ.points) {
+    if (layer === AQ.shellfish || layer === AQ.finfish) {
         return {
             name: p.name,
             lines: [[p.kind === 'finfish' ? 'Finfish farm' : 'Shellfish farm', p.method].filter(Boolean).join(' · '), p.species].filter(Boolean),
@@ -80,32 +82,40 @@ export function useReferenceLayers(getMap: () => mapboxgl.Map | null) {
                     { color: PROTECTED_INK, fill: 0.08, line: 0.85, dash: [3, 2] });
             }
         },
-        async aquaculture(map) {
-            if (!map.getSource(AQ.source)) {
-                await Promise.all([
-                    addSvgImage(map, 'aqua-shellfish', siteSvg('shellfish'), 32),
-                    addSvgImage(map, 'aqua-finfish', siteSvg('finfish'), 32),
-                ]);
-                if (map.getSource(AQ.source)) return; // a second toggle raced us
-                map.addSource(AQ.source, {
-                    type: 'geojson', data: '/layers/aquaculture.geojson',
-                    attribution: 'Aquaculture: DFO (Open Government Licence – Canada)',
-                });
-                map.addLayer({
-                    id: AQ.points, type: 'symbol', source: AQ.source,
-                    layout: {
-                        'icon-image': ['case', ['==', ['get', 'kind'], 'finfish'], 'aqua-finfish', 'aqua-shellfish'],
-                        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.7, 10, 1, 14, 1.3],
-                        'icon-allow-overlap': true,
-                    },
-                }, before(map, 'aquaculture'));
-            }
-        },
+        shellfish: map => ensureAquaculture(map),
+        finfish: map => ensureAquaculture(map),
     };
+
+    // Both kinds share one source; each layer is added hidden and shown by its own flag.
+    async function ensureAquaculture(map: mapboxgl.Map) {
+        if (map.getSource(AQ.source)) return;
+        await Promise.all([
+            addSvgImage(map, 'aqua-shellfish', siteSvg('shellfish'), 32),
+            addSvgImage(map, 'aqua-finfish', siteSvg('finfish'), 32),
+        ]);
+        if (map.getSource(AQ.source)) return; // a second toggle raced us
+        map.addSource(AQ.source, {
+            type: 'geojson', data: '/layers/aquaculture.geojson',
+            attribution: 'Aquaculture: DFO (Open Government Licence – Canada)',
+        });
+        for (const kind of ['shellfish', 'finfish'] as const) {
+            map.addLayer({
+                id: AQ[kind], type: 'symbol', source: AQ.source,
+                filter: ['==', ['get', 'kind'], kind],
+                layout: {
+                    visibility: 'none',
+                    'icon-image': `aqua-${kind}`,
+                    'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.7, 10, 1, 14, 1.3],
+                    'icon-allow-overlap': true,
+                },
+            }, before(map, kind));
+        }
+    }
 
     const flags: Record<Group, () => boolean> = {
         protected: () => mainStore.showProtectedAreas,
-        aquaculture: () => mainStore.showAquaculture,
+        shellfish: () => mainStore.showShellfish,
+        finfish: () => mainStore.showFinfish,
     };
 
     async function setVisible(group: Group) {

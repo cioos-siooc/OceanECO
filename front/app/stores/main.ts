@@ -301,7 +301,8 @@ function createInitialState() {
         showCastLayer: false,
         // Reference layers (static GeoJSON from scripts/fetch_map_layers.py).
         showProtectedAreas: false,
-        showAquaculture: false,
+        showShellfish: false,
+        showFinfish: false,
 
         // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,
@@ -677,8 +678,11 @@ export const useMainStore = defineStore('main', {
         setShowProtectedAreas(value: boolean) {
             this.showProtectedAreas = value;
         },
-        setShowAquaculture(value: boolean) {
-            this.showAquaculture = value;
+        setShowShellfish(value: boolean) {
+            this.showShellfish = value;
+        },
+        setShowFinfish(value: boolean) {
+            this.showFinfish = value;
         },
         /**
          * Select a ship cast (or clear with null). Its profiles take over the

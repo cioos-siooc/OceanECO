@@ -10,6 +10,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Shellfish and finfish farms toggle separately**: the aquaculture layer splits in two, with distinct icons
+  (ochre scallop, salmon fish); the map toolbar's long Layers row becomes Data, Context (protected areas and
+  farms) and Basemap rows
 - **Model profile download**: the vertical-profile drawer gets a CSV button: one file per drawn profile (clicked
   point, profiler sensor column, cross-section pins) and an "All profiles" long file when several are drawn
 - **Area chart hover shows the platform on the map**: hovering a dot in the Points or Depth view rings its

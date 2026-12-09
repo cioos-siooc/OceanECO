@@ -53,17 +53,28 @@ export function fieldSvg(): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><defs><linearGradient id="oe-field" x1="0" y1="1" x2="1" y2="0">${stops}</linearGradient></defs><path d="M6 9 L20 5 L27 14 L24 26 L9 25 Z" fill="url(#oe-field)" stroke="rgba(0,0,0,0.6)" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 }
 
-// Aquaculture sites: ochre, apart from the observation colours.
-export const AQUA_INK = '#e3c46b';
+// Aquaculture sites, apart from the observation colours: shellfish ochre, finfish salmon.
+const AQUA = {
+    shellfish: {
+        ink: '#e3c46b',
+        // Scallop: a ribbed fan on its hinge.
+        shape: '<path d="M16 25 L6 12.5 A11 11 0 0 1 26 12.5 Z"/>',
+        detail: '<path d="M16 25 L10.5 8.5 M16 25 L16 6.5 M16 25 L21.5 8.5" stroke="#13161a" stroke-width="1.2" fill="none"/>',
+    },
+    finfish: {
+        ink: '#f0907a',
+        // Fish: body and forked tail, eye in front.
+        shape: '<path d="M4.5 16 Q12 8 20 14.5 L27.5 9.5 L25 16 L27.5 22.5 L20 17.5 Q12 24 4.5 16 Z"/>',
+        detail: '<circle cx="9.5" cy="15" r="1.4" fill="#13161a"/>',
+    },
+};
 
-/** Aquaculture site: a shellfish farm is a dot, a finfish farm (net pens) a hexagon. */
+/** Aquaculture site: a shellfish farm is a scallop, a finfish farm (net pens) a fish. */
 export function siteSvg(kind: 'shellfish' | 'finfish'): string {
-    const s = kind === 'finfish'
-        ? '<polygon points="16,8 23,12 23,20 16,24 9,20 9,12"/>'
-        : '<circle cx="16" cy="16" r="7"/>';
-    const halo = s.replace('/>', ' fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="5" stroke-linejoin="round"/>');
-    const body = s.replace('/>', ` fill="${AQUA_INK}" stroke="#13161a" stroke-width="1.5" stroke-linejoin="round"/>`);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}</svg>`;
+    const { ink, shape, detail } = AQUA[kind];
+    const halo = shape.replace('/>', ' fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="4" stroke-linejoin="round"/>');
+    const body = shape.replace('/>', ` fill="${ink}" stroke="#13161a" stroke-width="1.3" stroke-linejoin="round"/>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${halo}${body}${detail}</svg>`;
 }
 
 /** Rasterise an SVG and add it as a map image at pixelRatio 2, so it stays crisp. */

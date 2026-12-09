@@ -1,6 +1,6 @@
 <template>
   <!-- What each marker and area means, for the layers that are on. Opened
-       from the toolbar's Layers row (MapOverlays.vue). -->
+       from the toolbar's Data row (MapOverlays.vue). -->
   <div class="key">
     <span class="oe-label">Map key</span>
     <p v-if="!rows.length" class="text-xs text-muted">Turn on a data layer to see its markers.</p>
@@ -47,10 +47,8 @@ const rows = computed(() => [
     { svg: CLUSTER_SVG, label: "Several casts: zoom in to split" },
   ] : []),
   ...(mainStore.showProtectedAreas ? [{ svg: areaSvg(), label: "Marine protected or conserved area (hover for its name)" }] : []),
-  ...(mainStore.showAquaculture ? [
-    { svg: siteSvg("shellfish"), label: "Shellfish farm" },
-    { svg: siteSvg("finfish"), label: "Finfish farm (net pens)" },
-  ] : []),
+  ...(mainStore.showShellfish ? [{ svg: siteSvg("shellfish"), label: "Shellfish farm" }] : []),
+  ...(mainStore.showFinfish ? [{ svg: siteSvg("finfish"), label: "Finfish farm (net pens)" }] : []),
 ]);
 
 // Casts are one-off samples: only stations, gliders and floats have a live state.

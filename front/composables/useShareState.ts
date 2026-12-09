@@ -97,7 +97,9 @@ export interface SharedState {
         arl?: boolean  // Argo layer
         cal?: boolean  // ship-casts layer
         pa?: boolean   // protected-areas layer
-        aq?: boolean   // aquaculture layer
+        aq?: boolean   // both aquaculture layers (links before the shellfish/finfish split)
+        sf?: boolean   // shellfish farms layer
+        ff?: boolean   // finfish farms layer
         cc?: boolean   // cursor coords
         cv?: boolean   // cursor value
         vp?: boolean   // vertical profile drawer
@@ -205,7 +207,8 @@ export function captureShareState(): SharedState {
             arl: s.showArgoLayer,
             cal: s.showCastLayer,
             pa: s.showProtectedAreas || undefined,
-            aq: s.showAquaculture || undefined,
+            sf: s.showShellfish || undefined,
+            ff: s.showFinfish || undefined,
             cc: s.showCursorCoords,
             cv: s.showCursorValue,
             vp: s.isVerticalProfileOpen,
@@ -297,7 +300,9 @@ export function applyShareState(state: SharedState): void {
         if (ui.arl != null) s.setShowArgoLayer(ui.arl)
         if (ui.cal != null) s.setShowCastLayer(ui.cal)
         if (ui.pa != null) s.setShowProtectedAreas(ui.pa)
-        if (ui.aq != null) s.setShowAquaculture(ui.aq)
+        if (ui.aq != null) { s.setShowShellfish(ui.aq); s.setShowFinfish(ui.aq) }
+        if (ui.sf != null) s.setShowShellfish(ui.sf)
+        if (ui.ff != null) s.setShowFinfish(ui.ff)
         if (ui.cc != null) s.setShowCursorCoords(ui.cc)
         if (ui.cv != null) s.setShowCursorValue(ui.cv)
         if (ui.vp != null) s.setIsVerticalProfileOpen(ui.vp)

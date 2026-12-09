@@ -15,18 +15,11 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
     </div>
 
     <div class="tb__row">
-      <span class="tb__cap">Layers</span>
+      <span class="tb__cap">Data</span>
       <UTooltip v-for="b in dataLayerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
         <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
           <!-- eslint-disable-next-line vue/no-v-html -- our own SVG from utils/mapMarkers -->
           <span v-if="b.svg" class="tb__marker" v-html="b.svg" />
-          <UIcon v-else :name="b.icon!" class="size-[15px]" />
-        </button>
-      </UTooltip>
-      <span class="tb__sep" aria-hidden="true" />
-      <UTooltip v-for="b in layerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
-        <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
-          <component :is="b.component" v-if="b.component" />
           <UIcon v-else :name="b.icon!" class="size-[15px]" />
         </button>
       </UTooltip>
@@ -41,6 +34,26 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
           <MapKey />
         </template>
       </UPopover>
+    </div>
+
+    <div class="tb__row">
+      <span class="tb__cap">Context</span>
+      <UTooltip v-for="b in contextLayerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
+        <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
+          <!-- eslint-disable-next-line vue/no-v-html -- our own SVG from utils/mapMarkers -->
+          <span class="tb__marker" v-html="b.svg" />
+        </button>
+      </UTooltip>
+    </div>
+
+    <div class="tb__row">
+      <span class="tb__cap">Basemap</span>
+      <UTooltip v-for="b in layerButtons" :key="b.label" :text="b.label" :content="{ side: 'bottom' }">
+        <button type="button" class="tb__btn" :class="{ 'tb__btn--on': b.on }" :aria-label="b.label" :aria-pressed="b.on" @click="b.toggle">
+          <component :is="b.component" v-if="b.component" />
+          <UIcon v-else :name="b.icon!" class="size-[15px]" />
+        </button>
+      </UTooltip>
     </div>
 
     <div class="tb__row">
@@ -129,8 +142,13 @@ const dataLayerButtons = computed<ToolButton[]>(() => [
   ...(mainStore.castYears.length
     ? [{ label: "Ship casts", svg: castSvg("ctd"), on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
     : []),
+]);
+
+// Reference layers: context under the observations, not data.
+const contextLayerButtons = computed<ToolButton[]>(() => [
   { label: "Protected areas", svg: areaSvg(), on: mainStore.showProtectedAreas, toggle: () => mainStore.setShowProtectedAreas(!mainStore.showProtectedAreas) },
-  { label: "Aquaculture sites", svg: siteSvg("shellfish"), on: mainStore.showAquaculture, toggle: () => mainStore.setShowAquaculture(!mainStore.showAquaculture) },
+  { label: "Shellfish farms", svg: siteSvg("shellfish"), on: mainStore.showShellfish, toggle: () => mainStore.setShowShellfish(!mainStore.showShellfish) },
+  { label: "Finfish farms", svg: siteSvg("finfish"), on: mainStore.showFinfish, toggle: () => mainStore.setShowFinfish(!mainStore.showFinfish) },
 ]);
 
 const layerButtons = computed<ToolButton[]>(() => [
