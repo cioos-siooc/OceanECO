@@ -29,6 +29,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Anomaly legend marks the isolated year**: clicking a year in Analysis > Anomaly's legend now bolds that
+  entry and fades the others, as on the chart
 - **One name, OceanECO**: "Ocean Environmental Conditions Observer" everywhere (CSV preamble, maintenance page,
   logo subtitle, Prefect deployment descriptions); the old "ocean acidification dashboard" name and taglines are gone
 - **Clearer CSV headers**: model files cite the model (`# citation` lines); binned files say what each timestamp marks

@@ -165,7 +165,14 @@ export function attachStickyLegendHighlight(
 
     function applyStickyStyles(): void {
         const series = ((chart.getOption().series as any[]) || []);
+        // Mirror the fade in the legend, so the isolated year is identifiable there too.
+        const fade = { opacity: 0.3 };
         chart.setOption({
+            legend: {
+                data: series.map(s => stickyName == null ? { name: s.name }
+                    : s.name === stickyName ? { name: s.name, textStyle: { fontWeight: 'bold', color: '#fff' } }
+                    : { name: s.name, textStyle: fade, itemStyle: fade, lineStyle: fade }),
+            },
             series: series.map(s => {
                 const isSticky = s.name === stickyName;
                 return {
