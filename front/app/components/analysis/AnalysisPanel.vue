@@ -70,7 +70,8 @@ import { useModelSource } from '~~/composables/useModelSource'
 import { fetchAnalysisSeries, type SeriesPoint, type AnalysisLocation } from '~~/composables/useAnalysisFetch'
 import { fetchSensorAnalysisSeries } from '~~/composables/useSensorAnalysisFetch'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
-import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvBinMeta, csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
 import DownloadButton from '../ui/DownloadButton.vue'
 import AnalysisBuilder from './AnalysisBuilder.vue'
@@ -215,6 +216,7 @@ const csvContext = computed<CsvContext | null>(() => {
       ? `sensor — ${sensorInfo.value?.name ?? ''}`
       : `${modelLabel()} model`,
     sourceUrl: source.value === 'sensor' ? sensorSourceUrl(sensorInfo.value) : null,
+    citation: source.value === 'sensor' ? undefined : modelCitations(mainStore.selected_variable.source),
     variable: variable.value,
     variableName: varName.value,
     unit: displayUnit(variable.value),
@@ -291,7 +293,7 @@ csvExport.register((): CsvDataset[] => {
       { header: 'value', unit, accessorKey: 'value' },
     ],
     rows: primarySeries.value as unknown as Record<string, unknown>[],
-    meta: csvMeta(csvContext.value),
+    meta: csvMeta(csvContext.value, csvBinMeta('daily')),
   }]
 })
 

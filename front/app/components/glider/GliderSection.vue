@@ -91,7 +91,8 @@ import { binInstant, nearestLevelIdx } from '~~/composables/useTimeDepthWindow'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { useModelSource } from '~~/composables/useModelSource'
-import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvFilename, csvMeta, csvModelColumn, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import { fetchGliderSection, sectionInPeriod, type GliderSectionResponse } from '~~/composables/useGliderSectionFetch'
 import { residualReach, residualRgb, residualStats } from '@/utils/residuals'
 import { fmtCoord } from '@/utils/format'
@@ -397,18 +398,20 @@ if (csv) csv.register((): CsvDataset[] => {
       { header: 'latitude', accessorKey: 'latitude' },
       { header: 'longitude', accessorKey: 'longitude' },
       { header: 'profiles', accessorKey: 'profiles' },
-      { header: 'depth_m', accessorKey: 'depth' },
+      { header: 'depth', unit: 'm', accessorKey: 'depth' },
       { header: obsLabel.value.toLowerCase(), unit: u, accessorKey: 'obs' },
       ...(m ? [
-        { header: 'model', unit: u, accessorKey: 'model' },
-        { header: 'difference', unit: u, accessorKey: 'difference' },
+        { header: csvModelColumn(sourceLabel()), unit: u, accessorKey: 'model' },
+        { header: `model_minus_${obsLabel.value.toLowerCase()}`, unit: u, accessorKey: 'difference' },
       ] : []),
     ],
     rows,
     meta: csvMeta(null, [
       ['source', m ? `${sourceLabel()} model vs ${name.value}` : name.value],
+      ...(m ? modelCitations(mainStore.selected_variable.source).map((c): [string, string] => ['citation', c]) : []),
       ['variable', variableLabel(varId.value)],
       ['time_range', `${t0} .. ${t1}`],
+      ['time', 'time and position of the middle profile in each column'],
       ['note', m ? `${averaging}; the model is the nearest grid cell at the nearest output (else that day's mean), interpolated between its levels` : averaging],
     ]),
   }]

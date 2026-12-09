@@ -50,7 +50,7 @@ import {
   filterBySeason, groupByYear, breakDataGaps, computeClimatologyBaseline, climatologyForDate, yearColor,
   distinctYearSpan, attachStickyLegendHighlight, detrendSeries,
 } from '~~/composables/useAnalysisStatistics'
-import { csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvBinMeta, csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { useViewState, useChartZoom } from '~~/composables/useViewState'
 
 const props = defineProps<{ series: SeriesPoint[]; season: string; variable?: string }>()
@@ -154,7 +154,7 @@ if (csv) csv.register((): CsvDataset[] => {
         { header: 'anomaly', unit: u, accessorKey: 'anomaly' },
       ],
       rows: csvAnomalyRows.value,
-      meta,
+      meta: [...meta, ...csvBinMeta('daily')],
     },
     {
       label: 'Day-of-year climatology',
@@ -165,7 +165,7 @@ if (csv) csv.register((): CsvDataset[] => {
         { header: 'std', unit: u, accessorKey: 'std' },
         { header: 'p10', unit: u, accessorKey: 'pLo' },
         { header: 'p90', unit: u, accessorKey: 'pHi' },
-        { header: 'n_observations', accessorKey: 'n' },
+        { header: 'n_days_pooled', accessorKey: 'n' },
       ],
       rows: climatology.value as unknown as Record<string, unknown>[],
       meta,

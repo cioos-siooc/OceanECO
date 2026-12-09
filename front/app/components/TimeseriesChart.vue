@@ -34,7 +34,8 @@ import timeseriesChartHelpImg from '../../public/timeseriesChartHelp.png';
 
 import { useMainStore } from '../stores/main';
 import { useVariableRegistry } from '~~/composables/useVariableRegistry';
-import { csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport';
+import { csvBinMeta, csvMeta, csvModelColumn, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport';
+import { modelCitations } from '@/config/citations';
 import { describeObsFilter, matchesTime, matchingIntervals } from '@/utils/obsFilter';
 import { useModelSource } from '~~/composables/useModelSource';
 
@@ -53,7 +54,7 @@ const MAP_MARK = {
 const OUTSIDE_PERIOD_FILL = chartPalette.outsidePeriod;
 const MAX_PERIOD_BANDS = 400;
 const mainStore = useMainStore();
-const { isForecast } = useModelSource();
+const { isForecast, sourceLabel } = useModelSource();
 const { displayUnit, variableDecimals, formatDisplayValue } = useVariableRegistry();
 
 const chartContainer = ref<HTMLDivElement | null>(null);
@@ -854,7 +855,7 @@ if (csv) csv.register((): CsvDataset[] => {
     const columns = [{ header: 'time', accessorKey: 'time' }];
     if (withModel) {
         put(p.model!.time!, p.model!.value, 'model');
-        columns.push({ header: 'model', unit: u, accessorKey: 'model' });
+        columns.push({ header: csvModelColumn(sourceLabel()), unit: u, accessorKey: 'model' });
     }
     if (withSensor) {
         put(p.sensor!.time!, p.sensor!.value, 'sensor', true);
@@ -890,6 +891,7 @@ if (csv) csv.register((): CsvDataset[] => {
     const from = windowStartLocal.value.valueOf();
     const to = windowEndLocal.value.valueOf();
 
+    const ctx = csv.context.value;
     return [{
         label: 'Timeseries',
         slug: 'timeseries',
@@ -901,7 +903,8 @@ if (csv) csv.register((): CsvDataset[] => {
             })
             .sort((a, b) => String(a.time).localeCompare(String(b.time))),
         omitDatasetLine: true,
-        meta: csvMeta(csv.context.value, [
+        meta: csvMeta(ctx && { ...ctx, citation: withModel || withClimate ? modelCitations(mainStore.selected_variable.source) : undefined }, [
+            ...csvBinMeta(props.binMode ?? 'hourly'),
             ...((withSensor || instruments.length) && sensorName ? [['sensor', sensorName] as [string, unknown]] : []),
             ...((withSensor || instruments.length) && period.active
                 ? [['observation_period', `${describeObsFilter(mainStore.obsFilter)}; sensor values outside it are left out`] as [string, unknown]]

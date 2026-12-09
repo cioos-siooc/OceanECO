@@ -33,6 +33,7 @@ Nuxt 4 + Nuxt UI v4 (Tailwind v4 + Reka UI) + Pinia. Vuetify has been fully remo
 - Build datasets from *source* data (full precision), not table rows or chart state.
 - Preamble: `#`-commented `# label,value` lines from `csvMeta()` (source, source_url, variable, depth, separate `latitude`/`longitude` rows via `coord()`, window, season) — readers skip with `comment='#'`. Keep it short; no API routes/variable ids. `omitDatasetLine` drops `# dataset:` for single-file views.
 - Units go on a second header row (only when some column has one), never in column names.
+- Model citations (`config/citations.ts`, same as the About cards) go in as `# citation` lines via the context's `citation` (`modelCitations(source)`) on any file holding model values. Files on a regular bin state it with `csvBinMeta(mode)` (`# bin` plus `# time`: which instant a timestamp marks); never `bin_mode`. Columns: `depth` with unit `m` (never `depth_m`), model values as `csvModelColumn(sourceLabel())` (`model_salishseacast`), differences named by sign (`model_minus_sensor`).
 - Grids go out long (`time, depth, value`). `csvTimestamp()` writes local ISO with offset.
 - `TimeseriesChart.vue` exports one file following the legend (`legendSelected`, clipped to the axis window); `Day/Night` is always excluded (`CSV_EXCLUDED_SERIES`). Series on different x-grids are unioned with blanks, never interpolated.
 

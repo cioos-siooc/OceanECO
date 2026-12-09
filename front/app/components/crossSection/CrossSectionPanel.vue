@@ -100,11 +100,12 @@ import { utc2pst } from '~~/composables/useUTC2PST'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
+import { modelCitations } from '@/config/citations'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'
 import DatetimePicker from '../ui/DatetimePicker.vue'
 import type { LatLng } from '~/utils/coords'
 import { fmtDepth } from '~/utils/format'
-import { coord, csvMeta, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
+import { coord, csvBinMeta, csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport'
 import TimeControls from '../TimeControls.vue'
 import ChartContextBar from '../ChartContextBar.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
@@ -244,6 +245,7 @@ const csvContext = computed<CsvContext | null>(() => {
   return {
     source: 'model',
     sourceLabel: `${sourceLabel()} model`,
+    citation: modelCitations(mainStore.selected_variable.source),
     variable: varId.value,
     variableName: varName.value,
     unit: displayUnit(varId.value),
@@ -251,9 +253,11 @@ const csvContext = computed<CsvContext | null>(() => {
     // neither reduces to the single depth/point the other views carry.
     depth: null,
     locationLabel: `drawn line — ${line.value.length} vertices, ${totalDistanceLabel.value}`,
-    timeRange: dtStr.value ? [dtStr.value, dtStr.value] : null,
+    timeRange: dtStr.value ? [csvDt.value!, csvDt.value!] : null,
   }
 })
+// An hourly instant goes out with its offset, like every other file; a day or month stays a bare date.
+const csvDt = computed(() => binMode.value === 'hourly' ? csvTimestamp(mainStore.selected_variable.dt?.toDate()) : dtStr.value)
 
 const csvExport = provideCsvExport(csvContext)
 const csvDatasets = csvExport.datasets
@@ -299,12 +303,13 @@ csvExport.register((): CsvDataset[] => {
       { header: 'distance_km', accessorKey: 'distance_km' },
       { header: 'latitude', accessorKey: 'latitude' },
       { header: 'longitude', accessorKey: 'longitude' },
-      { header: 'depth_m', accessorKey: 'depth' },
+      { header: 'depth', unit: 'm', accessorKey: 'depth' },
       { header: 'value', unit: u, accessorKey: 'value' },
     ],
     rows: csvRows.value,
     meta: csvMeta(csvContext.value, [
-      ['bin_mode', BIN_CONFIG[binMode.value].label],
+      // One instant, given by time_range: only the bin line applies.
+      csvBinMeta(binMode.value)[0]!,
       ...vertexMeta.value,
       ['note', 'sample points are evenly spaced by arc length and snapped to the nearest model grid cell; cells below the seabed are omitted'],
     ]),

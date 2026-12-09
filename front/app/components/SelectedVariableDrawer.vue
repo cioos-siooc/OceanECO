@@ -50,6 +50,7 @@ import DownloadButton from './ui/DownloadButton.vue';
 import { coord, csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport';
 import { useModelSource } from '~~/composables/useModelSource';
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks';
+import { modelCitations } from '@/config/citations';
 
 type SelectedPoint = {
     lat: number;
@@ -266,6 +267,7 @@ const csvContext = computed<CsvContext | null>(() => {
         source: 'model',
         sourceLabel: `${sourceLabel()} model`,
         sourceUrl: null,
+        citation: modelCitations(mainStore.selected_variable.source),
         variable: v,
         variableName: variableLabel(v),
         unit: displayUnit(v),
@@ -292,7 +294,7 @@ csvExport.register((): CsvDataset[] => {
           slug: 'profile-model', lat: ctx.latitude, lng: ctx.longitude, points: profilePoints.value, meta: csvMeta(ctx, [bin]) },
         ...(sensorPoints.value.length ? [{ name: 'sensor', label: `Sensor (${sensorName})`, slug: 'profile-sensor',
             lat: ctx.latitude, lng: ctx.longitude, points: sensorPoints.value,
-            meta: csvMeta({ ...ctx, source: 'sensor', sourceLabel: `sensor — ${sensorName}`, sourceUrl: sensorSourceUrl(sensor) }, [bin]) }] : []),
+            meta: csvMeta({ ...ctx, source: 'sensor', sourceLabel: `sensor — ${sensorName}`, sourceUrl: sensorSourceUrl(sensor), citation: undefined }, [bin]) }] : []),
         ...pinProfiles.value.map(p => ({ name: `section ${p.name}`, label: `Section ${p.name}`, slug: `profile-section-${p.km.toFixed(1)}km`,
             lat: p.lat, lng: p.lng, points: p.points,
             meta: csvMeta({ ...ctx, latitude: p.lat, longitude: p.lng }, [bin, ['section_distance_km', Number(p.km.toFixed(2))]]) })),

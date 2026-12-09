@@ -45,6 +45,7 @@ import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { fetchGliderProfile, type GliderProfileResponse } from '~~/composables/useGliderSectionFetch'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 
@@ -244,7 +245,7 @@ csvExport.register((): CsvDataset[] => {
     files.push({
       label: `Model (${modelLabel.value})`, slug: 'profile-model', columns,
       rows: m.depth.map((d, i) => ({ depth: d, value: toDisplayValue(v, m.value[i]!) })),
-      meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to profile ${latest.value.profile}`, sourceUrl: null },
+      meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to profile ${latest.value.profile}`, sourceUrl: null, citation: modelCitations(m.source) },
         [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest output']]),
     })
   }

@@ -92,6 +92,8 @@ export interface CsvContext {
      * Null for the model and for sources with no direct link (ONC).
      */
     sourceUrl?: string | null
+    /** References to cite for model values in the file (`modelCitations()`), one preamble line each. */
+    citation?: string[]
     /** Inclusive ISO date bounds of the underlying query. */
     timeRange?: [string, string] | null
     season?: string
@@ -193,6 +195,24 @@ export function csvDatasetFilename(dataset: CsvDataset, ctx: CsvContext | null):
 }
 
 /**
+ * `bin` and `time` lines for a file on a regular hourly/daily/monthly grid:
+ * whether a value is one hour's output or a day's or month's mean, and which
+ * instant of the bin its timestamp marks.
+ */
+export function csvBinMeta(mode: 'hourly' | 'daily' | 'monthly'): CsvMetaEntry[] {
+    const unit = { hourly: 'hour', daily: 'day', monthly: 'month' }[mode]
+    return [
+        ['bin', mode === 'hourly' ? 'hourly' : `${mode} mean`],
+        ['time', `start of each ${unit}`],
+    ]
+}
+
+/** Column header for a model's values, named after the model so files join without clashing: `model_salishseacast`. */
+export function csvModelColumn(sourceLabel: string): string {
+    return `model_${slugify(sourceLabel).replace(/[.-]/g, '_')}`
+}
+
+/**
  * Standard provenance preamble for a dataset: the shared context first, then
  * whatever parameters are specific to this file (thresholds, comparison
  * variable, …). Callers pass those as `extra`.
@@ -207,6 +227,7 @@ export function csvMeta(ctx: CsvContext | null, extra: CsvMetaEntry[] = []): Csv
     const base: CsvMetaEntry[] = [
         ['source', ctx.sourceLabel],
         ['source_url', ctx.sourceUrl],
+        ...(ctx.citation ?? []).map((c): CsvMetaEntry => ['citation', c]),
         ['variable', ctx.variableName],
         ['depth', depthLabel(ctx.depth)],
         // `locationLabel` deliberately has no line of its own — it's a display

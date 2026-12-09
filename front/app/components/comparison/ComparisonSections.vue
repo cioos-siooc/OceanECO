@@ -83,7 +83,7 @@ import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { BIN_CONFIG, useTimeDepthWindow, toApiIso, nearestLevelIdx, binInstant, floorToBin, type BinMode } from '~~/composables/useTimeDepthWindow'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
-import { csvFilename, csvMeta, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvBinMeta, csvFilename, csvMeta, csvModelColumn, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import { fmtDepth } from '@/utils/format'
@@ -285,14 +285,14 @@ if (csv) csv.register((): CsvDataset[] => {
     ]),
     columns: [
       { header: 'time', accessorKey: 'time' },
-      { header: 'depth_m', accessorKey: 'depth' },
-      { header: 'model', unit: u, accessorKey: 'model' },
+      { header: 'depth', unit: 'm', accessorKey: 'depth' },
+      { header: csvModelColumn(sourceLabel()), unit: u, accessorKey: 'model' },
       { header: 'sensor', unit: u, accessorKey: 'sensor' },
-      { header: 'difference', unit: u, accessorKey: 'difference' },
+      { header: 'model_minus_sensor', unit: u, accessorKey: 'difference' },
     ],
     rows: csvSectionRows.value,
     meta: csvMeta(csv.context.value, [
-      ['bin_mode', BIN_CONFIG[binMode.value].label],
+      ...csvBinMeta(binMode.value),
       ['time_range', `${csvTimestamp(windowStart.value)} .. ${csvTimestamp(windowEnd.value)}`],
       ['note', 'sensor casts binned onto the model time/depth grid; cells empty in both are omitted'],
     ]),

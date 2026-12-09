@@ -125,7 +125,8 @@ import { AREA_LETTERS } from '~~/composables/useObsAreaLayer'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { resolveColormap } from '~~/composables/useColormapResolver'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
-import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvMeta, csvModelColumn, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
@@ -773,6 +774,7 @@ const csvContext = computed<CsvContext | null>(() => {
   return {
     source: 'sensor',
     sourceLabel: areas.value.length > 1 ? `Observations in ${areas.value.length} areas` : `Observations within ${a.radiusKm} km`,
+    citation: shown.value.some(d => d?.points.model) ? modelCitations(mainStore.selected_variable.source) : undefined,
     variable: variable.value,
     variableName: nameOf(variable.value),
     unit: unitOf(variable.value),
@@ -811,9 +813,9 @@ csvExport.register((): CsvDataset[] => {
           { header: 'platform_type', accessorKey: 'type' }, { header: 'platform', accessorKey: 'platform' },
           { header: 'latitude', accessorKey: 'lat' }, { header: 'longitude', accessorKey: 'lon' },
           { header: 'time', accessorKey: 'time' }, { header: 'depth', accessorKey: 'depth', unit: 'm' },
-          { header: 'value', accessorKey: 'value', unit: u }, { header: 'min', accessorKey: 'min', unit: u },
-          { header: 'max', accessorKey: 'max', unit: u }, { header: 'n', accessorKey: 'n' },
-          ...(d.points.model ? [{ header: 'model', accessorKey: 'model', unit: u }] : []),
+          { header: 'mean', accessorKey: 'value', unit: u }, { header: 'min', accessorKey: 'min', unit: u },
+          { header: 'max', accessorKey: 'max', unit: u }, { header: 'n_obs', accessorKey: 'n' },
+          ...(d.points.model ? [{ header: csvModelColumn(sourceLabel()), accessorKey: 'model', unit: u }] : []),
         ],
         rows: d.points.time.map((t, k) => {
           const p = d.platforms[d.points.platform[k]!]!
@@ -824,23 +826,23 @@ csvExport.register((): CsvDataset[] => {
             model: d.points.model?.[k] != null ? show(v, d.points.model[k]!) : null,
           }
         }),
-        meta: [...meta, ['bin', BIN_LABEL[d.bin]],
+        meta: [...meta, ['bin', `${BIN_LABEL[d.bin]} mean per platform`], ['time', `start of each ${d.bin} (UTC)`],
           ...(d.points.model ? [['model', `${sourceLabel()} at each point's nearest grid cell, depth levels and output time (else day)`] as [string, string]] : [])],
       },
       {
         label: `Mean across platforms${tag}`, slug: `${slug}-mean`,
         columns: [
           { header: 'time', accessorKey: 'time' }, { header: 'mean', accessorKey: 'mean', unit: u },
-          { header: 'platform_min', accessorKey: 'lo', unit: u }, { header: 'platform_max', accessorKey: 'hi', unit: u },
+          { header: 'min_across_platforms', accessorKey: 'lo', unit: u }, { header: 'max_across_platforms', accessorKey: 'hi', unit: u },
           { header: 'platforms', accessorKey: 'platforms' },
-          ...(d.points.model ? [{ header: 'model_mean', accessorKey: 'model', unit: u }] : []),
+          ...(d.points.model ? [{ header: `${csvModelColumn(sourceLabel())}_mean`, accessorKey: 'model', unit: u }] : []),
         ],
         rows: (meanBins.value[i] ?? []).map((r) => {
           const m = modelByT.get(r.t)
           return { time: csvTimestamp(r.t), mean: show(v, r.mean), lo: show(v, r.lo), hi: show(v, r.hi), platforms: r.platforms,
             model: m != null ? show(v, m) : null }
         }),
-        meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one']],
+        meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['time', `start of each ${meanUnit.value} (UTC)`], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one']],
       },
     ]
   })

@@ -54,7 +54,7 @@ import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import type { SeriesPoint, AnalysisLocation } from '~~/composables/useAnalysisFetch'
 import { filterBySeason, pearsonCorrelation, joinSeriesByDate, linearRegression } from '~~/composables/useAnalysisStatistics'
-import { csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvBinMeta, csvMeta, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import { useViewState } from '~~/composables/useViewState'
 
 const props = defineProps<{
@@ -209,7 +209,7 @@ if (csv) csv.register((): CsvDataset[] => {
         ...vars.map(id => ({ header: varName(id), unit: displayUnit(id), accessorKey: id })),
       ],
       rows: csvJoinedRows.value,
-      meta,
+      meta: [...meta, ...csvBinMeta('daily')],
     },
   ]
 })

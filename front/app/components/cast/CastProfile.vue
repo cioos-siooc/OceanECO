@@ -33,6 +33,7 @@ import { fmtCoord, fmtDepth } from '@/utils/format'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 
@@ -252,7 +253,7 @@ csvExport.register((): CsvDataset[] => {
       label: `Model (${modelLabel.value})`, slug: 'cast-model',
       columns: [{ header: 'depth', accessorKey: 'depth', unit: 'm' }, { header: 'value', accessorKey: 'value', unit: u }],
       rows: m.depth.map((d, i) => ({ depth: d, value: show(v, m.value[i]!) })),
-      meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to cast ${cast.value?.id}`, sourceUrl: null },
+      meta: csvMeta({ ...ctx, source: 'model', sourceLabel: `${m.source} model, nearest cell to cast ${cast.value?.id}`, sourceUrl: null, citation: modelCitations(m.source) },
         [['bin', m.binMode === 'daily' ? 'daily mean' : 'nearest output']]),
     })
   }

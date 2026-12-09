@@ -29,6 +29,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Clearer CSV headers**: model files cite the model (`# citation` lines); binned files say what each timestamp marks
+  (`# time`), Explore's timeseries now states its bin; `depth` (unit row `m`) everywhere; model columns named after the model
+  (`model_salishseacast`); differences named by sign (`model_minus_sensor`); Area `mean`/`n_obs`/`min_across_platforms`,
+  Analysis envelope `*_across_years`, climatology `n_days_pooled`; Cross-Section's time carries its UTC offset
 - **Seafloor button only in 3D**: the glider section and Area panels show it only while the map is tilted
 - **New plots scroll into view**: adding an area (Area) or a variable (Analysis > Extremes) scrolls the stack
   to the new chart; Extremes panels keep at least 120 px and the stack scrolls instead of squeezing them

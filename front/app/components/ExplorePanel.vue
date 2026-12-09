@@ -181,7 +181,8 @@ import { fetchClimateTimeseries } from '~~/composables/useClimateTimeseries'
 import { useModelSource } from '~~/composables/useModelSource'
 import { getSensorTimeseries, sensorInstruments } from '~~/composables/useSensorTimeseries'
 import { useViewState } from '~~/composables/useViewState'
-import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvBinMeta, csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
 import { formatDataRange } from '~~/composables/useSensorFormat'
 import DownloadButton from './ui/DownloadButton.vue'
@@ -914,6 +915,7 @@ const csvContext = computed<CsvContext | null>(() => {
     source: showingSensor.value ? 'sensor' : 'model',
     sourceLabel: showingSensor.value ? `sensor — ${sensor?.name ?? ''}` : `${sourceLabel()} model`,
     sourceUrl: showingSensor.value ? sensorSourceUrl(sensor) : null,
+    citation: showingSensor.value ? undefined : modelCitations(source.value),
     variable: varId.value,
     variableName: varName.value,
     unit: displayUnit(varId.value),
@@ -961,12 +963,12 @@ csvExport.register((): CsvDataset[] => {
     omitDatasetLine: true,
     columns: [
       { header: 'time', accessorKey: 'time' },
-      { header: 'depth_m', accessorKey: 'depth' },
+      { header: 'depth', unit: 'm', accessorKey: 'depth' },
       { header: 'value', unit: u, accessorKey: 'value' },
     ],
     rows: csvSectionRows.value,
     meta: csvMeta(csvContext.value, [
-      ['bin_mode', BIN_CONFIG[binMode.value].label],
+      ...csvBinMeta(binMode.value),
       ['note', showingSensor.value
         ? 'sensor casts binned onto the model time/depth grid; bins with no cast are omitted'
         : 'cells with no model data (below the seabed) are omitted'],

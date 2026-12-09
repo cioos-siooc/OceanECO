@@ -86,7 +86,8 @@ import GliderSection from '../glider/GliderSection.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SensorInfoDialog from '../SensorInfoDialog.vue'
-import { csvMeta, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { csvMeta, csvModelColumn, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
+import { modelCitations } from '@/config/citations'
 import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import { depth2txt } from '~~/composables/useSensorFormat'
@@ -243,6 +244,7 @@ const csvContext = computed<CsvContext | null>(() => {
     source: 'comparison',
     sourceLabel: `${modelLabel()} model vs sensor — ${sensorName.value}`,
     sourceUrl: sensorSourceUrl(sensorInfo.value),
+    citation: modelCitations(mainStore.selected_variable.source),
     variable: mainStore.selected_variable.var,
     variableName: varName.value,
     unit: varUnit.value,
@@ -266,9 +268,9 @@ csvExport.register((): CsvDataset[] => {
   const u = varUnit.value || null
   const pairColumns = [
     { header: 'date', accessorKey: 'date' },
-    { header: 'model', unit: u, accessorKey: 'model' },
+    { header: csvModelColumn(modelLabel()), unit: u, accessorKey: 'model' },
     { header: 'sensor', unit: u, accessorKey: 'sensor' },
-    { header: 'difference', unit: u, accessorKey: 'difference' },
+    { header: 'model_minus_sensor', unit: u, accessorKey: 'difference' },
   ]
   const withDifference = (points: typeof rawData.value) => points.map(p => ({
     date: p.date,
@@ -285,6 +287,7 @@ csvExport.register((): CsvDataset[] => {
       columns: pairColumns,
       rows: withDifference(rawData.value),
       meta: csvMeta(csvContext.value, [
+        ['bin', 'daily mean'],
         ['note', 'the full daily record, including days where only one of the two has a value'],
       ]),
     }]
@@ -297,9 +300,9 @@ csvExport.register((): CsvDataset[] => {
       slug: 'comparison-monthly-climatology',
       columns: [
         { header: 'month', accessorKey: 'month' },
-        { header: 'model', unit: u, accessorKey: 'model' },
+        { header: csvModelColumn(modelLabel()), unit: u, accessorKey: 'model' },
         { header: 'sensor', unit: u, accessorKey: 'sensor' },
-        { header: 'difference', unit: u, accessorKey: 'difference' },
+        { header: 'model_minus_sensor', unit: u, accessorKey: 'difference' },
       ],
       rows: monthlyClim.value.map(m => ({
         month: MONTH_LABELS[m.month - 1],
@@ -322,6 +325,7 @@ csvExport.register((): CsvDataset[] => {
       columns: pairColumns,
       rows: withDifference(filteredData.value),
       meta: csvMeta(csvContext.value, [
+        ['bin', 'daily mean'],
         ['note', 'days where both the model and the sensor have a value'],
         ...statsMeta.value,
       ]),
