@@ -38,7 +38,7 @@ size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :a
 size="xs" variant="outline" color="neutral" :class="tilted ? 'oe-on' : ''" :aria-pressed="tilted"
           @click="mainStore.toggleObsAreaTilt()">3D</UButton>
         </UTooltip>
-        <UTooltip text="Show the seafloor around the circle when the map is tilted">
+        <UTooltip v-if="tilted" text="Show the seafloor around the circle">
           <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
           :aria-pressed="mainStore.showSeafloor"

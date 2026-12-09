@@ -10,7 +10,7 @@ size="xs" variant="outline" color="neutral" :class="tilted ? 'oe-on' : ''"
         :aria-pressed="tilted"
         @click="mainStore.toggleGliderTilt()">3D</UButton>
       </UTooltip>
-      <UTooltip v-if="!compare" text="Show the seafloor around the track when the map is tilted">
+      <UTooltip v-if="!compare && tilted" text="Show the seafloor around the track">
         <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
         :aria-pressed="mainStore.showSeafloor"
