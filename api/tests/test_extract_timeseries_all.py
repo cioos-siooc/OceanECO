@@ -122,7 +122,7 @@ def test_extract_timeseries_out_of_domain_raises(monkeypatch):
     exc = excinfo.value
     assert exc.code == 'outside_model_domain'
     assert exc.distance_km == pytest.approx(50.0)
-    assert exc.max_distance_km == 25.0
+    assert exc.max_distance_km == 5.0
     assert exc.to_payload()['nearest'] == {'lat': -130.0, 'lon': 60.0}
 
 

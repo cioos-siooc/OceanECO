@@ -34,6 +34,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Tighter model-domain cut**: a clicked point now gets model data only when a model cell lies within 5 km
+  (was 25 km), for SalishSeaCast and LiveOcean alike; farther out the charts show the out-of-domain message
 - **Clearer platform list rows**: variables show as outlined chips on their own line, with the distance from the
   clicked point on the right as "N km away" (hover explains it), so it no longer reads as part of the variable list
 - **Anomaly legend marks the isolated year**: clicking a year in Analysis > Anomaly's legend now bolds that

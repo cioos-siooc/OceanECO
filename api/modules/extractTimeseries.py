@@ -49,7 +49,8 @@ GRID_TABLE_BY_SOURCE = {name: s["grid_table"] for name, s in SOURCES.items()}
 # names, so membership here (or in a source's list) is also the injection guard.
 ALLOWED_VARIABLES = {v for s in SOURCES.values() for v in s["variables"]}
 
-MAX_GRID_DIST_KM = 25.0
+# 5 km: LiveOcean offshore cells are up to ~3.3 km apart, so a tighter cut leaves holes inside its domain.
+MAX_GRID_DIST_KM = 5.0
 
 # Human name for the model domain, used in the out-of-domain message below.
 DOMAIN_LABEL_BY_SOURCE = {name: s.get("domain_label", f"{name} model domain") for name, s in SOURCES.items()}
@@ -168,7 +169,7 @@ def _find_nearest_grid_point(client, grid_table: str, lat: float, lon: float, ma
         FROM {grid_table}
     """
     # 0.5-degree bounding box (~55 km at Salish Sea latitudes) pre-filters the
-    # full-table scan before the geoDistance sort. Safe: max_dist_km (25 km) is
+    # full-table scan before the geoDistance sort. Safe: max_dist_km (5 km) is
     # well inside 55 km, so the true nearest cell is always inside the box.
     result = client.query(
         select + """
