@@ -10,6 +10,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Model profile download**: the vertical-profile drawer gets a CSV button: one file per drawn profile (clicked
+  point, profiler sensor column, cross-section pins) and an "All profiles" long file when several are drawn
 - **Area chart hover shows the platform on the map**: hovering a dot in the Points or Depth view rings its
   sensor or cast on the map; a glider or Argo float shows all of its fixes in the box
 - **Compare profiles along a cross-section**: as on the glider section, a cursor line with a + in a strip

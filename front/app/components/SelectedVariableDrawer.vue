@@ -14,6 +14,7 @@ v-show="isOpen" class="p-2 absolute right-0 top-0 h-full w-[300px] overflow-y-au
                 <div class="title-text truncate">{{ title }}</div>
                 <div class="subtitle-text truncate oe-tnum">{{ timestamp }}</div>
             </div>
+            <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
             <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-close" class="shrink-0" aria-label="Close profile" @click="isOpen = false" />
         </div>
 
@@ -45,6 +46,10 @@ import { useMainStore } from '../stores/main';
 import { asOutsideDomainError, type OutsideDomainError } from '~~/composables/useDepthProfileFetch';
 import CastProfile from './cast/CastProfile.vue';
 import GliderProfiles from './glider/GliderProfiles.vue';
+import DownloadButton from './ui/DownloadButton.vue';
+import { coord, csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset, type CsvMetaEntry } from '~~/composables/useCsvExport';
+import { useModelSource } from '~~/composables/useModelSource';
+import { sensorSourceUrl } from '~~/composables/useSensorDownloadLinks';
 
 type SelectedPoint = {
     lat: number;
@@ -225,7 +230,7 @@ watch([requestParams, isOpen, castMode, gliderMode, profilerCol], ([params, open
 
 // Cross-section columns added with the + above the section, fetched like the
 // clicked point and drawn beside it in their pin colours.
-const pinProfiles = ref<{ name: string, color: string, points: ProfilePoint[] }[]>([]);
+const pinProfiles = ref<{ name: string, km: number, lat: number, lng: number, color: string, points: ProfilePoint[] }[]>([]);
 const sectionPins = computed(() => (mainStore.activeBottomTab === 'crossSection' ? mainStore.crossSectionPins : []));
 let pinSequence = 0;
 watch([sectionPins, requestParams, isOpen], async ([pins, params, open]) => {
@@ -237,9 +242,81 @@ watch([sectionPins, requestParams, isOpen], async ([pins, params, open]) => {
     const results = await Promise.all(pins.map(p => axios.post(`${apiBaseUrl}/getProfile`, profilePayload(params, p.lat, p.lng))
         .then(r => normalizeProfileResponse(r.data)).catch(() => [] as ProfilePoint[])));
     if (seq !== pinSequence) return;
-    pinProfiles.value = pins.map((p, i) => ({ name: `${p.km.toFixed(1)} km`, color: p.color, points: results[i]! }));
+    pinProfiles.value = pins.map((p, i) => ({ name: `${p.km.toFixed(1)} km`, km: p.km, lat: p.lat, lng: p.lng, color: p.color, points: results[i]! }));
     renderChart(profilePoints.value);
 }, { deep: true, flush: 'post' });
+
+// ── CSV ─────────────────────────────────────────────────────────────────────
+// One file per drawn profile (clicked point, profiler sensor, cross-section
+// pins), plus a long "All profiles" file when more than one is drawn.
+// Cast and glider modes provide their own registry in their components.
+const { sourceLabel } = useModelSource();
+const profilerSensor = computed(() => {
+    const col = profilerCol.value;
+    return col ? mainStore.sensors.find(s => s.id === col.sensorId) ?? null : null;
+});
+const csvContext = computed<CsvContext | null>(() => {
+    const v = mainStore.selected_variable.var;
+    const col = profilerCol.value;
+    const lat = col ? profilerSensor.value?.latitude : props.selectedPoint?.lat;
+    const lng = col ? profilerSensor.value?.longitude : props.selectedPoint?.lng;
+    if (!v || lat == null || lng == null || castMode.value || gliderMode.value) return null;
+    const t = csvTimestamp(col ? col.dt : profileDt.value as string);
+    return {
+        source: 'model',
+        sourceLabel: `${sourceLabel()} model`,
+        sourceUrl: null,
+        variable: v,
+        variableName: variableLabel(v),
+        unit: displayUnit(v),
+        depth: null,
+        locationLabel: `${Math.abs(lat).toFixed(3)}${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(3)}${lng >= 0 ? 'E' : 'W'}`,
+        latitude: lat,
+        longitude: lng,
+        timeRange: [t, t],
+    };
+});
+const csvExport = provideCsvExport(csvContext);
+const csvDatasets = csvExport.datasets;
+csvExport.register((): CsvDataset[] => {
+    const ctx = csvContext.value;
+    if (!ctx) return [];
+    const v = ctx.variable;
+    const u = ctx.unit || null;
+    const mode = profilerCol.value?.binMode ?? mainStore.exploreBinMode;
+    const bin: CsvMetaEntry = ['bin', mode === 'hourly' ? 'nearest output' : `${mode} mean`];
+    const sensor = profilerSensor.value;
+    const sensorName = sensor?.name ?? profilerCol.value?.sensorId ?? '';
+    const profiles = [
+        { name: profilerCol.value ? 'model' : 'clicked point', label: profilerCol.value ? `Model (${sourceLabel()})` : 'Clicked point',
+          slug: 'profile-model', lat: ctx.latitude, lng: ctx.longitude, points: profilePoints.value, meta: csvMeta(ctx, [bin]) },
+        ...(sensorPoints.value.length ? [{ name: 'sensor', label: `Sensor (${sensorName})`, slug: 'profile-sensor',
+            lat: ctx.latitude, lng: ctx.longitude, points: sensorPoints.value,
+            meta: csvMeta({ ...ctx, source: 'sensor', sourceLabel: `sensor — ${sensorName}`, sourceUrl: sensorSourceUrl(sensor) }, [bin]) }] : []),
+        ...pinProfiles.value.map(p => ({ name: `section ${p.name}`, label: `Section ${p.name}`, slug: `profile-section-${p.km.toFixed(1)}km`,
+            lat: p.lat, lng: p.lng, points: p.points,
+            meta: csvMeta({ ...ctx, latitude: p.lat, longitude: p.lng }, [bin, ['section_distance_km', Number(p.km.toFixed(2))]]) })),
+    ].filter(p => p.points.length);
+    const sorted = (pts: ProfilePoint[]) => [...pts].sort((a, b) => a.depth - b.depth);
+    const columns = [{ header: 'depth', accessorKey: 'depth', unit: 'm' }, { header: 'value', accessorKey: 'value', unit: u }];
+    const files: CsvDataset[] = profiles.map(p => ({
+        label: p.label, slug: p.slug, columns, meta: p.meta,
+        rows: sorted(p.points).map(pt => ({ depth: pt.depth, value: toDisplayValue(v, pt.value) })),
+    }));
+    if (profiles.length > 1) {
+        files.unshift({
+            label: 'All profiles', slug: 'profiles',
+            columns: [{ header: 'profile', accessorKey: 'profile' }, { header: 'latitude', accessorKey: 'lat' },
+                { header: 'longitude', accessorKey: 'lng' }, ...columns],
+            rows: profiles.flatMap(p => sorted(p.points).map(pt => ({
+                profile: p.name, lat: coord(p.lat), lng: coord(p.lng), depth: pt.depth, value: toDisplayValue(v, pt.value),
+            }))),
+            meta: csvMeta({ ...ctx, latitude: null, longitude: null,
+                sourceLabel: sensorPoints.value.length ? `${sourceLabel()} model and sensor — ${sensorName}` : ctx.sourceLabel }, [bin]),
+        });
+    }
+    return files;
+});
 
 // Re-render off the already-fetched (canonical) points when the display unit
 // changes — no refetch needed, only the conversion applied at render time.
