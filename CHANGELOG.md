@@ -27,6 +27,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **New plots scroll into view**: adding an area (Area) or a variable (Analysis > Extremes) scrolls the stack
+  to the new chart; Extremes panels keep at least 120 px and the stack scrolls instead of squeezing them
 - **Area pane on two rows**: 3D and Seafloor move into the toolbar (they act on the focused area); each circle is a
   chip in the context bar (one area) or in its chart's top-left (several) whose popover moves it by typed centre,
   resizes, redraws or removes it, replacing the per-area head rows

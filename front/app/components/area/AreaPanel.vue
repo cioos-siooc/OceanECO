@@ -67,7 +67,7 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
 
       <!-- One chart per area, stacked on shared axes: same time span, value
            scale (or depth and colour scale) and zoom, so they compare by eye. -->
-      <div class="area-stack">
+      <div ref="stackEl" class="area-stack">
         <div v-for="(a, i) in areas" :key="i" class="area-row">
           <div class="area-chart-wrap">
             <div :ref="setChartEl(i)" class="area-chart" />
@@ -157,6 +157,11 @@ const config = useRuntimeConfig()
 const { nameOf, unitOf, show, fmt } = useObsVariable()
 
 const areas = computed(() => mainStore.obsAreas)
+// A newly added area's chart lands at the bottom of the stack, maybe below the fold: bring it into view.
+const stackEl = ref<HTMLDivElement | null>(null)
+watch(() => areas.value.length, (n, prev) => {
+  if (n > prev) nextTick(() => stackEl.value?.scrollTo({ top: stackEl.value.scrollHeight, behavior: 'smooth' }))
+})
 const letterOf = (i: number) => (areas.value.length > 1 ? AREA_LETTERS[i]! : '')
 
 // ── Controls ────────────────────────────────────────────────────────────────

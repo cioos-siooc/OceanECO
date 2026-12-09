@@ -83,7 +83,10 @@ v-if="extrasLoading" class="flex items-center justify-center"
         style="position:absolute; inset:0; z-index:1; background:rgba(0,0,0,0.45);">
         <UIcon name="i-mdi-loading" class="animate-spin size-[40px] text-primary" />
       </div>
-      <div v-show="view === 'chart'" ref="chartContainerRef" class="w-full h-full" />
+      <!-- Past a readable panel height the stack scrolls instead of squeezing. -->
+      <div v-show="view === 'chart'" ref="chartScrollRef" class="h-full" style="overflow-y:auto;">
+        <div ref="chartContainerRef" class="w-full h-full" :style="{ minHeight: `${chartMinPx}px` }" />
+      </div>
       <div v-if="view === 'events'" class="h-full p-2" style="overflow-y:auto;">
         <UTable v-model:sorting="sorting1" :columns="eventHeaders" :data="eventRows" class="stats-table" @select="zoomToEvent" />
       </div>
@@ -199,6 +202,8 @@ function addCond() {
   const id = variableChoices(-1)[0]?.id
   if (!id || conds.value.length >= MAX_CONDITIONS) return
   extras.value = [...extras.value, { variable: id, direction: defaultDirection(id), mode: 'percentile', fixed: 0 }]
+  // The new panel lands at the bottom, maybe below the fold: bring it into view.
+  nextTick(() => chartScrollRef.value?.scrollTo({ top: chartScrollRef.value.scrollHeight, behavior: 'smooth' }))
 }
 function removeCond(i: number) { extras.value = extras.value.filter((_, j) => j !== i - 1) }
 
@@ -373,7 +378,9 @@ const zoom = useChartZoom(VIEW_SCOPE)
 
 // One stacked panel per condition on a shared time axis, laid out in pixels so
 // the slider and labels keep their size however tall the pane is.
-const TOP_PX = 30, BOTTOM_PX = 48, GAP_PX = 22, LEFT_PX = 64, RIGHT_PX = 24
+const TOP_PX = 30, BOTTOM_PX = 48, GAP_PX = 22, LEFT_PX = 64, RIGHT_PX = 24, MIN_PANEL_PX = 120
+const chartScrollRef = ref<HTMLDivElement | null>(null)
+const chartMinPx = computed(() => TOP_PX + BOTTOM_PX + conds.value.length * (MIN_PANEL_PX + GAP_PX) - GAP_PX)
 
 function render() {
   const el = chartContainerRef.value
