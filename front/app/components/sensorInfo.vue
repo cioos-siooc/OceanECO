@@ -162,7 +162,7 @@ class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" 
                     </span>
                     </UTooltip>
                     <span class="srow__sub oe-tnum">
-                        <span>{{ g.kind === 'argo' ? 'Argo' : 'C-PROOF' }}</span>
+                        <span>{{ g.provider }}</span>
                         <span class="srow__vars"><span v-for="v in g.variables.map(v => variableShort(v))" :key="v" class="srow__chip">{{ v }}</span>{{ g.kind === 'argo' ? 'float' : 'glider' }}</span>
                         <UTooltip :text="`Last reading ${new Date(g.end).toLocaleString('en-CA')}`">
                           <span class="srow__age">{{ gliderAge(g.end) }}</span>
@@ -174,7 +174,7 @@ class="srow__dot" :class="g.active ? 'srow__dot--live' : 'srow__dot--historic'" 
                             <span>Profiles</span><span class="oe-num">{{ g.profiles }}</span>
                             <span>Platform</span><span>{{ g.platformType }}<template v-if="g.station"> · from {{ g.station }}</template></span>
                             <span>Data</span><span v-if="g.kind === 'argo'">Argo QC'd: good values, adjusted where available</span>
-                            <span v-else>{{ g.variant === 'grid' ? 'Real-time' : 'Delayed mode' }}, unscreened</span>
+                            <span v-else>{{ isRealtime(g) ? 'Real-time' : 'Delayed mode' }}, unscreened</span>
                             <span v-if="g.summary">Notes</span><span v-if="g.summary">{{ g.summary }}</span>
                         </div>
                         <div class="srow__acts">
@@ -183,7 +183,7 @@ v-if="g.kind === 'argo'" size="xs" variant="outline" color="neutral" icon="i-mdi
                                 :to="g.fileUrl" target="_blank">Euro-Argo float page</UButton>
                             <UButton
 v-else size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
-                                :to="`https://cproof.uvic.ca/gliderdata/deployments/${g.glider}/${g.id}/`" target="_blank">C-PROOF page</UButton>
+                                :to="g.pageUrl" target="_blank">{{ g.provider }} page</UButton>
                         </div>
                     </div>
                 </div>
@@ -241,7 +241,7 @@ size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
 </template>
 
 <script setup lang="ts">
-import { useMainStore, sensorMatches, type GliderDeployment, type ShipCast } from '@/stores/main';
+import { useMainStore, sensorMatches, isRealtime, type GliderDeployment, type ShipCast } from '@/stores/main';
 import { storeToRefs } from 'pinia';
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue';
 import { sensorIsRealtime } from '~~/composables/useSensorStatus';

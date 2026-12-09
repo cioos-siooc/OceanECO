@@ -71,7 +71,7 @@ export interface CastVariableMeta {
     modelled: boolean
 }
 
-/** One C-PROOF glider deployment (`GET /gliders`) or Argo float (`GET /argo`,
+/** One glider deployment (C-PROOF or IOOS Glider DAC, `GET /gliders`) or Argo float (`GET /argo`,
  *  id "argo-<WMO>", its cycles as profiles): both are moving profilers, so the
  *  map, Explore's section and the Area tab treat them alike. */
 export interface GliderDeployment {
@@ -89,6 +89,11 @@ export interface GliderDeployment {
     distanceKm: number
     variables: string[]
     fileUrl: string
+    /** C-PROOF, UW APL, OOI Endurance or Argo. */
+    provider: string
+    /** The provider's page for this deployment or float. */
+    pageUrl: string
+    /** C-PROOF: grid (real-time) or delayed/adjusted variants; DAC: realtime or delayed. */
     variant: string
     active: boolean
     /** [lon, lat, unix seconds], simplified to the track's shape. */
@@ -128,6 +133,9 @@ export interface GliderHoverProfile {
 }
 
 /** Pin colours, one per pinned profile; also the most that can be compared at once. */
+/** A glider deployment still on real-time data (C-PROOF's plain `grid` file, the DAC's non-delayed dataset). */
+export const isRealtime = (g: GliderDeployment) => g.variant === 'grid' || g.variant === 'realtime'
+
 export const GLIDER_PIN_COLORS = chartPalette.instruments;
 
 /** A cross-section column whose model profile the drawer draws beside the clicked point's. */

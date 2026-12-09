@@ -22,6 +22,7 @@ Usage
 """
 
 import argparse
+import itertools
 import math
 import os
 import re
@@ -90,15 +91,17 @@ def stored_etag(ch_client, deployment_id: str) -> str | None:
     return rows[0][0] if rows else None
 
 
-def replace_profiles(ch_client, deployment_id: str, rows: list):
+def replace_profiles(ch_client, deployment_id: str, rows):
+    """`rows` may be any iterable (gdac_to_ch streams them), inserted in batches."""
     ch_client.command(
         "DELETE FROM glider_profiles WHERE deployment_id = {d:String}",
         parameters={"d": deployment_id},
     )
-    for start in range(0, len(rows), BATCH_SIZE):
+    it = iter(rows)
+    while batch := list(itertools.islice(it, BATCH_SIZE)):
         ch_client.insert(
             "glider_profiles",
-            rows[start:start + BATCH_SIZE],
+            batch,
             column_names=["deployment_id", "profile", "time", "latitude", "longitude",
                           "variable", "depth", "value"],
         )
@@ -213,7 +216,8 @@ def store_deployment(ch_client, entry: dict, force: bool = False) -> bool:
     return True
 
 
-def fetch_and_store(deployments: list[str] | None = None, force: bool = False):
+def fetch_and_store(deployments: list[str] | None = None, force: bool = False) -> list[str]:
+    """Store every changed deployment (or only `deployments`); returns the errors."""
     ch_client = get_ch_client()
     entries = fetch_index()
     if deployments:
@@ -223,13 +227,16 @@ def fetch_and_store(deployments: list[str] | None = None, force: bool = False):
         if missing:
             print(f"Not in the C-PROOF index: {', '.join(sorted(missing))}")
 
+    errors = []
     for entry in entries:
         try:
             store_deployment(ch_client, entry, force=force)
         except FetchError as e:
             print(f"  ERROR: {e}")
+            errors.append(str(e))
 
     print("\nDone.")
+    return errors
 
 
 if __name__ == "__main__":

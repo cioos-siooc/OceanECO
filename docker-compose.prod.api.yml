@@ -93,7 +93,9 @@ services:
   # polls the shared Prefect server (PREFECT_API_URL, basic auth via
   # PREFECT_AUTH_STRING) and runs each scheduled ERDDAP/ONC ingestion
   # in-process — deployments OceanECO-sensors-ERDDAP (ERDDAP_CRON, default on
-  # the hour) and OceanECO-sensors-ONC (ONC_CRON, default half past). Replaces
+  # the hour), OceanECO-sensors-ONC (ONC_CRON, default half past) and
+  # OceanECO-gliders (GLIDERS_CRON, default every 3 h at :15; C-PROOF + IOOS
+  # Glider DAC into glider_deployments/glider_profiles). Replaces
   # the host cron running erddap_to_ch.py / onc_to_ch.py: keep only one, or
   # the two overlap. A code update means rebuilding/recreating this service.
   #
@@ -124,6 +126,7 @@ services:
       - PREFECT_HOME=/tmp/prefect
       - ERDDAP_CRON=${ERDDAP_CRON:-0 * * * *}
       - ONC_CRON=${ONC_CRON:-30 * * * *}
+      - GLIDERS_CRON=${GLIDERS_CRON:-15 */3 * * *}
       - SENSORS_SCHEDULE_PAUSED=${SENSORS_SCHEDULE_PAUSED:-false}
     depends_on:
       db-ch:

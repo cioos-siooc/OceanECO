@@ -10,6 +10,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **UW APL Seaglider and OOI Endurance gliders**: Washington-shelf deployments from the IOOS Glider DAC
+  (`sensors/gdac_to_ch.py`) join C-PROOF's on the map, in Explore and in the Area tab, labelled by provider; gliders
+  now re-harvest every 3 h on the Prefect deployment `OceanECO-gliders` (C-PROOF was CLI-only). Needs
+  `manage_sensors.py setup` once (adds `glider_deployments.provider`)
 - **Find a farm or protected area**: a search in the map toolbar's Context row matches names, species and
   designations; a pick turns its layer on and zooms to it, and a farm becomes the clicked point
 - **Shellfish and finfish farms toggle separately**: the aquaculture layer splits in two, with distinct icons

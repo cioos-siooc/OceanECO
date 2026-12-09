@@ -1,6 +1,7 @@
-"""The ERDDAP and ONC ingestion scripts, as Prefect flows on a schedule.
+"""The ERDDAP and ONC sensor and the glider ingestion scripts, as Prefect
+flows on a schedule.
 
-    python flows.py        # serve both deployments, poll for runs
+    python flows.py        # serve every deployment, poll for runs
 
 This is the only module that imports Prefect, so `python erddap_to_ch.py` /
 `python onc_to_ch.py` keep working with no server. It adds a scheduler and a
@@ -35,13 +36,17 @@ from prefect import flow, task
 from prefect.cache_policies import NO_CACHE
 from prefect.states import Completed, Failed, State
 
+import cproof_to_ch
 import erddap_to_ch
+import gdac_to_ch
 import onc_to_ch
 from ch_helpers import get_ch_client
 
 # The old host cron's times: ERDDAP on the hour, ONC at half past.
 DEFAULT_ERDDAP_CRON = '0 * * * *'
 DEFAULT_ONC_CRON = '30 * * * *'
+# Gliders surface every few hours; an unchanged deployment costs one request.
+DEFAULT_GLIDERS_CRON = '15 */3 * * *'
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -96,6 +101,23 @@ def onc_sensors(sensor_id: str | None = None) -> State:
         client.close()
 
 
+@task(name='glider-source', task_run_name='{name}', **_TASK_OPTS)
+def glider_source(name: str, fetch) -> None:
+    errors = fetch()
+    if errors:
+        raise RuntimeError(f'{len(errors)} deployment(s) failed: ' + '; '.join(errors))
+
+
+@flow(name='oceaneco-gliders', log_prints=True)
+def gliders() -> State:
+    """Re-fetch every changed glider deployment, one task per source (each
+    script opens its own ClickHouse client)."""
+    return _outcome([(name, glider_source(name, fetch, return_state=True)) for name, fetch in (
+        ('C-PROOF', lambda: cproof_to_ch.fetch_and_store()),
+        ('IOOS Glider DAC', lambda: gdac_to_ch.fetch_and_store()),
+    )])
+
+
 if __name__ == '__main__':
     # Serve the flows as imported from this module by name, not `__main__`'s
     # copies: the deployment's entrypoint is recorded from the flow's module,
@@ -109,13 +131,13 @@ if __name__ == '__main__':
 
     paused = _bool_env('SENSORS_SCHEDULE_PAUSED')
 
-    def deploy(fl, name, cron, what):
+    def deploy(fl, name, cron, what, into='sensor_timeseries'):
         return fl.to_deployment(
             # Names and tag carry the OceanECO prefix: the Prefect server is
             # shared with other apps, and all of these are global on it.
             name=name,
             tags=['oceaneco'],
-            description=f'{what} sensors -> ClickHouse sensor_timeseries (OceanECO)',
+            description=f'{what} -> ClickHouse {into} (OceanECO)',
             cron=cron,
             paused=paused,
             concurrency_limit=ConcurrencyLimitConfig(
@@ -126,8 +148,11 @@ if __name__ == '__main__':
 
     serve(
         deploy(flows.erddap_sensors, 'OceanECO-sensors-ERDDAP',
-               os.environ.get('ERDDAP_CRON', DEFAULT_ERDDAP_CRON), 'ERDDAP'),
+               os.environ.get('ERDDAP_CRON', DEFAULT_ERDDAP_CRON), 'ERDDAP sensors'),
         deploy(flows.onc_sensors, 'OceanECO-sensors-ONC',
-               os.environ.get('ONC_CRON', DEFAULT_ONC_CRON), 'ONC'),
-        limit=2,
+               os.environ.get('ONC_CRON', DEFAULT_ONC_CRON), 'ONC sensors'),
+        deploy(flows.gliders, 'OceanECO-gliders',
+               os.environ.get('GLIDERS_CRON', DEFAULT_GLIDERS_CRON), 'C-PROOF + Glider DAC gliders',
+               into='glider_deployments/glider_profiles'),
+        limit=3,
     )

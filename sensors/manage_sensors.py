@@ -304,7 +304,8 @@ ORDER BY id;
 
 """ + TIMESERIES_DDL.format(name="default.sensor_timeseries") + """;
 
--- C-PROOF gliders (cproof_to_ch.py). A deployment moves, so it gets its own
+-- Gliders: C-PROOF (cproof_to_ch.py) and the IOOS Glider DAC (gdac_to_ch.py).
+-- A deployment moves, so it gets its own
 -- tables rather than a `sensors` row with one position: every profile carries
 -- its own fix. A harvest replaces the deployment's profiles wholesale.
 CREATE TABLE IF NOT EXISTS default.glider_deployments
@@ -325,7 +326,8 @@ CREATE TABLE IF NOT EXISTS default.glider_deployments
     variant        LowCardinality(String),
     etag           String,
     active         UInt8,
-    updated_at     DateTime DEFAULT now()
+    updated_at     DateTime DEFAULT now(),
+    provider       LowCardinality(String) DEFAULT 'C-PROOF'
 )
 ENGINE = ReplacingMergeTree(updated_at)
 ORDER BY deployment_id;
@@ -429,6 +431,9 @@ def cmd_setup(ch_client, _args):
     print("  default.argo_profiles")
     print("  default.argo_profile_values")
     add_cast_min_depth(ch_client)
+    # provider came with the Glider DAC import; every earlier row is C-PROOF's.
+    ch_client.command("ALTER TABLE default.glider_deployments "
+                      "ADD COLUMN IF NOT EXISTS provider LowCardinality(String) DEFAULT 'C-PROOF'")
     key = ch_client.query(
         "SELECT sorting_key FROM system.tables WHERE database = 'default' AND name = 'sensor_timeseries'"
     ).result_rows[0][0]

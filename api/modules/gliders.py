@@ -1,4 +1,5 @@
-"""C-PROOF glider deployments (sensors/cproof_to_ch.py) and Argo floats
+"""Glider deployments (C-PROOF via sensors/cproof_to_ch.py, IOOS Glider DAC
+via sensors/gdac_to_ch.py) and Argo floats
 (sensors/argo_to_ch.py).
 
 A deployment is a moving profiler: every profile carries its own fix, so its
@@ -127,7 +128,7 @@ def list_gliders() -> list[dict]:
     deployments = client.query("""
         SELECT deployment_id, glider, platform_type, summary, station,
                start_time, end_time, lat_min, lat_max, lon_min, lon_max,
-               profiles, file_url, variant, active
+               profiles, file_url, variant, active, provider
         FROM glider_deployments FINAL
         WHERE profiles > 0
         ORDER BY start_time DESC
@@ -150,7 +151,7 @@ def list_gliders() -> list[dict]:
 
     out = []
     for (dep, glider, platform, summary, station, start, end, lat0, lat1, lon0, lon1,
-         profiles, url, variant, active) in deployments:
+         profiles, url, variant, active, provider) in deployments:
         track = tracks.get(dep, [])
         dist = sum(_haversine_km(a[1], a[0], b[1], b[0]) for a, b in zip(track, track[1:]))
         out.append({
@@ -166,6 +167,10 @@ def list_gliders() -> list[dict]:
             "distanceKm": round(dist, 1),
             "variables": sorted(variables.get(dep, [])),
             "fileUrl": url,
+            "provider": provider,
+            # C-PROOF's file_url is the NetCDF; its deployment page is beside it.
+            "pageUrl": (f"https://cproof.uvic.ca/gliderdata/deployments/{glider}/{dep}/"
+                        if provider == "C-PROOF" else url),
             "variant": variant,
             "active": bool(active),
             # [lon, lat, unix seconds], simplified; the section carries the
@@ -223,6 +228,8 @@ def list_argo() -> list[dict]:
             "distanceKm": round(dist, 1),
             "variables": sorted(variables),
             "fileUrl": f"https://fleetmonitoring.euro-argo.eu/float/{wmo}",
+            "provider": "Argo",
+            "pageUrl": f"https://fleetmonitoring.euro-argo.eu/float/{wmo}",
             "variant": "",
             "active": track[-1][2] >= live_after,
             "track": [[round(lon, 5), round(lat, 5), int(t)] for lon, lat, t in track],

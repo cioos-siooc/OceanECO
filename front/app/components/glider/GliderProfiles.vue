@@ -210,8 +210,8 @@ const csvContext = computed<CsvContext | null>(() => {
   const times = rs.map(r => r.time).sort()
   return {
     source: 'sensor',
-    sourceLabel: g.kind === 'argo' ? `Argo float ${g.glider}` : `C-PROOF glider ${g.id}`,
-    sourceUrl: g.kind === 'argo' ? g.fileUrl : `https://cproof.uvic.ca/gliderdata/deployments/${g.glider}/${g.id}/`,
+    sourceLabel: g.kind === 'argo' ? `Argo float ${g.glider}` : `${g.provider} glider ${g.id}`,
+    sourceUrl: g.pageUrl,
     variable: varId.value,
     variableName: variableLabel(varId.value),
     unit: displayUnit(varId.value),

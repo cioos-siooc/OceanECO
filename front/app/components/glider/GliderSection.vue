@@ -85,7 +85,7 @@ v-if="overview" :ref="(c) => { charts.single = c as ChartRef }" :key="glider!.id
 
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { useMainStore, formatDepthLabel } from '~/stores/main'
+import { useMainStore, formatDepthLabel, isRealtime } from '~/stores/main'
 import moment from 'moment'
 import { binInstant, nearestLevelIdx } from '~~/composables/useTimeDepthWindow'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
@@ -104,7 +104,7 @@ import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
 
 /**
- * One C-PROOF glider deployment or Argo float (its cycles as profiles) as a depth x profile section. The x-axis runs
+ * One glider deployment or Argo float (its cycles as profiles) as a depth x profile section. The x-axis runs
  * over profile numbers, labelled with their time or their distance along the
  * track — the glider moves, which is why this isn't Explore's time-binned view.
  * The whole deployment comes averaged to panel resolution; zooming in (the
@@ -321,7 +321,7 @@ const contextItems = computed<ContextItem[]>(() => {
     { label: g.kind === 'argo' ? 'Argo' : 'Glider', value: `${name.value} · ${g.profiles} profiles · ${Math.round(g.distanceKm)} km` },
     ...(rangeLabel.value ? [{ label: 'Range', value: rangeLabel.value }] : []),
     ...(averaged ? [{ label: 'Cell', value: `${s!.perColumn} profile${s!.perColumn > 1 ? 's' : ''} × ${step} m, averaged`, tone: 'muted' as const }] : []),
-    { label: 'Data', value: g.kind === 'argo' ? "Argo QC'd, adjusted where available" : g.variant === 'grid' ? 'C-PROOF real-time, unscreened' : 'C-PROOF delayed mode', tone: 'muted' },
+    { label: 'Data', value: g.kind === 'argo' ? "Argo QC'd, adjusted where available" : `${g.provider} ${isRealtime(g) ? 'real-time, unscreened' : 'delayed mode'}`, tone: 'muted' },
     ...(props.compare && s?.model ? [{ label: 'Model', value: `${sourceLabel()} · nearest output, else daily mean` }] : []),
   ]
 })
