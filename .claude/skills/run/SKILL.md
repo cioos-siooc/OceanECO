@@ -1,9 +1,17 @@
 ---
 name: run
-description: Launch and drive the OceanECO frontend (Nuxt/Vuetify/MapboxGL + FastAPI) for this docker-compose project to visually verify UI changes.
+description: Launch and drive the OceanECO frontend (Nuxt/Vuetify/MapboxGL + FastAPI) for this docker-compose project to visually verify UI changes. Pass what changed and what to check as args; returns a short pass/fail report.
+model: sonnet
+context: fork
+background: false
 ---
 
 # Running this app
+
+## Budget
+- Start with the `curl` smoke check; run `docker ps` / `docker compose up` only if it fails.
+- Write one driver script: copy `scripts/example-drive.cjs` to the scratchpad and edit it. Assert on DOM text and console errors inside the script; take at most 2 screenshots.
+- Reply in under 10 lines: what you checked, pass/fail, screenshot paths.
 
 This is a docker-compose project (see repo root `CLAUDE.md` for the full
 service table). For frontend verification you only need the `front`
