@@ -6,6 +6,7 @@ import { trackEvent } from '~~/composables/useAnalytics';
 import { DEFAULT_SENSOR_MERGE, mergeSensors, resolveMergedId, type MergeableSensor } from '@/utils/sensorMerge';
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
 import { utc2pst } from '~~/composables/useUTC2PST';
+import { castSource } from '@/utils/castSource';
 
 // Depths are plain numbers (the WebP filename stem too, e.g. 18.0 -> "18.0.webp")
 // — -1 is the synthetic bottom-layer sentinel ("bottom.webp").
@@ -167,6 +168,13 @@ export function sensorMatches(
     return true;
 }
 
+/** The Gliders, Argo and Casts tabs' organization/variable filters; the list and the map both apply them. */
+export interface ObsListFilter { orgs: string[], vars: string[] }
+export type ObsListKind = 'gliders' | 'argo' | 'casts';
+export function listMatches(f: ObsListFilter, org: string, vars: string[]): boolean {
+    return (!f.orgs.length || f.orgs.includes(org)) && (!f.vars.length || f.vars.some(v => vars.includes(v)));
+}
+
 /** One `/variables` entry: a variable of one model source, carrying that
  *  source's metadata (label, step, forecast, capabilities) too. */
 export interface VariableMeta {
@@ -318,6 +326,9 @@ function createInitialState() {
         sensorSearchQuery: '' as string,
         sensorOrganizationFilter: [] as string[],
         sensorVariableFilter: [] as string[],
+        obsListFilters: {
+            gliders: { orgs: [], vars: [] }, argo: { orgs: [], vars: [] }, casts: { orgs: [], vars: [] },
+        } as Record<ObsListKind, ObsListFilter>,
 
         lastClickedMapPoint: null as { lat: number, lng: number } | null,
 
@@ -536,10 +547,17 @@ export const useMainStore = defineStore('main', {
             return clips ? state.gliders.filter(g => clips[g.id]) : state.gliders;
         },
 
-        /** The gliders and floats the map shows: filteredGliders whose kind's layer is on. */
+        /** The gliders and floats the map shows: filteredGliders whose kind's layer is on and that pass its tab's filters. */
         mapGliders(state): GliderDeployment[] {
             const gliders: GliderDeployment[] = this.filteredGliders;
-            return gliders.filter(g => (g.kind === 'argo' ? state.showArgoLayer : state.showGliderLayer));
+            return gliders.filter(g => (g.kind === 'argo' ? state.showArgoLayer : state.showGliderLayer)
+                && listMatches(state.obsListFilters[g.kind === 'argo' ? 'argo' : 'gliders'], g.provider, g.variables));
+        },
+
+        /** The casts the map shows: the loaded casts that pass the Casts tab's filters. */
+        mapCasts(state): ShipCast[] {
+            const f = state.obsListFilters.casts;
+            return f.orgs.length || f.vars.length ? state.casts.filter(c => listMatches(f, castSource(c).label, c.variables)) : state.casts;
         },
 
         /** What the map shows, as the Area tab's query names it: stored

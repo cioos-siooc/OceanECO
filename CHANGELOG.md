@@ -10,6 +10,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Gliders, Argo and Casts tab filters**: each tab's filter button now offers Organization (provider, cast source)
+  and Variable filters, and the map's tracks and cast markers follow them
 - **ONC Community Fishers casts**: ~13k CTD casts from ONC's Cast Data Map (temperature, salinity, oxygen,
   chlorophyll; 1 m downcast bins) join the DFO IOS casts on the map, in the Casts list, cast profiles and the Area
   tab (`sensors/onc_casts_to_ch.py`, daily on the Prefect deployment `OceanECO-ONC-casts`; backfill with `--all`)

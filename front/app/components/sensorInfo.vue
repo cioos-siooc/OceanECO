@@ -16,15 +16,15 @@ v-model="kind" :items="kindItems" size="xs" block class="sensors__kinds"
                     <USelect
 v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                         class="sensors__sort" aria-label="Sort" />
-                    <UPopover v-if="kind === 'stations'" v-model:open="showFilters" :content="{ side: 'bottom', align: 'end' }">
-                        <UTooltip text="Filter sensors">
+                    <UPopover v-model:open="showFilters" :content="{ side: 'bottom', align: 'end' }">
+                        <UTooltip :text="`Filter ${kindNoun}`">
                           <UButton
                             variant="outline"
                             color="neutral"
                             size="sm"
                             class="shrink-0 relative"
                             :class="activeFilterCount ? 'oe-on' : ''"
-                            aria-label="Filter sensors"
+                            :aria-label="`Filter ${kindNoun}`"
                         >
                             <UIcon name="i-mdi-filter-variant" class="size-[16px]" />
                             <UBadge
@@ -38,11 +38,11 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                         </UTooltip>
                         <template #content>
                             <div class="p-3 w-[260px] flex flex-col gap-3">
-                                <UFormField label="Organization">
-                                    <USelectMenu v-model="organizationFilter" :items="organizationOptions" clearable multiple class="w-full" />
+                                <UFormField v-if="organizationOptions.length > 1" label="Organization">
+                                    <USelectMenu v-model="orgFilter" :items="organizationOptions" clearable multiple class="w-full" />
                                 </UFormField>
                                 <UFormField label="Variable">
-                                    <USelectMenu v-model="variableFilter" :items="variableOptions" label-key="label" value-key="value" clearable multiple class="w-full" />
+                                    <USelectMenu v-model="varFilter" :items="variableOptions" label-key="label" value-key="value" clearable multiple class="w-full" />
                                 </UFormField>
                                 <div class="flex justify-end">
                                     <UButton variant="outline" color="neutral" size="xs" :disabled="!activeFilterCount" @click="clearFilters">
@@ -52,8 +52,8 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                                 <!-- Not a filter: it changes what counts as one sensor
                                      (utils/sensorMerge.ts), so it isn't in the badge count.
                                      Hidden while no listed sensors are redeployments to merge. -->
-                                <USeparator v-if="mergeApplies" />
-                                <div v-if="mergeApplies" class="flex flex-col gap-2">
+                                <USeparator v-if="kind === 'stations' && mergeApplies" />
+                                <div v-if="kind === 'stations' && mergeApplies" class="flex flex-col gap-2">
                                     <span class="oe-label">Merge deployments</span>
                                     <p class="text-xs text-muted">
                                         Show one operator's redeployments of a site as one sensor when they lie
@@ -81,7 +81,7 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
             </div>
 
             <div v-if="kind !== 'casts' && kindCount === 0" class="text-center text-muted p-4 grid gap-2 justify-items-center">
-                <span>No {{ kindNoun }} match{{ kind === 'stations' ? ' your filters' : '' }}.</span>
+                <span>No {{ kindNoun }} match{{ kind === 'stations' || activeFilterCount ? ' your filters' : '' }}.</span>
                 <UButton v-if="otherKindCount" size="xs" variant="outline" color="neutral" @click="searchOtherKind">
                     {{ otherKindCount }} {{ otherKindCount === 1 ? otherKind.slice(0, -1) : otherKind }} match{{ otherKindCount === 1 ? 'es' : '' }}
                 </UButton>
@@ -241,7 +241,7 @@ size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
 </template>
 
 <script setup lang="ts">
-import { useMainStore, sensorMatches, isRealtime, type GliderDeployment, type ShipCast } from '@/stores/main';
+import { useMainStore, sensorMatches, isRealtime, listMatches, type GliderDeployment, type ShipCast } from '@/stores/main';
 import { storeToRefs } from 'pinia';
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue';
 import { sensorIsRealtime } from '~~/composables/useSensorStatus';
@@ -296,15 +296,24 @@ function toggleCompareInstruments() {
     }
 }
 
+// Each tab has its own organization/variable filters, in the store so the map's markers follow them.
+const listFilters = mainStore.obsListFilters;
+const orgFilter = computed({
+    get: () => (kind.value === 'stations' ? organizationFilter.value : listFilters[kind.value].orgs),
+    set: (v: string[]) => { if (kind.value === 'stations') organizationFilter.value = v; else listFilters[kind.value].orgs = v; },
+});
+const varFilter = computed({
+    get: () => (kind.value === 'stations' ? variableFilter.value : listFilters[kind.value].vars),
+    set: (v: string[]) => { if (kind.value === 'stations') variableFilter.value = v; else listFilters[kind.value].vars = v; },
+});
+
 // Only the two popover dropdowns count — the search box is always visible, so it
 // needs no badge to announce itself.
-const activeFilterCount = computed(
-    () => (organizationFilter.value?.length ?? 0) + (variableFilter.value?.length ?? 0)
-);
+const activeFilterCount = computed(() => (orgFilter.value?.length ?? 0) + (varFilter.value?.length ?? 0));
 
 function clearFilters() {
-    organizationFilter.value = [];
-    variableFilter.value = [];
+    orgFilter.value = [];
+    varFilter.value = [];
 }
 
 
@@ -326,15 +335,22 @@ function memberDepthRange(sensor: Sensor): string {
     return lo === hi ? `${lo.toFixed(0)} m` : `${lo.toFixed(0)}–${hi.toFixed(0)} m`;
 }
 
+const tabGliders = computed(() => mainStore.gliders.filter(g => g.kind === (kind.value === 'argo' ? 'argo' : 'glider')));
+
 const organizationOptions = computed(() => {
-    const orgs = new Set(mainStore.sensors.map((s: Sensor) => s.organization).filter(Boolean));
-    return Array.from(orgs).sort();
+    const orgs = kind.value === 'stations' ? mainStore.sensors.map((s: Sensor) => s.organization)
+        : kind.value === 'casts' ? mainStore.casts.map(c => castSource(c).label)
+        : tabGliders.value.map(g => g.provider);
+    return Array.from(new Set(orgs.filter(Boolean))).sort();
 });
 
 const variableOptions = computed(() => {
     const vars = new Set<string>();
-    mainStore.sensors.forEach((s: Sensor) => modelVariablesOf(s.variables).forEach(v => vars.add(v)));
-    return Array.from(vars).map(v => ({ label: variableLabel(v), value: v }));
+    if (kind.value === 'stations') mainStore.sensors.forEach((s: Sensor) => modelVariablesOf(s.variables).forEach(v => vars.add(v)));
+    else if (kind.value === 'casts') mainStore.casts.forEach(c => c.variables.forEach(v => vars.add(v)));
+    else tabGliders.value.forEach(g => g.variables.forEach(v => vars.add(v)));
+    const label = (v: string) => (kind.value === 'casts' ? mainStore.castVariables[v]?.name ?? v : variableLabel(v));
+    return Array.from(vars).map(v => ({ label: label(v), value: v }));
 });
 
 // Filtering itself lives in mainStore.filteredSensors so the map layer applies the same criteria.
@@ -382,7 +398,8 @@ const sortedSensors = computed(() => {
 const gliderQuery = ref('');
 function glidersMatching(query: string, k: GliderDeployment['kind']) {
     const q = query.trim().toLowerCase();
-    const list = mainStore.filteredGliders.filter(g => g.kind === k);
+    const f = listFilters[k === 'argo' ? 'argo' : 'gliders'];
+    const list = mainStore.filteredGliders.filter(g => g.kind === k && listMatches(f, g.provider, g.variables));
     if (!q) return list;
     return list.filter(g =>
         [g.id, g.glider, g.station, g.platformType, g.summary].some(f => f?.toLowerCase().includes(q)));
@@ -410,7 +427,8 @@ const castKm = (c: ShipCast) => kmFromClick(c.lat, c.lon);
 const sortedCasts = computed(() => {
     const q = gliderQuery.value.trim().toLowerCase();
     const list = mainStore.casts.filter(c => c.id === mainStore.selectedCastId
-        || (!q || [c.id, c.mission, c.area].some(f => f?.toLowerCase().includes(q))));
+        || ((!q || [c.id, c.mission, c.area].some(f => f?.toLowerCase().includes(q)))
+            && listMatches(listFilters.casts, castSource(c).label, c.variables)));
     if (sortMode.value === 'name') return list.sort((a, b) => (a.mission || a.id).localeCompare(b.mission || b.id));
     if (sortMode.value === 'distance' && mainStore.lastClickedMapPoint) {
         return list.sort((a, b) => (castKm(a) ?? Infinity) - (castKm(b) ?? Infinity));
@@ -418,7 +436,7 @@ const sortedCasts = computed(() => {
     return list;
 });
 const shownCasts = computed(() => sortedCasts.value.slice(0, castLimit.value));
-watch([gliderQuery, sortMode, () => mainStore.casts], () => { castLimit.value = CAST_PAGE; });
+watch([gliderQuery, sortMode, () => mainStore.mapCasts], () => { castLimit.value = CAST_PAGE; });
 let castObserver: IntersectionObserver | null = null;
 function castSentinel(el: Element | ComponentPublicInstance | null) {
     castObserver?.disconnect();
