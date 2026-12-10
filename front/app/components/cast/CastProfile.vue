@@ -30,6 +30,7 @@ import { useMainStore } from '~/stores/main'
 import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
 import { fmtCoord, fmtDepth } from '@/utils/format'
+import { castSource } from '@/utils/castSource'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { csvMeta, csvTimestamp, provideCsvExport, type CsvContext, type CsvDataset } from '~~/composables/useCsvExport'
@@ -38,7 +39,7 @@ import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 
 /**
- * One DFO IOS ship cast: a variable's observed profile (value against depth),
+ * One ship cast (DFO IOS or ONC Community Fishers): a variable's observed profile (value against depth),
  * with the model's profile at the nearest cell and time overlaid when the
  * variable is modelled and the model has data there. Casts reach back to 1930
  * and well past the model's domain, so the model line is a bonus, never a
@@ -55,8 +56,6 @@ interface CastProfileResponse {
   model: (Profile & { source: string, binMode: 'hourly' | 'daily' }) | null
   modelError: { code: string, message: string } | null
 }
-
-const ERDDAP = 'https://data.cioospacific.ca/erddap/tabledap'
 
 
 const mainStore = useMainStore()
@@ -142,7 +141,7 @@ const contextItems = computed<ContextItem[]>(() => {
   const c = cast.value
   if (!c) return []
   const items: ContextItem[] = [
-    { label: 'Point', value: coordLabel.value, title: `IOS profile ${c.id}${c.area ? ` · ${c.area}` : ''}` },
+    { label: 'Point', value: coordLabel.value, title: `${castSource(c).label} cast ${c.id}${c.area ? ` · ${c.area}` : ''}` },
     { label: 'Range', value: `${Math.round(c.minDepth)}–${Math.round(c.maxDepth)} m` },
   ]
   if (!modelled.value) items.push({ label: 'Model', value: 'not modelled', tone: 'muted' })
@@ -221,8 +220,8 @@ const csvContext = computed<CsvContext | null>(() => {
   if (!c || !castVar.value) return null
   return {
     source: 'sensor',
-    sourceLabel: `DFO IOS ${c.kind === 'bottle' ? 'bottle' : 'CTD'} cast ${c.id}`,
-    sourceUrl: `${ERDDAP}/${c.dataset}.html`,
+    sourceLabel: `${castSource(c).label} ${c.kind === 'bottle' ? 'bottle' : 'CTD'} cast ${c.id}`,
+    sourceUrl: castSource(c).url,
     variable: castVar.value,
     variableName: metaOf(castVar.value)?.name ?? castVar.value,
     unit: unitOf(castVar.value),

@@ -95,7 +95,9 @@ services:
   # in-process — deployments OceanECO-sensors-ERDDAP (ERDDAP_CRON, default on
   # the hour), OceanECO-sensors-ONC (ONC_CRON, default half past) and
   # OceanECO-gliders (GLIDERS_CRON, default every 3 h at :15; C-PROOF + IOOS
-  # Glider DAC into glider_deployments/glider_profiles). Replaces
+  # Glider DAC into glider_deployments/glider_profiles) and OceanECO-ONC-casts
+  # (ONC_CASTS_CRON, default 05:45 daily; ONC Community Fishers casts into
+  # ship_casts/ship_cast_values). Replaces
   # the host cron running erddap_to_ch.py / onc_to_ch.py: keep only one, or
   # the two overlap. A code update means rebuilding/recreating this service.
   #
@@ -127,6 +129,7 @@ services:
       - ERDDAP_CRON=${ERDDAP_CRON:-0 * * * *}
       - ONC_CRON=${ONC_CRON:-30 * * * *}
       - GLIDERS_CRON=${GLIDERS_CRON:-15 */3 * * *}
+      - ONC_CASTS_CRON=${ONC_CASTS_CRON:-45 5 * * *}
       - SENSORS_SCHEDULE_PAUSED=${SENSORS_SCHEDULE_PAUSED:-false}
     depends_on:
       db-ch:

@@ -1,4 +1,5 @@
-"""DFO IOS ship casts (CTD and rosette bottle), harvested by sensors/ios_casts_to_ch.py.
+"""Ship casts: DFO IOS CTD and rosette bottle casts (sensors/ios_casts_to_ch.py)
+and ONC Community Fishers CTD casts (sensors/onc_casts_to_ch.py), told apart by `dataset`.
 
 A cast is one vertical profile at one position and moment, so it lives in
 `ship_casts` / `ship_cast_values` rather than as a sensor. Nothing here is
@@ -128,7 +129,7 @@ def list_casts(from_date: Optional[str] = None, to_date: Optional[str] = None,
     client = get_ch_client()
     try:
         rows = client.query(
-            "SELECT cast_id, kind, time, latitude, longitude, mission_id, geographic_area, max_depth, variables, min_depth "
+            "SELECT cast_id, kind, time, latitude, longitude, mission_id, geographic_area, max_depth, variables, min_depth, dataset "
             f"FROM ship_casts FINAL WHERE {where} ORDER BY time DESC LIMIT {{n:UInt32}}",
             parameters={**params, "n": MAX_CASTS + 1},
         ).result_rows
@@ -141,7 +142,7 @@ def list_casts(from_date: Optional[str] = None, to_date: Optional[str] = None,
         "id": r[0], "kind": r[1], "time": _iso(r[2]),
         "lat": round(float(r[3]), 5), "lon": round(float(r[4]), 5),
         "mission": r[5], "area": r[6], "maxDepth": round(float(r[7]), 1), "variables": list(r[8]),
-        "minDepth": round(float(r[9]), 1),
+        "minDepth": round(float(r[9]), 1), "dataset": r[10],
     } for r in rows[:MAX_CASTS]]
     return {"casts": casts, "truncated": truncated, "total": int(total), "variables": variable_meta()}
 

@@ -1,4 +1,4 @@
-"""The ERDDAP and ONC sensor and the glider ingestion scripts, as Prefect
+"""The ERDDAP and ONC sensor, glider and ONC cast ingestion scripts, as Prefect
 flows on a schedule.
 
     python flows.py        # serve every deployment, poll for runs
@@ -39,6 +39,7 @@ from prefect.states import Completed, Failed, State
 import cproof_to_ch
 import erddap_to_ch
 import gdac_to_ch
+import onc_casts_to_ch
 import onc_to_ch
 from ch_helpers import get_ch_client
 
@@ -47,6 +48,8 @@ DEFAULT_ERDDAP_CRON = '0 * * * *'
 DEFAULT_ONC_CRON = '30 * * * *'
 # Gliders surface every few hours; an unchanged deployment costs one request.
 DEFAULT_GLIDERS_CRON = '15 */3 * * *'
+# Community Fishers boats upload their casts when back in port.
+DEFAULT_ONC_CASTS_CRON = '45 5 * * *'
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -118,6 +121,15 @@ def gliders() -> State:
     )])
 
 
+@flow(name='oceaneco-onc-casts', log_prints=True)
+def onc_casts() -> State:
+    """New ONC Community Fishers casts (onc_casts_to_ch.py; `--all` there for a backfill)."""
+    errors = onc_casts_to_ch.fetch_and_store()
+    if errors:
+        return Failed(message=f'{len(errors)} cast(s) failed: ' + '; '.join(errors[:5]))
+    return Completed()
+
+
 if __name__ == '__main__':
     # Serve the flows as imported from this module by name, not `__main__`'s
     # copies: the deployment's entrypoint is recorded from the flow's module,
@@ -154,5 +166,8 @@ if __name__ == '__main__':
         deploy(flows.gliders, 'OceanECO-gliders',
                os.environ.get('GLIDERS_CRON', DEFAULT_GLIDERS_CRON), 'C-PROOF + Glider DAC gliders',
                into='glider_deployments/glider_profiles'),
-        limit=3,
+        deploy(flows.onc_casts, 'OceanECO-ONC-casts',
+               os.environ.get('ONC_CASTS_CRON', DEFAULT_ONC_CASTS_CRON), 'ONC Community Fishers casts',
+               into='ship_casts/ship_cast_values'),
+        limit=4,
     )

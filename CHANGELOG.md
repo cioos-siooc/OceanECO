@@ -10,6 +10,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **ONC Community Fishers casts**: ~13k CTD casts from ONC's Cast Data Map (temperature, salinity, oxygen,
+  chlorophyll; 1 m downcast bins) join the DFO IOS casts on the map, in the Casts list, cast profiles and the Area
+  tab (`sensors/onc_casts_to_ch.py`, daily on the Prefect deployment `OceanECO-ONC-casts`; backfill with `--all`)
 - **UW APL Seaglider and OOI Endurance gliders**: Washington-shelf deployments from the IOOS Glider DAC
   (`sensors/gdac_to_ch.py`) join C-PROOF's on the map, in Explore and in the Area tab, labelled by provider; gliders
   now re-harvest every 3 h on the Prefect deployment `OceanECO-gliders` (C-PROOF was CLI-only). Needs
@@ -38,6 +41,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **ONC token from the environment only**: the ONC scripts no longer carry a default token; set `ONC_TOKEN`
+  (`.env.prod.api` for the scheduler, exported for host runs)
 - **Tighter model-domain cut**: a clicked point now gets model data only when a model cell lies within 5 km
   (was 25 km), for SalishSeaCast and LiveOcean alike; farther out the charts show the out-of-domain message
 - **Clearer platform list rows**: variables show as outlined chips on their own line, with the distance from the

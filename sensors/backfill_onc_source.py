@@ -26,7 +26,7 @@ from onc import ONC
 from ch_helpers import get_ch_client
 from manage_sensors import _upsert
 
-TOKEN = os.getenv("ONC_TOKEN", "7d291a6a-b57e-49cd-acb1-83f59010d32b")
+TOKEN = os.environ["ONC_TOKEN"]
 onc = ONC(TOKEN)
 
 

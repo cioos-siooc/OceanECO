@@ -46,10 +46,12 @@ export interface ObsAreaMarker {
     color: string
 }
 
-/** One DFO IOS ship cast (CTD or rosette bottle), as `GET /casts` lists it. */
+/** One ship cast (DFO IOS CTD or rosette bottle, ONC Community Fishers CTD), as `GET /casts` lists it. */
 export interface ShipCast {
     id: string
     kind: 'ctd' | 'bottle'
+    /** `IOS_CTD_Profiles`, `IOS_BOT_Profiles` or `ONC_Casts` (utils/castSource.ts). */
+    dataset: string
     time: string
     lat: number
     lon: number
@@ -289,7 +291,7 @@ function createInitialState() {
         gliderTiltToken: 0,
         // 3D seafloor under the curtain (useGliderCurtain.ts).
         showSeafloor: true,
-        // DFO IOS ship casts (`GET /casts`): those matching the observation
+        // Ship casts (`GET /casts`: DFO IOS, ONC Community Fishers): those matching the observation
         // period, latest first; the archive (124k casts since 1930) is capped
         // at the API's MAX_CASTS, and `castsTotal` says how many matched.
         casts: [] as ShipCast[],

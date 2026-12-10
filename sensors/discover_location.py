@@ -37,7 +37,7 @@ from datetime import datetime
 
 from onc import ONC
 
-TOKEN = os.getenv("ONC_TOKEN", "7d291a6a-b57e-49cd-acb1-83f59010d32b")
+TOKEN = os.environ["ONC_TOKEN"]
 onc = ONC(TOKEN)
 
 # Map ONC sensor category codes → canonical names used in this system.

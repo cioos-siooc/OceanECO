@@ -84,12 +84,12 @@ def test_unmodelled_variable_skips_the_model(monkeypatch):
 
 
 def test_listing_truncates_and_labels_observed_variables(monkeypatch):
-    row = ("c", "bottle", datetime(2024, 1, 1), 48.0, -123.0, "m", "a", 50.0, ["nitrate"], 2.04)
+    row = ("c", "bottle", datetime(2024, 1, 1), 48.0, -123.0, "m", "a", 50.0, ["nitrate"], 2.04, "IOS_BOT_Profiles")
     monkeypatch.setattr(ship_casts, "MAX_CASTS", 2)
     monkeypatch.setattr(ship_casts, "get_ch_client", lambda: FakeClient(listing=[row] * 3))
     out = ship_casts.list_casts("2024-01-01", "2025-01-01")
     assert out["truncated"] and len(out["casts"]) == 2 and out["total"] == 3
-    assert out["casts"][0]["minDepth"] == 2.0
+    assert out["casts"][0]["minDepth"] == 2.0 and out["casts"][0]["dataset"] == "IOS_BOT_Profiles"
     assert out["variables"]["nitrate"]["modelled"] is True
     assert out["variables"]["silicate"]["modelled"] is False
     assert out["variables"]["temperature"]["modelled"] is True

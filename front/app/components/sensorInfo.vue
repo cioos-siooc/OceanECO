@@ -189,7 +189,7 @@ v-else size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
                 </div>
             </div>
 
-            <!-- DFO IOS ship casts: 124k since 1930, so the list renders a page
+            <!-- Ship casts (DFO IOS since 1930, ONC Community Fishers): 140k, so the list renders a page
                  at a time; the selected cast expands in place, like a station. -->
             <div v-else class="sensors__list">
                 <div v-if="mainStore.castsTruncated" class="cast-period text-xs text-muted">
@@ -205,7 +205,7 @@ v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                       <span class="srow__depth oe-num">{{ castDepthRange(c) }}</span>
                     </UTooltip>
                     <span class="srow__sub oe-tnum">
-                        <span>{{ c.area || 'DFO IOS' }}</span>
+                        <span>{{ c.area || castSource(c).label }}</span>
                         <span class="srow__age">{{ new Date(c.time).toLocaleDateString('en-CA') }}</span>
                     </span>
                     <span class="srow__sub oe-tnum">
@@ -221,7 +221,7 @@ v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                         <div class="srow__acts">
                             <UButton
 size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
-                                :to="castSourceUrl(c)" target="_blank">CIOOS ERDDAP record</UButton>
+                                :to="castSource(c).url" target="_blank">{{ castSource(c).link }}</UButton>
                         </div>
                     </div>
                 </div>
@@ -254,6 +254,7 @@ import { sensorInstruments } from '~~/composables/useSensorTimeseries';
 import { useViewState } from '~~/composables/useViewState';
 import SegmentedControl from './ui/SegmentedControl.vue';
 import { DEFAULT_SENSOR_MERGE, mergeSensors } from '@/utils/sensorMerge';
+import { castSource } from '@/utils/castSource';
 
 const mainStore = useMainStore();
 // Labels and the "is this a variable we show?" test both come from
@@ -428,13 +429,6 @@ function castSentinel(el: Element | ComponentPublicInstance | null) {
 
 function castDepthRange(c: ShipCast): string {
     return `${Math.round(c.minDepth)}–${Math.round(c.maxDepth)} m`;
-}
-
-/** The cast's rows in its source dataset; ids are `<kind>/<ERDDAP profile>`. */
-function castSourceUrl(c: ShipCast): string {
-    const dataset = c.kind === 'bottle' ? 'IOS_BOT_Profiles' : 'IOS_CTD_Profiles';
-    const profile = c.id.slice(c.id.indexOf('/') + 1);
-    return `https://data.cioospacific.ca/erddap/tabledap/${dataset}.htmlTable?&profile=${encodeURIComponent(`"${profile}"`)}`;
 }
 
 function castKmTxt(c: ShipCast): string {
