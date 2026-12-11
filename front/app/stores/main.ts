@@ -7,6 +7,7 @@ import { DEFAULT_SENSOR_MERGE, mergeSensors, resolveMergedId, type MergeableSens
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
 import { utc2pst } from '~~/composables/useUTC2PST';
 import { castSource } from '@/utils/castSource';
+import { areaPreset, presetCircle } from '@/config/areaPresets';
 
 // Depths are plain numbers (the WebP filename stem too, e.g. 18.0 -> "18.0.webp")
 // — -1 is the synthetic bottom-layer sentinel ("bottom.webp").
@@ -21,7 +22,8 @@ export type BottomTab = 'explore' | 'analysis' | 'comparison' | 'crossSection' |
 /**
  * The Area tab's 4D box: a circle drawn on the map and a depth range. The
  * fourth dimension is the observation period (`obsFilter`), shared with the
- * map's layers.
+ * map's layers. A named area (`preset`, config/areaPresets.ts) keeps the
+ * circle enclosing its outline, which narrows it.
  */
 export interface ObsArea {
     lat: number
@@ -29,10 +31,13 @@ export interface ObsArea {
     radiusKm: number
     depthMin: number
     depthMax: number
+    preset?: string
 }
 
 /** Areas the Area tab compares at once, stacked one chart each. */
 export const MAX_OBS_AREAS = 3
+/** A new area's depth range (m) when no other area sets it. */
+export const AREA_DEFAULT_DEPTH: [number, number] = [0, 20]
 
 function clampObsArea(a: ObsArea): ObsArea {
     const depthMin = Math.max(0, Math.min(a.depthMin, a.depthMax));
@@ -396,6 +401,8 @@ function createInitialState() {
         obsAreaVariable: 'temperature',
         obsAreaDrawToken: 0,
         obsAreaDrawIndex: 0,
+        // False when a named area was picked instead: the token then disarms drawing.
+        obsAreaDrawOn: false,
         // The area the 3D box, tilt and seafloor follow.
         obsAreaFocus: 0,
         // The loaded observations' positions (AreaPanel), drawn inside the
@@ -921,7 +928,7 @@ export const useMainStore = defineStore('main', {
                 this.obsAreaFocus = Math.max(0, Math.min(this.obsAreaFocus, areas.length - 1));
             } else {
                 if (index >= MAX_OBS_AREAS) return;
-                if (index === areas.length) trackEvent('obs_area_drawn', { radius_km: Math.round(area.radiusKm), areas: index + 1 });
+                if (index === areas.length) trackEvent('obs_area_drawn', { radius_km: Math.round(area.radiusKm), areas: index + 1, preset: area.preset ?? 'circle' });
                 areas[index] = clampObsArea(area);
                 this.obsAreaFocus = index;
             }
@@ -944,7 +951,22 @@ export const useMainStore = defineStore('main', {
         /** Arm drawing into area `index`: an existing one to redraw it, by default a new one. */
         requestObsAreaRedraw(index = this.obsAreas.length) {
             this.obsAreaDrawIndex = index;
+            this.obsAreaDrawOn = true;
             this.obsAreaDrawToken++;
+        },
+
+        /** Make area `index` (the end adds one) the named area `id`, and stop any drawing. */
+        setObsAreaPreset(index: number, id: string) {
+            const p = areaPreset(id);
+            if (!p) return;
+            const d = this.obsAreas[0];
+            this.setObsArea(index, { ...presetCircle(p), preset: id,
+                depthMin: d?.depthMin ?? AREA_DEFAULT_DEPTH[0], depthMax: d?.depthMax ?? AREA_DEFAULT_DEPTH[1] });
+            this.obsAreaDrawOn = false;
+            this.obsAreaDrawToken++;
+            // Fit the map to it: people pick a name, not a place they're looking at.
+            const lngs = p.ring.map(v => v[0]), lats = p.ring.map(v => v[1]);
+            this.setMapFocus([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]);
         },
 
         setObsAreaMarkers(markers: ObsAreaMarker[]) {

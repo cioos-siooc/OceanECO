@@ -10,6 +10,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Area tab named areas**: beside a drawn circle, a "Named area" menu picks one of ten inlets and sounds (Baynes,
+  Desolation and Howe sounds, Saanich, Sechelt, Jervis, Okeover & Malaspina and Burrard inlets, Hood Canal, Strait of
+  Georgia). Observations and the model mean are taken inside its outline, not its circle (`polygon` on `/obsArea` and
+  `/modelArea`). The map fits to it and draws its outline, in 3D too. Share links carry it by name
 - **Area tab model over the whole circle**: the Model toggle now plots the selected model's daily mean over the circle
   and depth range (layers weighted by thickness) across its whole record, with a day-of-year climatology band for
   SalishSeaCast, even with no observations in the circle (`POST /modelArea`, `api/modules/model_area.py`; wide circles

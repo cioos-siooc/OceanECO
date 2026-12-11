@@ -14,7 +14,7 @@ import { fetchSeafloorGrid } from './useSeafloorGrid';
 import { fetchGliderSection, sectionInPeriod } from './useGliderSectionFetch';
 import { useFieldColorRamp } from './useFieldColorRamp';
 import { useVariableRegistry } from './useVariableRegistry';
-import { circleRing } from './useObsAreaLayer';
+import { areaRing } from './useObsAreaLayer';
 
 /** Camera pitch of the 3D views (glider curtain and the Area tab's box). */
 export const GLIDER_TILT_PITCH = 60;
@@ -110,7 +110,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     function areaBbox(): [number, number, number, number] | null {
         const a = mainStore.focusedObsArea;
         if (mainStore.activeBottomTab !== 'area' || !a) return null;
-        const ring = circleRing(a, 32);
+        const ring = areaRing(a, 32);
         const lons = ring.map(p => p[0]), lats = ring.map(p => p[1]);
         return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
     }

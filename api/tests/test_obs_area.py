@@ -205,3 +205,26 @@ def test_depth_view_has_no_band(monkeypatch):
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 100, 200, sensor_ids=[SENSOR], by_depth=True)
     assert out["band"] == {} and not any("quantiles(" in q for q, _, _ in client.queries)
+
+
+def test_a_polygon_narrows_the_circle(monkeypatch):
+    client = FakeClient({"from ship_casts final": []})
+    monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
+    ring = [[-123.55, 48.70], [-123.45, 48.66], [-123.555, 48.49]]
+    obs_area.obs_area("temperature", 48.6, -123.5, 12, 0, 100, casts=True, polygon=ring)
+    q, params, _ = next(q for q in client.queries if "from ship_casts final" in q[0])
+    assert "pointinpolygon((longitude, latitude), {poly:array(tuple(float64, float64))})" in q
+    assert params["poly"] == [tuple(p) for p in ring]
+
+
+@pytest.mark.parametrize("polygon", [[[0, 0], [1, 1]], [[0, 0], [1, 1], [200, 0]], [[0, 0], [1, float("nan")], [1, 0]]])
+def test_bad_polygons_are_rejected(polygon):
+    with pytest.raises(ValueError):
+        obs_area.obs_area("temperature", 49.0, -123.4, 5, 0, 100, polygon=polygon)
+
+
+def test_in_polygon_is_even_odd():
+    import numpy as np
+    ring = [(0, 0), (4, 0), (4, 4), (0, 4)]
+    lon, lat = np.array([2, 5, 2, -1]), np.array([2, 2, 3.9, 1])
+    assert obs_area.in_polygon(lon, lat, ring).tolist() == [True, False, True, False]

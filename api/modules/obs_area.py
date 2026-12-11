@@ -1,5 +1,7 @@
 """Every observation of one variable inside a 4D box: a circle on the map, a
-depth range, and the observation period (front/app/utils/obsFilter.ts).
+depth range, and the observation period (front/app/utils/obsFilter.ts). A
+named area (front/app/config/areaPresets.ts) also sends its outline as
+`polygon`, which narrows the circle that encloses it.
 
 It reads only the sources the map is showing, as the frontend lists them:
 the visible sensors (moorings, ONC sites; a display-time merge arrives as its
@@ -48,6 +50,7 @@ from modules.gliders import argo_profiles_sql, is_argo
 from modules.ship_casts import _iso, cast_filter_sql, daylight_sql, variable_meta
 
 MAX_RADIUS_KM = 200
+MAX_POLYGON_VERTICES = 500
 # Past this many points the bins widen (day → week → month → year).
 MAX_POINTS = 20_000
 # A box this short or shorter in time is binned hourly instead of daily.
@@ -129,8 +132,36 @@ def _is_uuid(value: str) -> bool:
         return False
 
 
-def _circle_sql(lat_col: str, lon_col: str) -> str:
-    return f"greatCircleDistance({lon_col}, {lat_col}, {{lon:Float64}}, {{lat:Float64}}) <= {{r:Float64}}"
+def check_polygon(polygon) -> list[tuple[float, float]] | None:
+    """An area's outline as (lon, lat) pairs, or None; raises ValueError when malformed."""
+    if polygon is None:
+        return None
+    if not 3 <= len(polygon) <= MAX_POLYGON_VERTICES:
+        raise ValueError(f"polygon needs 3 to {MAX_POLYGON_VERTICES} vertices")
+    ring = [(float(lon), float(lat)) for lon, lat in polygon]
+    # Written so NaN fails too.
+    if not all(-180 <= lon <= 180 and -90 <= lat <= 90 for lon, lat in ring):
+        raise ValueError("polygon vertex out of range")
+    return ring
+
+
+def in_polygon(lon: np.ndarray, lat: np.ndarray, ring: list[tuple[float, float]]) -> np.ndarray:
+    """Even-odd test of each (lon, lat) against `ring`, as ClickHouse's pointInPolygon."""
+    inside = np.zeros(np.shape(lon), bool)
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+        crosses = (y0 > lat) != (y1 > lat)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x = x0 + (lat - y0) * (x1 - x0) / (y1 - y0)
+        inside ^= crosses & (lon < x)
+    return inside
+
+
+def _circle_sql(lat_col: str, lon_col: str, base: dict) -> str:
+    """Inside the circle and, when the box has one, its polygon."""
+    sql = f"greatCircleDistance({lon_col}, {lat_col}, {{lon:Float64}}, {{lat:Float64}}) <= {{r:Float64}}"
+    if base.get("poly"):
+        sql += f" AND pointInPolygon(({lon_col}, {lat_col}), {{poly:Array(Tuple(Float64, Float64))}})"
+    return sql
 
 
 def _period_sql(column: str, period: dict) -> tuple[str, dict]:
@@ -161,7 +192,7 @@ def _sensor_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
     found = client.query(
         "SELECT toString(id), name, latitude, longitude, depth, organization, "
         f"greatCircleDistance(longitude, latitude, {{lon:Float64}}, {{lat:Float64}}) "
-        f"FROM sensors FINAL WHERE id IN {{ids:Array(UUID)}} AND {_circle_sql('latitude', 'longitude')}",
+        f"FROM sensors FINAL WHERE id IN {{ids:Array(UUID)}} AND {_circle_sql('latitude', 'longitude', base)}",
         parameters={**base, "ids": ids},
     ).result_rows
     if not found:
@@ -237,7 +268,7 @@ def _glider_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
         g = f"g_{kind}"
         src = (f"FROM {table.replace('{g:', '{' + g + ':')} "
                f"WHERE deployment_id IN {{{g}:Array(String)}} AND variable = {{v:String}} AND NOT isNaN(value) "
-               f"AND depth BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {_circle_sql('latitude', 'longitude')} "
+               f"AND depth BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {_circle_sql('latitude', 'longitude', base)} "
                f"AND {period_where}{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
         params = {**base, **period_params, g: [i for i in near if is_argo(i) == (kind == "argo")]}
         found = client.query(
@@ -266,7 +297,7 @@ def _glider_samples(client, platforms: list[dict], base: dict, period: dict, die
             "SELECT deployment_id, groupArraySample({k:UInt32}, 1)((longitude, latitude, depth)) "
             f"FROM {table} "
             "WHERE deployment_id IN {g:Array(String)} AND variable = {v:String} AND NOT isNaN(value) "
-            f"AND depth BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {_circle_sql('latitude', 'longitude')} "
+            f"AND depth BETWEEN {{d0:Float64}} AND {{d1:Float64}} AND {_circle_sql('latitude', 'longitude', base)} "
             f"AND {period_where}{_diel_sql(diel, 'time', 'latitude', 'longitude')} "
             "GROUP BY deployment_id",
             parameters={**base, **period_params, "g": [i for i in ids if is_argo(i) == (kind == "argo")], "k": GLIDER_SAMPLES},
@@ -280,7 +311,7 @@ def _cast_points(client, base: dict, period: dict, diel: str, band: list):
     as _sensor_rows', one per cast and model level, its values in the depth
     range averaged; `band` as _sensor_rows', each value at its cast's time."""
     period_where, period_params = _period_sql("time", period)
-    where = (f"{_circle_sql('latitude', 'longitude')} AND has(variables, {{v:String}}) AND {period_where}"
+    where = (f"{_circle_sql('latitude', 'longitude', base)} AND has(variables, {{v:String}}) AND {period_where}"
              f"{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
     params = {**base, **period_params}
     casts = client.query(
@@ -411,9 +442,11 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
              depth_min: float, depth_max: float, period: Optional[dict] = None,
              diel: str = "all", sensor_ids: Optional[list[str]] = None,
              glider_ids: Optional[list[str]] = None, casts: bool = False,
-             bin: str = "auto", by_depth: bool = False, source: str = "SalishSeaCast") -> dict:
+             bin: str = "auto", by_depth: bool = False, source: str = "SalishSeaCast",
+             polygon: Optional[list] = None) -> dict:
     """Points of `variable` in the box from the listed sources; see the module
-    docstring. `period` holds the obsFilter's resolved from/to/months/doy/half.
+    docstring. `period` holds the obsFilter's resolved from/to/months/doy/half;
+    `polygon`, (lon, lat) pairs inside the circle, narrows it.
     `by_depth` keeps each platform's depths apart (DEPTH_BINS), for plotting
     against depth, and samples no model."""
     if variable not in variable_meta():
@@ -430,12 +463,15 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
         raise ValueError("diel must be all, day or night")
     if bin != "auto" and bin not in BINS:
         raise ValueError(f"bin must be auto or one of {', '.join(BINS)}")
+    ring = check_polygon(polygon)
     period = period or {}
     _period_sql("time", period)  # validate before querying
     sensor_ids = [i for i in (sensor_ids or []) if _is_uuid(i)]
 
     base = {"v": variable, "lat": float(lat), "lon": float(lon), "r": float(radius_km) * 1000,
             "d0": float(depth_min), "d1": float(depth_max)}
+    if ring:
+        base["poly"] = ring
     unit = "day" if bin == "auto" else bin
     client = get_ch_client()
     try:

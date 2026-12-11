@@ -1,4 +1,5 @@
-"""The model averaged over the Area tab's box: a circle and a depth range, one
+"""The model averaged over the Area tab's box: a circle (narrowed by a named
+area's `polygon`) and a depth range, one
 value per day over the source's whole daily record, plus that series'
 day-of-year climatology.
 
@@ -25,7 +26,7 @@ from modules.clickhouse_helpers import get_ch_client
 from modules.extractTimeseries import (
     BOTTOM_DEPTH, DAILY_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, SOURCES, _get_depth_levels, check_source_var,
 )
-from modules.obs_area import MAX_RADIUS_KM
+from modules.obs_area import MAX_RADIUS_KM, check_polygon, in_polygon
 
 TARGET_CELLS = 300
 # As extract_climate_timeseries: the climatology covers whole years only.
@@ -59,8 +60,9 @@ def level_weights(levels: list[float], d0: float, d1: float) -> tuple[list[float
 
 
 def model_area(variable: str, lat: float, lon: float, radius_km: float,
-               depth_min: float, depth_max: float, source: str = "SalishSeaCast") -> dict:
+               depth_min: float, depth_max: float, source: str = "SalishSeaCast", polygon: list | None = None) -> dict:
     check_source_var(source, variable)
+    ring = check_polygon(polygon)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("lat/lon out of range")
     if not 0 < radius_km <= MAX_RADIUS_KM:
@@ -78,6 +80,9 @@ def model_area(variable: str, lat: float, lon: float, radius_km: float,
         a = (np.sin((plat - math.radians(lat)) / 2) ** 2
              + np.cos(plat) * math.cos(math.radians(lat)) * np.sin((plon - math.radians(lon)) / 2) ** 2)
         inside = 2 * 6_371_008.8 * np.arcsin(np.sqrt(a)) <= radius_km * 1000
+        if ring:
+            idx = np.flatnonzero(inside)
+            inside[idx] = in_polygon(tree.data[idx, 0], tree.data[idx, 1], ring)
         water = _water_cells(client, table)
         cells = [(int(x), int(y)) for x, y in zip(gx[inside], gy[inside]) if (int(x), int(y)) in water]
         if not cells:

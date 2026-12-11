@@ -4,10 +4,11 @@
     <div v-if="!areas.length" class="flex flex-col items-center justify-center grow text-center px-6">
       <UIcon name="i-mdi-circle-outline" class="size-[56px] text-gray-500" />
       <div class="text-gray-500 mt-2">
-        Press and drag on the map to draw a circle: every visible sensor, glider, Argo float and ship cast inside it,
-        within the depth range and observation period, comes together here. A click places a 5 km circle.
-        Add up to {{ MAX_OBS_AREAS }} circles to compare them.
+        Press and drag on the map to draw a circle, or pick a named inlet or sound: every visible sensor, glider,
+        Argo float and ship cast inside it, within the depth range and observation period, comes together here.
+        A click places a 5 km circle. Add up to {{ MAX_OBS_AREAS }} areas to compare them.
       </div>
+      <AreaPresetMenu :index="0" size="sm" class="mt-3" />
     </div>
 
     <template v-else>
@@ -28,7 +29,7 @@
         </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
-        <UTooltip v-if="hasModel" :text="`${sourceLabel()}'s daily mean over the circle and depth range, with its climatology`">
+        <UTooltip v-if="hasModel" :text="`${sourceLabel()}'s daily mean over the area and depth range, with its climatology`">
           <UButton
 size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
           @click="showModel = !showModel">Model</UButton>
@@ -38,7 +39,7 @@ size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :a
 size="xs" variant="outline" color="neutral" :class="tilted ? 'oe-on' : ''" :aria-pressed="tilted"
           @click="mainStore.toggleObsAreaTilt()">3D</UButton>
         </UTooltip>
-        <UTooltip v-if="tilted" text="Show the seafloor around the circle">
+        <UTooltip v-if="tilted" text="Show the seafloor around the area">
           <UButton
 size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe-on' : ''"
           :aria-pressed="mainStore.showSeafloor"
@@ -58,6 +59,9 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
           @click="mainStore.requestObsAreaRedraw()">
           Add area
         </UButton></span>
+        </UTooltip>
+        <UTooltip :text="areas.length >= MAX_OBS_AREAS ? `Up to ${MAX_OBS_AREAS} areas` : 'Add a named inlet or sound to compare'">
+          <span class="inline-flex"><AreaPresetMenu :index="areas.length" :disabled="areas.length >= MAX_OBS_AREAS" /></span>
         </UTooltip>
         <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
       </div>
@@ -131,6 +135,7 @@ import { chart as palette } from '@/config/palette'
 import { describeObsFilter, isoDay, matchesTime, squeezedAxis } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
 import { AREA_LETTERS } from '~~/composables/useObsAreaLayer'
+import { areaPreset } from '@/config/areaPresets'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { resolveColormap } from '~~/composables/useColormapResolver'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
@@ -141,6 +146,7 @@ import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
 import AreaChip from './AreaChip.vue'
+import AreaPresetMenu from './AreaPresetMenu.vue'
 import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
 import { readViewState, writeViewState } from '~~/composables/useViewState'
@@ -214,6 +220,21 @@ const binItems = [
 const tilted = computed(() => (mainStore.mapView?.pitch ?? 0) > 10)
 
 // ── Fetch ───────────────────────────────────────────────────────────────────
+/** A named area's outline, which narrows its enclosing circle in the API. */
+function polygonOf(a: ObsArea) {
+  const p = areaPreset(a.preset)
+  return p ? { polygon: p.ring } : {}
+}
+/** How CSV metadata names an area: by name, or by the circle's radius. */
+function withinLabel(a: ObsArea) {
+  const p = areaPreset(a.preset)
+  return p ? `in ${p.name}` : `within ${a.radiusKm} km`
+}
+function shapeMeta(a: ObsArea): [string, string | number] {
+  const p = areaPreset(a.preset)
+  return p ? ['named_area', p.name] : ['radius_km', a.radiusKm]
+}
+
 /** Visible sources, with sensors already cut to the circle (the API checks again). */
 function sourcesFor(a: ObsArea | undefined) {
   const vis = mainStore.visibleObsSources
@@ -238,7 +259,7 @@ const requestBodies = computed(() => {
   }
   return areas.value.map(a => ({
     variable: variable.value,
-    lat: a.lat, lon: a.lng, radiusKm: a.radiusKm, depthMin: a.depthMin, depthMax: a.depthMax,
+    lat: a.lat, lon: a.lng, radiusKm: a.radiusKm, depthMin: a.depthMin, depthMax: a.depthMax, ...polygonOf(a),
     period,
     diel: p.diel,
     ...sourcesFor(a),
@@ -253,7 +274,7 @@ const requestKeys = computed(() => requestBodies.value.map(b => JSON.stringify(b
 const modelBodies = computed(() => {
   const source = mainStore.selected_variable.source
   if (!mainStore.variables.some(v => v.var === variable.value && v.source === source)) return areas.value.map(() => null)
-  return areas.value.map(a => ({ variable: variable.value, lat: a.lat, lon: a.lng, radiusKm: a.radiusKm, depthMin: a.depthMin, depthMax: a.depthMax, source }))
+  return areas.value.map(a => ({ variable: variable.value, lat: a.lat, lon: a.lng, radiusKm: a.radiusKm, depthMin: a.depthMin, depthMax: a.depthMax, ...polygonOf(a), source }))
 })
 const modelKeys = computed(() => modelBodies.value.map(b => (b ? `model:${JSON.stringify(b)}` : null)))
 
@@ -551,14 +572,14 @@ const contextItems = computed<ContextItem[]>(() => {
   if (m) {
     const total = shown.value.reduce((n, d) => n + (d?.points.time.length ?? 0), 0)
     const ly = m.levels.length
-    items.push({ label: 'Model', value: `${sourceLabel()} mean over the circle`,
-      title: `Daily mean over ${one ? '' : 'each circle\'s grid cells; area A: '}${m.cells.toLocaleString('en-CA')} grid cells`
+    items.push({ label: 'Model', value: `${sourceLabel()} mean over the area`,
+      title: `Daily mean over ${one ? '' : 'each area\'s grid cells; area A: '}${m.cells.toLocaleString('en-CA')} grid cells`
         + (m.stride > 1 ? ` (every ${m.stride}th row and column: ${m.sampled.toLocaleString('en-CA')} cells)` : '')
         + ` and ${ly} depth level${ly === 1 ? '' : 's'}, weighted by layer thickness.`
         + (m.climatology ? ` Climatology: ${m.climatology.years[0]}–${m.climatology.years[1]}, the area's daily means by calendar day.` : '')
         + (total ? ` Point tooltips give the model at each observation (${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')} matched).` : '') })
   } else if (modelShown.value.some(Boolean)) {
-    items.push({ label: 'Model', value: 'no cells', tone: 'muted', title: `${sourceLabel()} has no water cells in the circle${areas.value.length > 1 ? 's' : ''} and depth range` })
+    items.push({ label: 'Model', value: 'no cells', tone: 'muted', title: `${sourceLabel()} has no water cells in the area${areas.value.length > 1 ? 's' : ''} and depth range` })
   }
   return items
 })
@@ -566,7 +587,7 @@ const contextItems = computed<ContextItem[]>(() => {
 function emptyMessage(i: number): string {
   const s = sourcesFor(areas.value[i])
   return s.sensorIds.length || s.gliderIds.length || s.casts
-    ? `No ${nameOf(variable.value).toLowerCase()} observations in this circle, depth range and period.`
+    ? `No ${nameOf(variable.value).toLowerCase()} observations in this area, depth range and period.`
     : 'Every observation layer is hidden or filtered out on the map.'
 }
 
@@ -839,7 +860,7 @@ function renderOne(i: number) {
         const head = letterOf(i) ? `Area ${letterOf(i)} · ` : ''
         if (seriesName === MODEL_NAME) {
           const r = areaModel.value[i]![value[3]!]!
-          return `${head}${timeFmt(r.t, modelUnit.value)} · ${sourceLabel()} over the circle<br/>Model: ${fmt(v, show(v, r.mean))}`
+          return `${head}${timeFmt(r.t, modelUnit.value)} · ${sourceLabel()} over the area<br/>Model: ${fmt(v, show(v, r.mean))}`
             + (r.clim ? `<br/><span style="opacity:.7">climatology ${fmt(v, show(v, r.clim[0]))} (${fmt(v, show(v, r.clim[1]), { unit: false })} – ${fmt(v, show(v, r.clim[2]))})</span>` : '')
         }
         if (view.value === 'mean') {
@@ -935,13 +956,13 @@ const csvContext = computed<CsvContext | null>(() => {
   if (!a || (!loaded.value.length && !modelDays.value.some(rows => rows.length))) return null
   return {
     source: 'sensor',
-    sourceLabel: areas.value.length > 1 ? `Observations in ${areas.value.length} areas` : `Observations within ${a.radiusKm} km`,
+    sourceLabel: areas.value.length > 1 ? `Observations in ${areas.value.length} areas` : `Observations ${withinLabel(a)}`,
     citation: shown.value.some(d => d?.points.model) || modelShown.value.some(Boolean) ? modelCitations(mainStore.selected_variable.source) : undefined,
     variable: variable.value,
     variableName: nameOf(variable.value),
     unit: unitOf(variable.value),
     depth: null,
-    locationLabel: areas.value.length > 1 ? `${areas.value.length}-areas` : `${a.radiusKm}km-around-${coordLabel(a.lat, a.lng)}`,
+    locationLabel: areas.value.length > 1 ? `${areas.value.length}-areas` : (a.preset ?? `${a.radiusKm}km-around-${coordLabel(a.lat, a.lng)}`),
     latitude: a.lat,
     longitude: a.lng,
     timeRange: span ? [csvTimestamp(span[0]), csvTimestamp(span[1])] : null,
@@ -969,9 +990,9 @@ csvExport.register((): CsvDataset[] => {
               { header: 'climatology_max', accessorKey: 'chi', unit: u }] : []),
           ],
           rows: days.map(r => ({ time: isoDay(r.t), v: show(v, r.v), cm: r.clim && show(v, r.clim[0]), clo: r.clim && show(v, r.clim[1]), chi: r.clim && show(v, r.clim[2]) })),
-          meta: [...csvMeta({ ...ctx, sourceLabel: `${sourceLabel()} within ${a.radiusKm} km`, latitude: a.lat, longitude: a.lng }, [
+          meta: [...csvMeta({ ...ctx, sourceLabel: `${sourceLabel()} ${withinLabel(a)}`, latitude: a.lat, longitude: a.lng }, [
             ...(letter ? [['area', letter] as [string, string]] : []),
-            ['radius_km', a.radiusKm], ['depth_range_m', `${a.depthMin}-${a.depthMax}`], ['observation_period', periodLabel.value],
+            shapeMeta(a), ['depth_range_m', `${a.depthMin}-${a.depthMax}`], ['observation_period', periodLabel.value],
           ]),
           ['averaging', `daily mean over ${m.cells} grid cells${m.stride > 1 ? ` (every ${m.stride}th row and column: ${m.sampled})` : ''} and depth levels ${m.levels.join(', ')} m, weighted by layer thickness`],
           ...(m.climatology ? [['climatology', `the area's daily means by calendar day, ${m.climatology.years[0]}-${m.climatology.years[1]}`] as [string, string]] : [])],
@@ -981,9 +1002,9 @@ csvExport.register((): CsvDataset[] => {
     if (!d) return model
     const modelByT = new Map((modelBins.value[i] ?? []).map(r => [r.t, r.mean]))
     const counts = countsOf(d)
-    const meta = csvMeta({ ...ctx, sourceLabel: `Observations within ${a.radiusKm} km (${sourcesLabel(i)})`, latitude: a.lat, longitude: a.lng }, [
+    const meta = csvMeta({ ...ctx, sourceLabel: `Observations ${withinLabel(a)} (${sourcesLabel(i)})`, latitude: a.lat, longitude: a.lng }, [
       ...(letter ? [['area', letter] as [string, string]] : []),
-      ['radius_km', a.radiusKm], ['depth_range_m', `${a.depthMin}-${a.depthMax}`],
+      shapeMeta(a), ['depth_range_m', `${a.depthMin}-${a.depthMax}`],
       ['observation_period', periodLabel.value],
       ['casts', d.castsTruncated ? `latest ${counts.ctd + counts.bottle} of ${d.castsTotal}` : undefined],
     ])

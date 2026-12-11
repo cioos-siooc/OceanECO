@@ -417,6 +417,8 @@ class obsAreaRequest(BaseModel):
     bin: str = "auto"
     byDepth: bool = False
     source: str = "SalishSeaCast"  # model sampled at the observations
+    # A named area's outline, (lon, lat) pairs inside the circle: narrows it.
+    polygon: Optional[list[tuple[float, float]]] = None
 
 
 @app.post("/obsArea")
@@ -429,7 +431,7 @@ async def get_obs_area(request: obsAreaRequest, http: Request):
             run_in_threadpool(obs_area, request.variable, request.lat, request.lon, request.radiusKm,
                               request.depthMin, request.depthMax, period, request.diel,
                               request.sensorIds, request.gliderIds, request.casts, request.bin,
-                              request.byDepth, request.source),
+                              request.byDepth, request.source, request.polygon),
             timeout=THREADPOOL_TIMEOUT,
         )
         return _gzip_json(http, result)
@@ -448,6 +450,7 @@ class modelAreaRequest(BaseModel):
     depthMin: float = 0
     depthMax: float = 12000
     source: str = "SalishSeaCast"
+    polygon: Optional[list[tuple[float, float]]] = None  # as obsAreaRequest's
 
 
 @app.post("/modelArea")
@@ -459,7 +462,7 @@ async def get_model_area(request: modelAreaRequest, http: Request):
         if result is None:
             result = await asyncio.wait_for(
                 run_in_threadpool(model_area, request.variable, request.lat, request.lon, request.radiusKm,
-                                  request.depthMin, request.depthMax, request.source),
+                                  request.depthMin, request.depthMax, request.source, request.polygon),
                 timeout=THREADPOOL_TIMEOUT,
             )
             response_cache.set_model(key, result)

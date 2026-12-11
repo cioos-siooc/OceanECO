@@ -7,7 +7,7 @@
 import type mapboxgl from 'mapbox-gl';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import { computed, watch } from 'vue';
-import { useMainStore, type ObsArea } from '~/stores/main';
+import { useMainStore, AREA_DEFAULT_DEPTH, type ObsArea } from '~/stores/main';
 import { useObsAreaLayer } from './useObsAreaLayer';
 import { setAreaVolume, cameraForAreaVolume } from './useGliderCurtain';
 import { GLIDER_BASE_LAYER } from './useGliderLayer';
@@ -190,7 +190,6 @@ export function useMapDrawTools(
     // Shown only on the Area tab; drawing is armed on entering it with no circle
     // yet, and by AreaPanel's "Add area" / "Redraw" (obsAreaDrawToken, into obsAreaDrawIndex).
     let areaLayer: ReturnType<typeof useObsAreaLayer> | null = null;
-    const AREA_DEFAULT_DEPTH: [number, number] = [0, 20];
 
     function syncAreaLayer() {
         if (!areaLayer) return;
@@ -203,7 +202,7 @@ export function useMapDrawTools(
     }
     watch([activeTab, () => mainStore.obsAreas], syncAreaLayer);
     watch(() => mainStore.obsAreaDrawToken, () => {
-        if (activeTab.value === 'area') areaLayer?.arm(true, mainStore.obsAreaDrawIndex);
+        if (activeTab.value === 'area') areaLayer?.arm(mainStore.obsAreaDrawOn, mainStore.obsAreaDrawIndex);
     });
 
     // The box in 3D under the circle, seen when the map is tilted

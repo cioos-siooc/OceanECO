@@ -1,11 +1,13 @@
 import type mapboxgl from 'mapbox-gl'
 import { chart } from '@/config/palette'
 import { haversineM } from '@/utils/sensorMerge'
+import { areaPreset } from '@/config/areaPresets'
 
 /**
  * The Area tab's circles on the map: each drawn by pressing at the centre and
- * dragging out the radius (a plain click gives DEFAULT_RADIUS_KM), then shown
- * as a dashed ring lettered A, B, C while the tab is open. Drawing is armed
+ * dragging out the radius (a plain click gives DEFAULT_RADIUS_KM), or picked
+ * as a named area (`preset`, drawn as its outline), then shown as a dashed
+ * ring lettered A, B, C while the tab is open. Drawing is armed
  * only on request (`arm(true, index)`, into that slot), so with circles in
  * place the map pans as usual.
  */
@@ -18,7 +20,7 @@ export const AREA_LETTERS = ['A', 'B', 'C']
 const DEFAULT_RADIUS_KM = 5
 const EARTH_KM = 6371
 
-export interface AreaCircle { lat: number, lng: number, radiusKm: number }
+export interface AreaCircle { lat: number, lng: number, radiusKm: number, preset?: string }
 
 /** A geodesic circle as a closed ring of `steps` vertices. */
 export function circleRing(c: AreaCircle, steps = 96): [number, number][] {
@@ -33,16 +35,24 @@ export function circleRing(c: AreaCircle, steps = 96): [number, number][] {
     return ring
 }
 
+/** An area's outline as a closed ring: a named area's own, else its circle. */
+export function areaRing(c: AreaCircle, steps = 96): [number, number][] {
+    const ring = areaPreset(c.preset)?.ring
+    return ring ? [...ring, ring[0]!] : circleRing(c, steps)
+}
+
 function data(circles: AreaCircle[]): GeoJSON.FeatureCollection {
     return {
         type: 'FeatureCollection',
         features: circles.flatMap((c, i): GeoJSON.Feature[] => {
-            const ring = circleRing(c)
+            const ring = areaRing(c)
+            // The letter sits on the ring's northernmost point, clear of the centre.
+            const north = ring.reduce((a, b) => (b[1] > a[1] ? b : a))
             return [
                 { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } },
-                { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } },
-                // The letter sits on the ring's north point, clear of the centre.
-                { type: 'Feature', properties: { label: circles.length > 1 ? AREA_LETTERS[i] : '' }, geometry: { type: 'Point', coordinates: ring[0]! } },
+                // A named area's box centre can be on land, so only a circle marks it.
+                ...(c.preset ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } } as GeoJSON.Feature]),
+                { type: 'Feature', properties: { label: circles.length > 1 ? AREA_LETTERS[i] : '' }, geometry: { type: 'Point', coordinates: north } },
             ]
         }),
     }

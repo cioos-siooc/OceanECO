@@ -1,6 +1,6 @@
 import mapboxgl from 'mapbox-gl';
 import type { SeafloorGrid } from './useSeafloorGrid';
-import { circleRing, type AreaCircle } from './useObsAreaLayer';
+import { areaRing, type AreaCircle } from './useObsAreaLayer';
 
 // The selected glider's section hung as a vertical "curtain" under its track,
 // seen when the map is tilted, over a shaded 3D seafloor around it. A Mapbox
@@ -226,7 +226,7 @@ const VOLUME_VERTICALS = 8;
 const MARKER_PX = 7;
 
 function buildVolume(v: AreaVolume): Volume {
-    const ring = circleRing(v, 96);
+    const ring = areaRing(v, 96);
     const n = ring.length;
     const [r, g, b] = v.rgb.map(c => c / 255) as [number, number, number];
     const top = v.depthMin, bottom = Math.max(v.depthMax, v.depthMin + 0.5);
@@ -770,7 +770,7 @@ export function cameraForAreaVolume(map: mapboxgl.Map, v: AreaCircle & { depthMi
     const focal = (h / 2) / Math.tan(MAPBOX_FOV / 2);
     const p = pitch * Math.PI / 180;
     const sp = Math.sin(p), cp = Math.cos(p);
-    const rims = circleRing(v, 48).flatMap(ll => [v.depthMin, v.depthMax].map(d =>
+    const rims = areaRing(v, 48).flatMap(ll => [v.depthMin, v.depthMax].map(d =>
         mapboxgl.MercatorCoordinate.fromLngLat(ll, -d * CURTAIN_EXAGGERATION)));
 
     const c = mapboxgl.MercatorCoordinate.fromLngLat([v.lng, v.lat]);

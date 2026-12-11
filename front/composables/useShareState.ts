@@ -2,6 +2,9 @@ import moment from 'moment'
 import { useMainStore, MAX_OBS_AREAS, type BottomTab } from '@/stores/main'
 import type { BinMode } from './useTimeDepthWindow'
 import { isObsFilterActive, parseObsFilter, type ObsFilter } from '@/utils/obsFilter'
+import { areaPreset, presetCircle } from '@/config/areaPresets'
+
+type ShareArea = [number, number, number, number, number] | [number, number, number, number, number, string]
 
 /**
  * "Share this view" — the whole app state as one link.
@@ -80,9 +83,8 @@ export interface SharedState {
     cse?: string  // comparison season
     /** cross-section polyline, [[lat, lng], …] */
     xs?: [number, number][]
-    /** Area tab box, [lat, lng, radius km, depth min, depth max], and its variable */
-    /** Area tab circles: [lat, lng, radiusKm, depthMin, depthMax] each (old links: one, unnested). */
-    ar?: [number, number, number, number, number][] | [number, number, number, number, number]
+    /** Area tab circles: [lat, lng, radiusKm, depthMin, depthMax, preset id?] each (old links: one, unnested), and their variable. */
+    ar?: ShareArea[] | ShareArea
     av?: string
     /** view chrome */
     ui?: {
@@ -192,7 +194,10 @@ export function captureShareState(): SharedState {
             ? s.crossSectionLine.map(p => [round(p.lat), round(p.lng)] as [number, number])
             : undefined,
         ar: s.obsAreas.length
-            ? s.obsAreas.map(a => [round(a.lat), round(a.lng), a.radiusKm, a.depthMin, a.depthMax] as [number, number, number, number, number])
+            ? s.obsAreas.map((a): ShareArea => {
+                const box = [round(a.lat), round(a.lng), a.radiusKm, a.depthMin, a.depthMax] as const
+                return a.preset ? [...box, a.preset] : [...box]
+            })
             : undefined,
         av: s.obsAreas.length ? s.obsAreaVariable : undefined,
         ui: {
@@ -279,9 +284,13 @@ export function applyShareState(state: SharedState): void {
 
     if (Array.isArray(state.ar)) {
         const areas = (state.ar.every(Number.isFinite) ? [state.ar] : state.ar) as unknown[]
-        areas.filter((a): a is number[] => Array.isArray(a) && a.length === 5 && a.every(Number.isFinite))
+        areas.filter((a): a is ShareArea => Array.isArray(a) && (a.length === 5 || a.length === 6) && a.slice(0, 5).every(Number.isFinite))
             .slice(0, MAX_OBS_AREAS)
-            .forEach(([lat, lng, radiusKm, depthMin, depthMax], i) => s.setObsArea(i, { lat: lat!, lng: lng!, radiusKm: radiusKm!, depthMin: depthMin!, depthMax: depthMax! }))
+            .forEach(([lat, lng, radiusKm, depthMin, depthMax, id], i) => {
+                // A named area takes its outline from today's config; one since removed stays its circle.
+                const preset = areaPreset(typeof id === 'string' ? id : undefined)
+                s.setObsArea(i, { lat, lng, radiusKm, depthMin, depthMax, ...(preset ? { ...presetCircle(preset), preset: preset.id } : {}) })
+            })
         s.focusObsArea(0)
     }
     if (typeof state.av === 'string') s.setObsAreaVariable(state.av)
