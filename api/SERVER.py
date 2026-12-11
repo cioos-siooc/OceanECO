@@ -30,6 +30,7 @@ from modules.gliders import list_gliders, list_argo, extract_glider_section, gli
 from modules.ship_casts import cast_years, list_casts, cast_profile
 from modules.sensor_coverage import sensor_coverage
 from modules.obs_area import obs_area
+from modules.model_area import model_area
 from modules.extract_image import generate_image
 from modules.ocean_analysis import lookup_grid_cells_for_polygon, lookup_nearest_grid_cell, query_region_timeseries
 from modules.sync_hourly import import_native_file, import_daily_native_file, SyncConflict, SyncError, SYNC_API_TOKEN
@@ -436,6 +437,37 @@ async def get_obs_area(request: obsAreaRequest, http: Request):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.exception("get_obs_area failed")
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+class modelAreaRequest(BaseModel):
+    variable: str
+    lat: float
+    lon: float
+    radiusKm: float
+    depthMin: float = 0
+    depthMax: float = 12000
+    source: str = "SalishSeaCast"
+
+
+@app.post("/modelArea")
+async def get_model_area(request: modelAreaRequest, http: Request):
+    """The model averaged over a circle and depth range, daily over its record, with its climatology."""
+    key = response_cache.make_key("modelArea", request)
+    result = response_cache.get_model(key)
+    try:
+        if result is None:
+            result = await asyncio.wait_for(
+                run_in_threadpool(model_area, request.variable, request.lat, request.lon, request.radiusKm,
+                                  request.depthMin, request.depthMax, request.source),
+                timeout=THREADPOOL_TIMEOUT,
+            )
+            response_cache.set_model(key, result)
+        return _gzip_json(http, result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.exception("get_model_area failed")
         raise HTTPException(status_code=500, detail=str(exc))
 
 #######################################

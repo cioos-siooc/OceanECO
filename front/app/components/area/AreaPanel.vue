@@ -28,7 +28,7 @@
         </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
-        <UTooltip v-if="hasModel" :text="`${sourceLabel()} sampled where, when and at the depths each observation was taken`">
+        <UTooltip v-if="hasModel" :text="`${sourceLabel()}'s daily mean over the circle and depth range, with its climatology`">
           <UButton
 size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
           @click="showModel = !showModel">Model</UButton>
@@ -45,6 +45,11 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
           @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
         </UTooltip>
         <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
+        <UTooltip v-if="zoomed" text="Zoom the charts back out to the whole time span">
+          <UButton
+size="xs" variant="outline" color="neutral" leading-icon="i-mdi-arrow-expand-horizontal"
+          @click="zoomOut">Whole span</UButton>
+        </UTooltip>
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
         <UTooltip :text="areas.length >= MAX_OBS_AREAS ? `Up to ${MAX_OBS_AREAS} areas` : 'Press and drag on the map for another circle to compare'">
@@ -77,7 +82,7 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
               <AreaChip :area="a" :index="i" />
               <span class="area-label__sources">{{ sourcesText(i) }}</span>
             </div>
-            <div v-if="!loading && shown[i] && !shown[i]!.points.time.length" class="area-empty">
+            <div v-if="!loading && shown[i] && !shown[i]!.points.time.length && !(modelOn && modelDays[i]?.length)" class="area-empty">
               {{ emptyMessage(i) }}
             </div>
           </div>
@@ -99,17 +104,21 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
  * (a sensor or glider's bin mean) and one per ship cast (its values in the
  * depth range averaged). "Mean" averages across platforms per bin, each
  * platform once (all casts of a kind in a bin count as one), so an hourly
- * mooring doesn't outweigh a monthly cast; the band spans the platforms'
- * means and the tooltip says how many went in.
+ * mooring doesn't outweigh a monthly cast; the band spans the 10th–90th
+ * percentiles of every raw value in the bin, all platforms pooled (the API's
+ * `band`, per bin width, since percentiles can't be re-binned here). The
+ * context bar's Bin hint explains this to users.
  *
  * "Depth" plots each platform's values per depth (the API's `byDepth`) against
  * time and depth, coloured by value, so nothing is averaged across platforms or
  * over the depth range.
  *
- * "Model" overlays the selected model sampled at the observations (the API's
- * `points.model`), not averaged over the whole box, so the two differ by
- * model error rather than by where the platforms happened to sample. Its Mean
- * line averages the same way, over the points that have a model match.
+ * "Model" overlays the selected model's daily mean over the whole circle and
+ * depth range (POST /modelArea; api/modules/model_area.py), over its whole
+ * record within the observation period, so it plots with no observations at
+ * all, plus its day-of-year climatology band where the source has one. The
+ * model sampled at each observation (the API's `points.model`) stays in the
+ * Points tooltip and the CSV, for the like-for-like comparison.
  */
 import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import axios from 'axios'
@@ -119,7 +128,7 @@ import { useRuntimeConfig } from '#app'
 import { useMainStore, MAX_OBS_AREAS, type ObsArea, type ObsAreaMarker } from '~/stores/main'
 import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
-import { describeObsFilter, isoDay, squeezedAxis } from '@/utils/obsFilter'
+import { describeObsFilter, isoDay, matchesTime, squeezedAxis } from '@/utils/obsFilter'
 import { haversineM } from '@/utils/sensorMerge'
 import { AREA_LETTERS } from '~~/composables/useObsAreaLayer'
 import { useObsVariable } from '~~/composables/useObsVariable'
@@ -134,6 +143,7 @@ import AutoColorButton from '../ui/AutoColorButton.vue'
 import AreaChip from './AreaChip.vue'
 import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
+import { readViewState, writeViewState } from '~~/composables/useViewState'
 
 type PlatformType = 'sensor' | 'glider' | 'argo' | 'ctd' | 'bottle'
 type Bin = 'hour' | 'day' | 'week' | 'month' | 'year'
@@ -146,8 +156,16 @@ interface AreaResponse {
   bin: Bin
   platforms: Platform[]
   points: { platform: number[], time: string[], value: number[], min: number[], max: number[], n: number[], depth: number[], model: (number | null)[] | null }
+  // Per bin width from `bin` up: the 10th–90th percentiles of every raw value in each bin, and how many.
+  band?: Partial<Record<Bin, { time: string[], p10: number[], p90: number[], n: number[] }>>
   castsTruncated: boolean
   castsTotal: number
+}
+interface ModelAreaResponse {
+  cells: number, sampled: number, stride: number, levels: number[]
+  time: string[], value: number[]
+  // Per calendar day (MM-DD): mean, min and max of the area's daily means across `years`.
+  climatology: { years: [number, number], days: Record<string, [number, number, number]> } | null
 }
 
 const props = defineProps<{ active: boolean }>()
@@ -179,7 +197,7 @@ const variable = computed({
 const view = ref<'points' | 'mean' | 'depth'>('points')
 const viewItems = [
   { value: 'points' as const, label: 'Points', title: 'Every platform\'s values, as recorded (binned per platform)' },
-  { value: 'mean' as const, label: 'Mean', title: 'Mean across platforms per time bin, each platform counted once' },
+  { value: 'mean' as const, label: 'Mean', title: 'Mean across platforms per time bin, each platform counted once; the band spans 10–90% of every value' },
   { value: 'depth' as const, label: 'Depth', title: 'Every platform\'s values against time and depth, coloured by value' },
 ]
 const bin = ref<'auto' | Bin>('auto')
@@ -231,21 +249,34 @@ const requestBodies = computed(() => {
 })
 const requestKeys = computed(() => requestBodies.value.map(b => JSON.stringify(b)))
 
+/** The model over each circle: only when the selected source models the variable. */
+const modelBodies = computed(() => {
+  const source = mainStore.selected_variable.source
+  if (!mainStore.variables.some(v => v.var === variable.value && v.source === source)) return areas.value.map(() => null)
+  return areas.value.map(a => ({ variable: variable.value, lat: a.lat, lon: a.lng, radiusKm: a.radiusKm, depthMin: a.depthMin, depthMax: a.depthMax, source }))
+})
+const modelKeys = computed(() => modelBodies.value.map(b => (b ? `model:${JSON.stringify(b)}` : null)))
+
 // Responses by request, so removing area A shows B's without refetching it.
 const cache = new Map<string, AreaResponse>()
+const modelCache = new Map<string, ModelAreaResponse>()
 const errors = new Map<string, string>()
 const inflight = new Set<string>()
 const loading = ref(false)
 /** Each area's latest response; an area keeps its previous one while its new request loads. */
 const shown = shallowRef<(AreaResponse | null)[]>([])
+const modelShown = shallowRef<(ModelAreaResponse | null)[]>([])
 const loadErrors = shallowRef<(string | null)[]>([])
 
 function refresh() {
   const keys = requestKeys.value
+  const mkeys = modelKeys.value
   shown.value = keys.map((k, i) => cache.get(k) ?? shown.value[i] ?? null)
-  loadErrors.value = keys.map(k => errors.get(k) ?? null)
-  loading.value = keys.some(k => inflight.has(k))
+  modelShown.value = mkeys.map((k, i) => (k ? modelCache.get(k) ?? modelShown.value[i] ?? null : null))
+  loadErrors.value = keys.map((k, i) => [errors.get(k), mkeys[i] && errors.get(mkeys[i]!)].filter(Boolean).join(' ') || null)
+  loading.value = [...keys, ...mkeys].some(k => k && inflight.has(k))
   for (const k of cache.keys()) if (!keys.includes(k)) cache.delete(k)
+  for (const k of modelCache.keys()) if (!mkeys.includes(k)) modelCache.delete(k)
 }
 
 function loadAll() {
@@ -260,13 +291,24 @@ function loadAll() {
       })
       .finally(() => { inflight.delete(key); refresh() })
   })
+  modelKeys.value.forEach((key, i) => {
+    if (!key || modelCache.has(key) || inflight.has(key)) return
+    inflight.add(key)
+    errors.delete(key)
+    axios.post(`${config.public.apiBaseUrl}/modelArea`, modelBodies.value[i])
+      .then((r) => { modelCache.set(key, r.data) })
+      .catch((e) => {
+        errors.set(key, (axios.isAxiosError(e) && e.response?.data?.detail) || 'Could not load the model over an area.')
+      })
+      .finally(() => { inflight.delete(key); refresh() })
+  })
   refresh()
 }
 
 // Debounced for typing a radius or dragging the period's year brush; a
 // hidden pane waits until it's shown.
 let timer: ReturnType<typeof setTimeout> | null = null
-watch([requestKeys, () => props.active], () => {
+watch([requestKeys, modelKeys, () => props.active], () => {
   refresh()
   if (!props.active) return
   if (timer) clearTimeout(timer)
@@ -277,8 +319,8 @@ watch([requestKeys, () => props.active], () => {
 const TYPE_LABEL: Record<PlatformType, string> = {
   sensor: 'Moorings & sensors', glider: 'Gliders', argo: 'Argo floats', ctd: 'CTD casts', bottle: 'Bottle casts',
 }
-// As in the observation-period strip: sensors, gliders, Argo, then casts.
-const TYPE_COLOR: Record<PlatformType, string> = palette.platform
+// Sensor blue, as on the map; the shape tells types apart, as the map's markers (utils/mapMarkers.ts) do.
+const TYPE_SYMBOL: Record<PlatformType, string> = { sensor: 'rect', glider: 'triangle', argo: 'roundRect', ctd: 'circle', bottle: 'circle' }
 const TYPES: PlatformType[] = ['sensor', 'glider', 'argo', 'ctd', 'bottle']
 
 // Where the focused area's observations sit, for the 3D box under its circle
@@ -295,7 +337,7 @@ watch([shown, () => mainStore.obsAreaFocus], () => {
       depthSum.set(pi, a)
     })
     d.platforms.forEach((p, pi) => {
-      const color = TYPE_COLOR[p.type]
+      const color = palette.sensor
       if (p.samples) {
         for (const [lon, lat, depth] of p.samples) markers.push({ lon, lat, depth, color })
         return
@@ -316,7 +358,7 @@ function hoverPoint(i: number, k: number | undefined) {
   const pl = d.platforms[d.points.platform[k]!]!
   const coords: [number, number][] = pl.samples ? pl.samples.map(([lon, lat]) => [lon, lat])
     : pl.lat != null && pl.lon != null ? [[pl.lon, pl.lat]] : []
-  mainStore.obsAreaHover = coords.length ? { coords, color: TYPE_COLOR[pl.type] } : null
+  mainStore.obsAreaHover = coords.length ? { coords, color: palette.sensor } : null
 }
 
 function countsOf(d: AreaResponse | null | undefined) {
@@ -343,13 +385,12 @@ const BINS: Bin[] = ['hour', 'day', 'week', 'month', 'year']
 
 /** The responses that have points, for the shared axes. */
 const loaded = computed(() => shown.value.filter((d): d is AreaResponse => !!d?.points.time.length))
-/** First and last observation across every area (ms). */
+/** First and last observation, or model day when the model is on, across every area (ms). */
 const timeSpan = computed<[number, number] | null>(() => {
-  if (!loaded.value.length) return null
-  return [
-    Math.min(...loaded.value.map(d => Date.parse(d.points.time[0]!))),
-    Math.max(...loaded.value.map(d => Date.parse(d.points.time[d.points.time.length - 1]!))),
-  ]
+  const ts: number[] = []
+  for (const d of loaded.value) ts.push(Date.parse(d.points.time[0]!), Date.parse(d.points.time[d.points.time.length - 1]!))
+  if (modelOn.value) for (const rows of modelDays.value) if (rows.length) ts.push(rows[0]!.t, rows[rows.length - 1]!.t)
+  return ts.length ? [Math.min(...ts), Math.max(...ts)] : null
 })
 
 /** On a month, season or day-of-year filter, the time axis drops what's left out (whole years around the data). */
@@ -374,9 +415,14 @@ const meanUnit = computed<Bin>(() => {
   return BINS.slice(BINS.indexOf(apiBin.value)).find(u => len / APPROX_MS[u] <= MAX_MEAN_BINS) ?? 'year'
 })
 
-interface MeanBin { t: number, mean: number, lo: number, hi: number, platforms: number }
-/** Mean of `values` across platforms per bin: each sensor or glider once, all casts of a kind once; nulls skipped. */
-function meanBinsOf(d: AreaResponse, values: (number | null)[], unit: Bin): MeanBin[] {
+interface MeanBin { t: number, mean: number, platforms: number, lo: number | null, hi: number | null, n: number | null }
+/**
+ * Mean of `values` across platforms per bin: each sensor or glider once, all casts of a kind once; nulls skipped.
+ * `lo`/`hi` are the API's 10th–90th percentiles of every raw value in the bin, when it sent them.
+ */
+function meanBinsOf(d: AreaResponse, values: (number | null)[], unit: Bin, withBand = false): MeanBin[] {
+  const b = withBand ? d.band?.[unit] : undefined
+  const band = new Map(b?.time.map((iso, k) => [Date.parse(iso), k]))
   const bins = new Map<number, Map<string, { sum: number, n: number }>>()
   d.points.time.forEach((iso, i) => {
     const value = values[i]
@@ -393,20 +439,54 @@ function meanBinsOf(d: AreaResponse, values: (number | null)[], unit: Bin): Mean
   })
   return [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([t, groups]) => {
     const means = [...groups.values()].map(g => g.sum / g.n)
+    const k = band.get(t)
     return {
       t, platforms: means.length,
       mean: means.reduce((a, b) => a + b, 0) / means.length,
-      lo: Math.min(...means), hi: Math.max(...means),
+      lo: k == null ? null : b!.p10[k]!, hi: k == null ? null : b!.p90[k]!, n: k == null ? null : b!.n[k]!,
     }
   })
 }
-const meanBins = computed(() => shown.value.map(d => (d ? meanBinsOf(d, d.points.value, meanUnit.value) : [])))
+const meanBins = computed(() => shown.value.map(d => (d ? meanBinsOf(d, d.points.value, meanUnit.value, true) : [])))
 
-// ── Model at the observations ───────────────────────────────────────────────
+// ── Model ───────────────────────────────────────────────────────────────────
+// At the observations: the Points tooltip and the CSV.
 const modelMatched = computed(() => shown.value.reduce((n, d) => n + (d?.points.model?.filter(m => m != null).length ?? 0), 0))
-const hasModel = computed(() => modelMatched.value > 0)
+const modelBins = computed(() => shown.value.map(d => (d?.points.model && modelMatched.value ? meanBinsOf(d, d.points.model, meanUnit.value) : [])))
+
+// Over each circle: its days inside the observation period (day/night can't apply to daily means).
+interface ModelDay { t: number, v: number, clim: [number, number, number] | null }
+const modelDays = computed(() => modelShown.value.map((m): ModelDay[] => {
+  if (!m) return []
+  const r = mainStore.obsResolved
+  const out: ModelDay[] = []
+  m.time.forEach((iso, k) => {
+    const t = Date.parse(iso)
+    if (matchesTime(r, t)) out.push({ t, v: m.value[k]!, clim: m.climatology?.days[iso.slice(5, 10)] ?? null })
+  })
+  return out
+}))
+const hasModel = computed(() => modelMatched.value > 0 || modelDays.value.some(rows => rows.length))
 const modelOn = computed(() => hasModel.value && showModel.value)
-const modelBins = computed(() => shown.value.map(d => (d?.points.model && hasModel.value ? meanBinsOf(d, d.points.model, meanUnit.value) : [])))
+
+interface ModelBin { t: number, mean: number, clim: [number, number, number] | null }
+/** Days averaged per bin; the climatology's mean, min and max likewise. */
+function modelBinsOf(rows: ModelDay[], unit: Bin): ModelBin[] {
+  const bins = new Map<number, { sum: number, n: number, c: [number, number, number], cn: number }>()
+  for (const r of rows) {
+    const t = binStart(r.t, unit)
+    let b = bins.get(t)
+    if (!b) bins.set(t, (b = { sum: 0, n: 0, c: [0, 0, 0], cn: 0 }))
+    b.sum += r.v; b.n++
+    if (r.clim) { r.clim.forEach((x, j) => { b!.c[j]! += x }); b.cn++ }
+  }
+  return [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([t, b]) => ({
+    t, mean: b.sum / b.n, clim: b.cn ? b.c.map(x => x / b.cn) as [number, number, number] : null,
+  }))
+}
+/** The model's bin: the view's, but never finer than its daily means. */
+const modelUnit = computed<Bin>(() => BINS[Math.max(1, BINS.indexOf(view.value === 'mean' ? meanUnit.value : apiBin.value))]!)
+const areaModel = computed(() => modelDays.value.map(rows => (modelOn.value ? modelBinsOf(rows, modelUnit.value) : [])))
 
 // ── Labels ──────────────────────────────────────────────────────────────────
 const BIN_LABEL: Record<Bin, string> = { hour: 'hourly', day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' }
@@ -438,6 +518,21 @@ const hiddenLayers = computed(() => {
   return off
 })
 
+/** How the current view bins, for the context bar's Bin hint. */
+function binHow(u: Bin): string {
+  const how = {
+    points: `Each sensor, glider and Argo float: its measurements averaged per ${u}. Each cast: one point, its values in the depth range averaged.`,
+    mean: `Per ${u}: each platform's measurements are averaged on their own, then those averages are averaged, so every platform counts once`
+      + ' (all casts of a kind count as one) and an hourly mooring doesn\'t outweigh a monthly cast.'
+      + ` The band spans the 10th to 90th percentile of every measurement in the ${u}, all platforms pooled.`,
+    depth: `Each platform's measurements averaged per ${u} and per depth bin (finer near the surface).`,
+  }[view.value]
+  if (bin.value !== 'auto') return how
+  return how + (view.value === 'mean'
+    ? ' Auto: the observations\' bin, widened until the span holds at most 300 bins.'
+    : ' Auto: hourly for up to 3 weeks of data, else daily, widened (week, month, year) past 20,000 points.')
+}
+
 const contextItems = computed<ContextItem[]>(() => {
   const one = areas.value.length === 1
   const items: ContextItem[] = [
@@ -448,13 +543,22 @@ const contextItems = computed<ContextItem[]>(() => {
     { label: 'Period', value: periodLabel.value, title: 'The observation period, set in the sensor panel' },
   ]
   if (hiddenLayers.value.length) items.push({ label: 'Hidden', value: hiddenLayers.value.join(', '), tone: 'muted', title: 'Layers switched off on the map are left out' })
-  if (loaded.value.length) items.push({ label: 'Bin', value: BIN_LABEL[view.value === 'mean' ? meanUnit.value : apiBin.value] })
-  if (shown.value.some(d => d?.points.model)) {
+  if (loaded.value.length) {
+    const u = view.value === 'mean' ? meanUnit.value : apiBin.value
+    items.push({ label: 'Bin', value: BIN_LABEL[u], title: binHow(u) })
+  }
+  const m = modelShown.value.find(x => x?.time.length)
+  if (m) {
     const total = shown.value.reduce((n, d) => n + (d?.points.time.length ?? 0), 0)
-    items.push(hasModel.value
-      ? { label: 'Model', value: `${sourceLabel()} at ${modelMatched.value === total ? 'every' : `${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')}`} point${total === 1 ? '' : 's'}`,
-          title: 'Sampled at each observation\'s nearest grid cell, depth and hour (else day), not averaged over the box. Points outside the model\'s domain, time or water column have none.' }
-      : { label: 'Model', value: 'no match', tone: 'muted', title: `No observation here falls inside ${sourceLabel()}'s domain, time and water column` })
+    const ly = m.levels.length
+    items.push({ label: 'Model', value: `${sourceLabel()} mean over the circle`,
+      title: `Daily mean over ${one ? '' : 'each circle\'s grid cells; area A: '}${m.cells.toLocaleString('en-CA')} grid cells`
+        + (m.stride > 1 ? ` (every ${m.stride}th row and column: ${m.sampled.toLocaleString('en-CA')} cells)` : '')
+        + ` and ${ly} depth level${ly === 1 ? '' : 's'}, weighted by layer thickness.`
+        + (m.climatology ? ` Climatology: ${m.climatology.years[0]}–${m.climatology.years[1]}, the area's daily means by calendar day.` : '')
+        + (total ? ` Point tooltips give the model at each observation (${modelMatched.value.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')} matched).` : '') })
+  } else if (modelShown.value.some(Boolean)) {
+    items.push({ label: 'Model', value: 'no cells', tone: 'muted', title: `${sourceLabel()} has no water cells in the circle${areas.value.length > 1 ? 's' : ''} and depth range` })
   }
   return items
 })
@@ -496,18 +600,11 @@ function platformLabel(p: Platform): string {
   return p.name
 }
 
-const MODEL_NAME = 'Model at observations'
+// The model line and its climatology band share a name, so one legend entry toggles both.
+const MODEL_NAME = 'Model'
 
-function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
-  const out: echarts.SeriesOption[] = []
-  if (modelOn.value && d.points.model) {
-    const rows: number[][] = []
-    d.points.model.forEach((m, i) => { if (m != null) rows.push([xOf(Date.parse(d.points.time[i]!)), show(v, m) ?? NaN, i]) })
-    out.push({
-      name: MODEL_NAME, type: 'scatter', data: rows, symbol: 'diamond', symbolSize: 4, z: 1,
-      large: rows.length > 5000, largeThreshold: 5000, itemStyle: { color: palette.model, opacity: 0.7 }, encode: { x: 0, y: 1 },
-    })
-  }
+function pointsSeries(d: AreaResponse, v: string, i: number): echarts.SeriesOption[] {
+  const out = modelSeries(v, i)
   const byType = new Map<PlatformType, number[][]>()
   d.points.time.forEach((iso, i) => {
     const pi = d.points.platform[i]!
@@ -518,16 +615,17 @@ function pointsSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
   })
   return [...out, ...TYPES.filter(t => byType.has(t)).map(t => ({
     name: TYPE_LABEL[t], type: 'scatter' as const, data: byType.get(t)!,
-    symbolSize: t === 'ctd' || t === 'bottle' ? 5 : 3.5, z: 2,
+    symbol: TYPE_SYMBOL[t], symbolSize: t === 'ctd' || t === 'bottle' ? 5 : 4.5, z: 2,
     large: byType.get(t)!.length > 5000, largeThreshold: 5000,
-    itemStyle: { color: TYPE_COLOR[t], opacity: 0.8 },
+    // A bottle cast is a ring, as on the map (ECharts' emptyCircle fills white).
+    itemStyle: t === 'bottle' ? { color: 'transparent', borderColor: palette.sensor, borderWidth: 1.2, opacity: 0.8 } : { color: palette.sensor, opacity: 0.8 },
     encode: { x: 0, y: 1 },
   }))]
 }
 
 /** A bin series' points, a null between bins more than 1.5 bins apart so the line breaks there. */
-function gapped(rows: MeanBin[], value: (r: MeanBin, i: number) => (number | null)[]): (number | null)[][] {
-  const gap = 1.5 * APPROX_MS[meanUnit.value]
+function gapped<T extends { t: number }>(rows: T[], value: (r: T, i: number) => (number | null)[], unit: Bin = meanUnit.value): (number | null)[][] {
+  const gap = 1.5 * APPROX_MS[unit]
   const out: (number | null)[][] = []
   rows.forEach((r, i) => {
     const prev = rows[i - 1]
@@ -539,26 +637,58 @@ function gapped(rows: MeanBin[], value: (r: MeanBin, i: number) => (number | nul
   return out
 }
 
-function meanSeries(v: string, i: number): echarts.SeriesOption[] {
-  const rows = meanBins.value[i] ?? []
-  const modelRows = modelBins.value[i] ?? []
-  // A run of empty bins breaks the line rather than bridging it.
-  const lo = gapped(rows, r => [r.t, show(v, r.lo)])
-  const span = gapped(rows, r => [r.t, (show(v, r.hi) ?? 0) - (show(v, r.lo) ?? 0)])
-  const mean = gapped(rows, (r, k) => [r.t, show(v, r.mean), k])
-  const model: echarts.SeriesOption[] = modelOn.value && modelRows.length
-    ? [{ name: MODEL_NAME, type: 'line', data: gapped(modelRows, (r, k) => [r.t, show(v, r.mean), k]),
-        showSymbol: modelRows.length < 400, symbolSize: 4, lineStyle: { width: 1.5, color: palette.model },
-        itemStyle: { color: palette.model }, connectNulls: false }]
+/** The model over the circle (row index fourth, so hovering it rings no platform) and its climatology band and mean. */
+function modelSeries(v: string, i: number): echarts.SeriesOption[] {
+  const rows = areaModel.value[i] ?? []
+  if (!rows.length) return []
+  const u = modelUnit.value
+  const clim = rows.filter(r => r.clim)
+  const climSeries: echarts.SeriesOption[] = clim.length
+    ? [
+        { name: MODEL_NAME, type: 'line', data: gapped(clim, r => [r.t, show(v, r.clim![1])], u), stack: 'clim', symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false } },
+        { name: MODEL_NAME, type: 'line', data: gapped(clim, r => [r.t, (show(v, r.clim![2]) ?? 0) - (show(v, r.clim![1]) ?? 0)], u), stack: 'clim', symbol: 'none',
+          lineStyle: { opacity: 0 }, areaStyle: { color: palette.clim, opacity: 0.18 }, silent: true, tooltip: { show: false } },
+        { name: MODEL_NAME, type: 'line', data: gapped(clim, r => [r.t, show(v, r.clim![0])], u), symbol: 'none',
+          lineStyle: { width: 1, type: [4, 3], color: palette.clim }, silent: true, tooltip: { show: false } },
+      ]
     : []
   return [
+    ...climSeries,
+    { name: MODEL_NAME, type: 'line', data: gapped(rows, (r, k) => [r.t, show(v, r.mean), null, k], u),
+      // Item tooltips need symbols: past 400 they're invisible, there only to hover.
+      showSymbol: true, showAllSymbol: true, symbolSize: rows.length < 400 ? 4 : 6, lineStyle: { width: 1.5, color: palette.model },
+      itemStyle: { color: palette.model, opacity: rows.length < 400 ? 1 : 0 }, connectNulls: false, z: 1 },
+  ]
+}
+
+const BAND_NAME = '10–90% of values'
+function meanSeries(v: string, i: number): echarts.SeriesOption[] {
+  const rows = meanBins.value[i] ?? []
+  if (!rows.length) return modelSeries(v, i)
+  // A run of empty bins breaks the line rather than bridging it.
+  const lo = gapped(rows, r => [r.t, r.lo == null ? null : show(v, r.lo)])
+  const span = gapped(rows, r => [r.t, r.lo == null || r.hi == null ? null : (show(v, r.hi) ?? 0) - (show(v, r.lo) ?? 0)])
+  const mean = gapped(rows, (r, k) => [r.t, show(v, r.mean), k])
+  // A bin with no neighbour has no band to stretch: its range draws as a bar.
+  const near = 1.5 * APPROX_MS[meanUnit.value]
+  const lone = rows.filter((r, k) => r.lo != null && r.hi != null
+    && !(k > 0 && r.t - rows[k - 1]!.t <= near) && !(k < rows.length - 1 && rows[k + 1]!.t - r.t <= near))
+  return [
+    ...modelSeries(v, i),
     { name: '_lo', type: 'line', data: lo, stack: 'band', symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false } },
-    { name: 'Platform range', type: 'line', data: span, stack: 'band', symbol: 'none', lineStyle: { opacity: 0 },
+    { name: BAND_NAME, type: 'line', data: span, stack: 'band', symbol: 'none', lineStyle: { opacity: 0 },
       areaStyle: { color: palette.sensor, opacity: 0.18 }, silent: true, tooltip: { show: false } },
+    { name: BAND_NAME, type: 'custom', silent: true, tooltip: { show: false }, encode: { x: 0, y: [1, 2] },
+      data: lone.map(r => [xOf(r.t), show(v, r.lo!), show(v, r.hi!)]),
+      renderItem: (_p, api) => {
+        const [x, y0] = api.coord([api.value(0), api.value(1)])
+        const y1 = api.coord([api.value(0), api.value(2)])[1]!
+        return { type: 'rect', shape: { x: x! - 3, y: Math.min(y0!, y1), width: 6, height: Math.max(Math.abs(y0! - y1), 1) },
+          style: { fill: palette.sensor, opacity: 0.35 } }
+      } },
     { name: 'Mean', type: 'line', data: mean, showSymbol: rows.length < 400, symbolSize: 4,
       lineStyle: { width: 1.5, color: palette.sensor }, itemStyle: { color: palette.sensor },
       connectNulls: false },
-    ...model,
   ]
 }
 
@@ -635,18 +765,21 @@ const sharedValues = computed(() => {
   const v = variable.value
   if (view.value === 'mean') {
     return extent(function* () {
-      for (const rows of [...meanBins.value, ...(modelOn.value ? modelBins.value : [])]) {
-        for (const r of rows) { yield show(v, r.lo); yield show(v, r.hi) }
-      }
+      for (const rows of meanBins.value) for (const r of rows) { yield show(v, r.mean); if (r.lo != null && r.hi != null) { yield show(v, r.lo); yield show(v, r.hi) } }
+      yield* modelValues()
     }())
   }
   return extent(function* () {
-    for (const d of loaded.value) {
-      for (const x of d.points.value) yield show(v, x)
-      if (view.value === 'points' && modelOn.value) for (const m of d.points.model ?? []) if (m != null) yield show(v, m)
-    }
+    for (const d of loaded.value) for (const x of d.points.value) yield show(v, x)
+    if (view.value === 'points') yield* modelValues()
   }())
 })
+function* modelValues() {
+  const v = variable.value
+  for (const rows of areaModel.value) {
+    for (const r of rows) { yield show(v, r.mean); if (r.clim) { yield show(v, r.clim[1]); yield show(v, r.clim[2]) } }
+  }
+}
 const sharedMaxDepth = computed(() => extent(loaded.value.flatMap(d => d.points.depth))?.[1] ?? null)
 
 function depthVisualMap() {
@@ -676,7 +809,7 @@ function renderOne(i: number) {
   if (!d) { chart.clear(); return }
   const last = i === areas.value.length - 1
   const depthView = view.value === 'depth' && d.points.time.length > 0
-  const series = view.value === 'mean' ? meanSeries(v, i) : depthView ? depthSeries(d, v) : pointsSeries(d, v)
+  const series = view.value === 'mean' ? meanSeries(v, i) : depthView ? depthSeries(d, v) : pointsSeries(d, v, i)
   const sq = squeeze.value
   if (sq && series[0]) {
     series[0].markLine = {
@@ -690,7 +823,13 @@ function renderOne(i: number) {
   const depths = sharedMaxDepth.value != null ? niceExtent([0, sharedMaxDepth.value]) : null
   chart.setOption({
     animation: false,
-    legend: { show: !depthView, top: 0, right: 4, itemWidth: 12, textStyle: { fontSize: 11 }, data: series.map(s => s.name as string).filter(n => !n.startsWith('_')) },
+    legend: { show: !depthView, top: 0, right: 4, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 }, // The model's own symbols are invisible (hover targets only), so its legend icon is coloured here.
+      data: [...new Set(series.map(s => s.name as string).filter(n => !n.startsWith('_')))]
+        .map((n) => {
+          if (n === MODEL_NAME) return { name: n, itemStyle: { color: palette.model, opacity: 1 } }
+          const t = TYPES.find(t => TYPE_LABEL[t] === n)
+          return t ? { name: n, icon: TYPE_SYMBOL[t] } : n
+        }) },
     grid: { left: 56, right: depthView ? 64 : 18, top: 24, bottom: last ? 46 : (sq ? 34 : 24) },
     ...(depthView ? { visualMap: depthVisualMap() } : {}),
     tooltip: {
@@ -698,12 +837,16 @@ function renderOne(i: number) {
       formatter: (p: unknown) => {
         const { seriesName, value } = p as { seriesName: string, value: number[] }
         const head = letterOf(i) ? `Area ${letterOf(i)} · ` : ''
+        if (seriesName === MODEL_NAME) {
+          const r = areaModel.value[i]![value[3]!]!
+          return `${head}${timeFmt(r.t, modelUnit.value)} · ${sourceLabel()} over the circle<br/>Model: ${fmt(v, show(v, r.mean))}`
+            + (r.clim ? `<br/><span style="opacity:.7">climatology ${fmt(v, show(v, r.clim[0]))} (${fmt(v, show(v, r.clim[1]), { unit: false })} – ${fmt(v, show(v, r.clim[2]))})</span>` : '')
+        }
         if (view.value === 'mean') {
-          const isModel = seriesName === MODEL_NAME
-          const r = (isModel ? modelBins.value[i] : meanBins.value[i])![value[2]!]!
-          return `${head}${timeFmt(r.t, meanUnit.value)} · ${isModel ? 'model at ' : 'mean of '}${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
-            + `${isModel ? 'Model' : name}: ${fmt(v, show(v, r.mean))}`
-            + (r.platforms > 1 ? `<br/><span style="opacity:.7">range ${fmt(v, show(v, r.lo), { unit: false })} – ${fmt(v, show(v, r.hi))}</span>` : '')
+          const r = meanBins.value[i]![value[2]!]!
+          return `${head}${timeFmt(r.t, meanUnit.value)} · mean of ${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
+            + `${name}: ${fmt(v, show(v, r.mean))}`
+            + (r.lo != null && r.hi != null ? `<br/><span style="opacity:.7">10–90% of ${r.n!.toLocaleString('en-CA')} value${r.n === 1 ? '' : 's'}: ${fmt(v, show(v, r.lo), { unit: false })} – ${fmt(v, show(v, r.hi))}</span>` : '')
         }
         const k = value[2]!
         const pl = d.platforms[d.points.platform[k]!]!
@@ -726,7 +869,7 @@ function renderOne(i: number) {
       ? { type: 'value', inverse: true, min: 0, max: depths?.[1], interval: depths?.[2], name: 'Depth (m)', nameLocation: 'middle', nameGap: 42 }
       : { type: 'value', scale: true, min: values?.[0], max: values?.[1], interval: values?.[2], name: unit ? `${name} (${unit})` : name, nameLocation: 'middle', nameGap: 42 },
     // One slider under the stack; syncZoom carries it to the others.
-    dataZoom: [{ type: 'inside', filterMode: 'none' }, ...(last ? [{ type: 'slider', height: 14, bottom: 6, filterMode: 'none' }] : [])],
+    dataZoom: [{ type: 'inside', filterMode: 'none', ...zoomWindow() }, ...(last ? [{ type: 'slider', height: 14, bottom: 6, filterMode: 'none', ...zoomWindow() }] : [])],
     series,
   }, true)
 }
@@ -735,10 +878,29 @@ function renderOne(i: number) {
 // chart has the slider, so the slider moved that chart alone. Every chart
 // spans the same time, so the same start/end percent lines them all up.
 let syncing = false
+const VIEW_SCOPE = 'area'
+/** The stored zoom (times, ms) as this render's axis values, or nothing to show it all. */
+function zoomWindow() {
+  const z = readViewState<[number, number] | null>(VIEW_SCOPE, 'zoom', null)
+  return z ? { startValue: xOf(z[0]), endValue: xOf(z[1]) } : {}
+}
+const zoomed = computed(() => readViewState(VIEW_SCOPE, 'zoom', null) != null)
+function zoomOut() {
+  writeViewState(VIEW_SCOPE, 'zoom', null)
+  syncing = true
+  for (const c of charts) c?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 })
+  syncing = false
+}
 function syncZoom(source: echarts.ECharts) {
   if (syncing) return
   const z = (source.getOption().dataZoom as { start: number, end: number }[] | undefined)?.[0]
   if (!z) return
+  // Kept as times, not percent: a view or bin switch re-renders with setOption(…, true), which resets
+  // dataZoom, and can change the span (bins start earlier, Depth has no model). Fully out = none.
+  const sq = squeeze.value, span = timeSpan.value
+  const [x0, x1] = sq ? [0, sq.length] : span ?? [0, 0]
+  const at = (pct: number) => { const x = x0 + (x1 - x0) * pct / 100; return sq ? sq.from(x) : x }
+  writeViewState(VIEW_SCOPE, 'zoom', z.start <= 0 && z.end >= 100 ? null : [at(z.start), at(z.end)])
   syncing = true
   for (const c of charts) if (c && c !== source) c.dispatchAction({ type: 'dataZoom', start: z.start, end: z.end })
   syncing = false
@@ -749,7 +911,7 @@ function render() {
   areas.value.forEach((_, i) => renderOne(i))
 }
 
-watch([shown, view, variable, showModel, depthColors, depthRange, squeeze, () => areas.value.length, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
+watch([shown, modelDays, view, variable, showModel, depthColors, depthRange, squeeze, () => areas.value.length, () => mainStore.unitPreference[variable.value]], () => nextTick(render))
 // The pane is v-show'd: measure again once it's on screen.
 watch(() => props.active, (on) => { if (on) nextTick(() => charts.forEach(c => c?.resize())) })
 
@@ -770,11 +932,11 @@ onBeforeUnmount(() => {
 const csvContext = computed<CsvContext | null>(() => {
   const a = areas.value[0]
   const span = timeSpan.value
-  if (!a || !loaded.value.length) return null
+  if (!a || (!loaded.value.length && !modelDays.value.some(rows => rows.length))) return null
   return {
     source: 'sensor',
     sourceLabel: areas.value.length > 1 ? `Observations in ${areas.value.length} areas` : `Observations within ${a.radiusKm} km`,
-    citation: shown.value.some(d => d?.points.model) ? modelCitations(mainStore.selected_variable.source) : undefined,
+    citation: shown.value.some(d => d?.points.model) || modelShown.value.some(Boolean) ? modelCitations(mainStore.selected_variable.source) : undefined,
     variable: variable.value,
     variableName: nameOf(variable.value),
     unit: unitOf(variable.value),
@@ -793,11 +955,30 @@ csvExport.register((): CsvDataset[] => {
   const v = variable.value
   const u = unitOf(v) || null
   return areas.value.flatMap((a, i): CsvDataset[] => {
-    const d = shown.value[i]
-    if (!d) return []
     const letter = letterOf(i)
     const tag = letter ? ` · ${letter}` : ''
     const slug = letter ? `area-${letter.toLowerCase()}` : 'area'
+    const m = modelShown.value[i]
+    const days = modelDays.value[i] ?? []
+    const model: CsvDataset[] = m && days.length
+      ? [{
+          label: `${sourceLabel()} over the area${tag}`, slug: `${slug}-model`,
+          columns: [
+            { header: 'time', accessorKey: 'time' }, { header: `${csvModelColumn(sourceLabel())}_mean`, accessorKey: 'v', unit: u },
+            ...(m.climatology ? [{ header: 'climatology_mean', accessorKey: 'cm', unit: u }, { header: 'climatology_min', accessorKey: 'clo', unit: u },
+              { header: 'climatology_max', accessorKey: 'chi', unit: u }] : []),
+          ],
+          rows: days.map(r => ({ time: isoDay(r.t), v: show(v, r.v), cm: r.clim && show(v, r.clim[0]), clo: r.clim && show(v, r.clim[1]), chi: r.clim && show(v, r.clim[2]) })),
+          meta: [...csvMeta({ ...ctx, sourceLabel: `${sourceLabel()} within ${a.radiusKm} km`, latitude: a.lat, longitude: a.lng }, [
+            ...(letter ? [['area', letter] as [string, string]] : []),
+            ['radius_km', a.radiusKm], ['depth_range_m', `${a.depthMin}-${a.depthMax}`], ['observation_period', periodLabel.value],
+          ]),
+          ['averaging', `daily mean over ${m.cells} grid cells${m.stride > 1 ? ` (every ${m.stride}th row and column: ${m.sampled})` : ''} and depth levels ${m.levels.join(', ')} m, weighted by layer thickness`],
+          ...(m.climatology ? [['climatology', `the area's daily means by calendar day, ${m.climatology.years[0]}-${m.climatology.years[1]}`] as [string, string]] : [])],
+        }]
+      : []
+    const d = shown.value[i]
+    if (!d) return model
     const modelByT = new Map((modelBins.value[i] ?? []).map(r => [r.t, r.mean]))
     const counts = countsOf(d)
     const meta = csvMeta({ ...ctx, sourceLabel: `Observations within ${a.radiusKm} km (${sourcesLabel(i)})`, latitude: a.lat, longitude: a.lng }, [
@@ -833,17 +1014,18 @@ csvExport.register((): CsvDataset[] => {
         label: `Mean across platforms${tag}`, slug: `${slug}-mean`,
         columns: [
           { header: 'time', accessorKey: 'time' }, { header: 'mean', accessorKey: 'mean', unit: u },
-          { header: 'min_across_platforms', accessorKey: 'lo', unit: u }, { header: 'max_across_platforms', accessorKey: 'hi', unit: u },
-          { header: 'platforms', accessorKey: 'platforms' },
+          { header: 'p10_all_values', accessorKey: 'lo', unit: u }, { header: 'p90_all_values', accessorKey: 'hi', unit: u },
+          { header: 'values', accessorKey: 'n' }, { header: 'platforms', accessorKey: 'platforms' },
           ...(d.points.model ? [{ header: `${csvModelColumn(sourceLabel())}_mean`, accessorKey: 'model', unit: u }] : []),
         ],
         rows: (meanBins.value[i] ?? []).map((r) => {
           const m = modelByT.get(r.t)
-          return { time: csvTimestamp(r.t), mean: show(v, r.mean), lo: show(v, r.lo), hi: show(v, r.hi), platforms: r.platforms,
+          return { time: csvTimestamp(r.t), mean: show(v, r.mean), lo: r.lo == null ? null : show(v, r.lo), hi: r.hi == null ? null : show(v, r.hi), n: r.n, platforms: r.platforms,
             model: m != null ? show(v, m) : null }
         }),
-        meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['time', `start of each ${meanUnit.value} (UTC)`], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one']],
+        meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['time', `start of each ${meanUnit.value} (UTC)`], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one'], ['p10/p90', 'percentiles of every raw value in the bin, pooled across platforms']],
       },
+      ...model,
     ]
   })
 })

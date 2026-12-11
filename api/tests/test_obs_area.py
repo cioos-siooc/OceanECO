@@ -21,6 +21,9 @@ class FakeClient:
     def query(self, query, parameters=None, external_data=None):
         q = " ".join(query.lower().split())
         self.queries.append((q, parameters, external_data))
+        # The band's query reads every source table: answered only when a test asks.
+        if "quantiles(" in q and "quantiles(" not in self.tables:
+            return FakeResult([])
         for key, rows in self.tables.items():
             if key in q:
                 return FakeResult(rows)
@@ -80,8 +83,9 @@ def test_sensor_depth_uses_catalog_depth_for_fixed_sensors(monkeypatch):
 
 def test_casts_are_averaged_over_the_depth_range(monkeypatch):
     client = FakeClient({
-        "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
+        # Values first: their query also reads ship_casts, in the subquery picking the casts.
         "from ship_cast_values": [("c1", 9.5, 9.0, 10.0, 12, 60.0, None)],
+        "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     out = obs_area.obs_area("temperature", 49.0, -123.4, 5, 0, 120, casts=True, diel="night")
@@ -130,7 +134,8 @@ def test_argo_floats_read_their_own_tables_and_skip_the_glider_bbox(monkeypatch)
     out = obs_area.obs_area("temperature", 53.0, -134.5, 100, 0, 100, glider_ids=["argo-4902585"], bin="day")
     assert [(p["id"], p["type"]) for p in out["platforms"]] == [("argo-4902585", "argo")]
     assert not any("glider_deployments" in q or "from glider_profiles" in q for q, _, _ in client.queries)
-    assert all(p["g"] == ["argo-4902585"] for q, p, _ in client.queries if "argo_profile_values" in q)
+    # Rows and the band name the ids g_argo; the 3D samples, g.
+    assert all(p.get("g", p.get("g_argo")) == ["argo-4902585"] for q, p, _ in client.queries if "argo_profile_values" in q)
 
 
 def test_model_is_sampled_per_level_where_observed_and_count_weighted(monkeypatch):
@@ -167,8 +172,8 @@ def test_points_have_no_model_without_one(monkeypatch):
 
 def test_by_depth_keeps_a_casts_levels_apart_and_skips_the_model(monkeypatch):
     client = FakeClient({
-        "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
         "from ship_cast_values": [("c1", 9.5, 9.0, 10.0, 4, 2.0, 2.0), ("c1", 8.0, 7.9, 8.1, 6, 50.0, 50.0)],
+        "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     monkeypatch.setattr(obs_area, "_model_levels", lambda *a: pytest.fail("no model in the Depth view"))
@@ -176,3 +181,27 @@ def test_by_depth_keeps_a_casts_levels_apart_and_skips_the_model(monkeypatch):
     assert sorted(out["points"]["depth"]) == [2.0, 50.0]
     assert out["points"]["model"] is None
     assert next(p for q, p, _ in client.queries if "from ship_cast_values" in q)["lv"][:2] == [0.0, 1.0]
+
+
+def test_band_pools_raw_values_per_bin_width(monkeypatch):
+    client = FakeClient({
+        "quantiles(": [("month", datetime(2008, 10, 1), [9.0, 9.2], 24), ("year", datetime(2008, 1, 1), [9.0, 9.2], 24)],
+        "from sensors final": [(SENSOR, "IOS SOGS 150 m", 49.03, -123.42, 150.0, "DFO IOS", 1200.0)],
+        "from sensor_timeseries": [(SENSOR, datetime(2008, 10, 1), 9.1, 9.0, 9.2, 24, 150.0, None)],
+    })
+    monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
+    out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 100, 200, sensor_ids=[SENSOR], bin="month")
+    q, params, _ = next(x for x in client.queries if "quantiles(" in x[0])
+    # Raw rows, not the per-platform bins; only the bin and wider ones.
+    assert "from sensor_timeseries" in q and "group by sensor_id" not in q and params["sdep"] == [150.0]
+    assert "('month'," in q and "('year'," in q and "('week'," not in q
+    assert out["band"]["month"] == {"time": ["2008-10-01T00:00:00Z"], "p10": [9.0], "p90": [9.2], "n": [24]}
+
+
+def test_depth_view_has_no_band(monkeypatch):
+    client = FakeClient({
+        "from sensors final": [(SENSOR, "IOS SOGS 150 m", 49.03, -123.42, 150.0, "DFO IOS", 1200.0)],
+    })
+    monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
+    out = obs_area.obs_area("temperature", 49.03, -123.42, 5, 100, 200, sensor_ids=[SENSOR], by_depth=True)
+    assert out["band"] == {} and not any("quantiles(" in q for q, _, _ in client.queries)

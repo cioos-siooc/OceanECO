@@ -10,6 +10,12 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Area tab model over the whole circle**: the Model toggle now plots the selected model's daily mean over the circle
+  and depth range (layers weighted by thickness) across its whole record, with a day-of-year climatology band for
+  SalishSeaCast, even with no observations in the circle (`POST /modelArea`, `api/modules/model_area.py`; wide circles
+  sample every Nth grid row and column, ~300 cells, so 200 km reads in under a second). The model at each observation
+  moves from diamonds into the point tooltips and the CSV. One "Model" legend entry toggles the line and its climatology,
+  and the observations are sensor blue, told apart by their map marker shapes
 - **Gliders, Argo and Casts tab filters**: each tab's filter button now offers Organization (provider, cast source)
   and Variable filters, and the map's tracks and cast markers follow them
 - **ONC Community Fishers casts**: ~13k CTD casts from ONC's Cast Data Map (temperature, salinity, oxygen,
@@ -43,6 +49,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area tab Mean band** shows the 10–90% range of every measurement in each bin, all platforms pooled, instead of the range between platform means (so one glider's month of profiles now has a band); the tooltip gives the value count, the CSV has `p10_all_values`/`p90_all_values`/`values`, and the context bar's Bin hint explains how each view bins
 - **ONC token from the environment only**: the ONC scripts no longer carry a default token; set `ONC_TOKEN`
   (`.env.prod.api` for the scheduler, exported for host runs)
 - **Tighter model-domain cut**: a clicked point now gets model data only when a model cell lies within 5 km
@@ -185,6 +192,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Area tab zoom** stays put when switching Points/Mean/Depth or the time bin (kept as times in the share-link view state); a "Whole span" button in the toolbar zooms back out
+- **Area tab with over ~5,000 ship casts in the circle** (e.g. an 85 km circle) failed with ClickHouse "Field value too long": the cast ids no longer travel as one query parameter
 - **Number inputs scroll the right way**: the mouse wheel raised the value when scrolled down; up now raises it
 - **Explore's glider/Argo view has a Download button** (the section as CSV); it was the only view without one
 - **Comparison statistics colours**: bias sign, slope and residual-trend warnings used leftover Vuetify classes and never showed
