@@ -1,5 +1,5 @@
 <template>
-  <!-- Top-level views, each a footer pane beside the map. All write the
+  <!-- Tab strip atop the footer: top-level views, each a footer pane. All write the
        `activeBottomTab` the footer reads. -->
   <nav class="app-nav" aria-label="Views">
     <!-- aria-disabled, not disabled: a disabled button gets no hover, so its
@@ -48,14 +48,17 @@ const tabs = computed(() => [
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ui-text-muted);
+  border-radius: 6px 6px 0 0;
   cursor: pointer;
 }
 
 .app-nav__item:hover:not([aria-disabled="true"]) {
   color: var(--ui-text);
+  background: var(--ui-bg-elevated);
 }
 
 .app-nav__item[aria-disabled="true"] {
@@ -64,9 +67,13 @@ const tabs = computed(() => [
   cursor: not-allowed;
 }
 
-.app-nav__item--active {
-  color: var(--ui-text);
-  box-shadow: inset 0 -2px 0 var(--ui-primary);
+/* Folder tab: same fill as the pane below, so it reads as joined to it. */
+.app-nav__item--active,
+.app-nav__item--active:hover:not([aria-disabled="true"]) {
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg-muted);
+  box-shadow: inset 0 2px 0 var(--ui-primary), 1px 0 0 var(--ui-border), -1px 0 0 var(--ui-border);
+  margin-bottom: -1px;
 }
 
 .app-nav__item:focus-visible {

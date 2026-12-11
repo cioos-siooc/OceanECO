@@ -11,8 +11,6 @@
 
       <ApiStatusIndicator />
 
-      <AppNav v-if="route.path === '/'" />
-
       <div class="grow" />
 
       <UButton variant="ghost" color="neutral" size="xs" href="https://docs.google.com/forms/d/e/1FAIpQLSdGiIclM5wvIbPReZydsXKiRBXbZsQVEdoQPlA0EruKIoNJkg/viewform?usp=dialog" target="_blank" rel="noopener noreferrer">
@@ -56,12 +54,10 @@ import { useRuntimeConfig } from '#app'
 import { useMainStore, formatDepthLabel } from './stores/main'
 import { readShareHash, decodeShareState, applyShareState, applySharedVariable } from '~~/composables/useShareState'
 import ShareButton from './components/ShareButton.vue'
-import AppNav from './components/AppNav.vue'
 import ApiStatusIndicator from './components/status/ApiStatusIndicator.vue'
 import ApiStatusBanner from './components/status/ApiStatusBanner.vue'
 import { useApiStatus } from '~~/composables/useApiStatus'
 const mainStore = useMainStore();
-const route = useRoute();
 const config = useRuntimeConfig();
 const apiBaseUrl = config.public.apiBaseUrl;
 const apiStatus = useApiStatus();

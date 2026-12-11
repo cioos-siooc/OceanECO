@@ -169,6 +169,7 @@
         </UTooltip>
       </div>
       </UTooltip>
+      <AppNav class="footer-tabs" />
       <div class="flex footer-content" style="width: 100%">
         <!-- Content area. Every pane stays mounted so switching tabs
                      doesn't refetch or reset whatever it had already loaded. -->
@@ -222,6 +223,7 @@ import axios from 'axios'
 import moment from 'moment-timezone'
 import SelectedVariableDrawer from '../components/SelectedVariableDrawer.vue'
 import AnalysisPanel from '../components/analysis/AnalysisPanel.vue'
+import AppNav from '../components/AppNav.vue'
 import ExplorePanel from '../components/ExplorePanel.vue'
 import ComparisonPanel from '../components/comparison/ComparisonPanel.vue'
 import CrossSectionPanel from '../components/crossSection/CrossSectionPanel.vue'
@@ -272,7 +274,7 @@ const activeTab = computed({
     get: () => mainStore.activeBottomTab,
     set: (v: BottomTab) => mainStore.setActiveBottomTab(v),
 });
-// Navigation between panes and workspaces lives in the header (AppNav.vue);
+// Navigation between panes lives in the footer's tab strip (AppNav.vue);
 // Explore's own sub-views are picked from ExplorePanel's toolbar.
 
 // Bottom-sheet height is user-resizable via the drag handle on the footer's top edge.
@@ -831,6 +833,14 @@ async function autorange() {
   touch-action: none;
   background: transparent;
   transition: background 0.15s ease;
+}
+
+.footer-tabs {
+  flex: 0 0 32px;
+  height: 32px;
+  padding: 2px 6px 0;
+  background: var(--ui-bg);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .footer-content {

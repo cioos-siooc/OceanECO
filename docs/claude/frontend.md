@@ -46,7 +46,7 @@ Nuxt 4 + Nuxt UI v4 (Tailwind v4 + Reka UI) + Pinia. Vuetify has been fully remo
 
 #### Frontend Feature Map
 
-View navigation lives in the header (`AppNav.vue`, rendered by `app.vue` on `/`) and writes `mainStore.activeBottomTab`: five footer panes beside the map (Explore, Cross-section, Area, Analysis, Comparison). The footer's drag handle resizes it and its chevron button maximizes it to all but a 160 px map strip, so a map pick still reaches the panes. Explore's sub-views (Timeseries/Model depth/Sensor depth) are a `SegmentedControl` at the left of `ExplorePanel`'s toolbar. Rule: views stay beside the map so a new pick retargets them in place (Analysis and Comparison used to be fullscreen, which forced close → pick → reopen). Comparison stays apart from Analysis because its lenses read matched model/sensor pairs, not one series.
+View navigation is a tab strip atop the footer (`AppNav.vue`, rendered by `pages/index.vue`) and writes `mainStore.activeBottomTab`: five footer panes beside the map (Explore, Cross-section, Area, Analysis, Comparison). The footer's drag handle resizes it and its chevron button maximizes it to all but a 160 px map strip, so a map pick still reaches the panes. Explore's sub-views (Timeseries/Model depth/Sensor depth) are a `SegmentedControl` at the left of `ExplorePanel`'s toolbar. Rule: views stay beside the map so a new pick retargets them in place (Analysis and Comparison used to be fullscreen, which forced close → pick → reopen). Comparison stays apart from Analysis because its lenses read matched model/sensor pairs, not one series.
 
 | Pane | Component | Purpose | Data fetching |
 |---|---|---|---|

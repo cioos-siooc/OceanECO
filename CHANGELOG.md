@@ -49,6 +49,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **View tabs moved to the footer**: Explore, Cross-section, Area, Analysis and Comparison are now a tab strip on top
+  of the panel they switch, instead of in the header
 - **Area tab Mean band** shows the 10–90% range of every measurement in each bin, all platforms pooled, instead of the range between platform means (so one glider's month of profiles now has a band); the tooltip gives the value count, the CSV has `p10_all_values`/`p90_all_values`/`values`, and the context bar's Bin hint explains how each view bins
 - **ONC token from the environment only**: the ONC scripts no longer carry a default token; set `ONC_TOKEN`
   (`.env.prod.api` for the scheduler, exported for host runs)
