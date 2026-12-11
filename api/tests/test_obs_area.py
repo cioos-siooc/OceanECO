@@ -18,7 +18,7 @@ class FakeClient:
         self.tables = tables
         self.queries = []
 
-    def query(self, query, parameters=None, external_data=None):
+    def query(self, query, parameters=None, external_data=None, settings=None):
         q = " ".join(query.lower().split())
         self.queries.append((q, parameters, external_data))
         # The band's query reads every source table: answered only when a test asks.
@@ -111,7 +111,7 @@ def test_bad_boxes_are_rejected(kw):
 def test_wide_bins_are_datetimes(unit):
     # ClickHouse's toStartOfWeek/Month/Year return Dates, which don't sort
     # against the casts' datetimes.
-    assert obs_area._BIN_SQL[unit].startswith("toDateTime(")
+    assert obs_area._BIN_SQL[unit].startswith("toDateTime64(")
 
 
 def test_gliders_carry_sampled_fixes(monkeypatch):
@@ -170,16 +170,22 @@ def test_points_have_no_model_without_one(monkeypatch):
     assert out["points"]["model"] is None
 
 
-def test_by_depth_keeps_a_casts_levels_apart_and_skips_the_model(monkeypatch):
+def test_by_depth_averages_casts_per_kind_and_level_and_skips_the_model(monkeypatch):
+    t = datetime(2020, 5, 1)
     client = FakeClient({
-        "from ship_cast_values": [("c1", 9.5, 9.0, 10.0, 4, 2.0, 2.0), ("c1", 8.0, 7.9, 8.1, 6, 50.0, 50.0)],
-        "from ship_casts final": [("c1", "ctd", datetime(2020, 5, 1, 12), 49.0, -123.4, "2020-01", 300.0)],
+        "from ship_cast_values": [("casts-ctd", t, 9.5, 9.0, 10.0, 4, 2.0, 49.0, -123.4, 2.0),
+                                  ("casts-ctd", t, 8.0, 7.9, 8.1, 6, 50.0, 49.0, -123.4, 50.0),
+                                  ("casts-bottle", t, 8.2, 8.2, 8.2, 1, 50.0, 49.0, -123.4, 50.0)],
+        "from ship_casts final": [(40,)],
     })
     monkeypatch.setattr(obs_area, "get_ch_client", lambda: client)
     monkeypatch.setattr(obs_area, "_model_levels", lambda *a: pytest.fail("no model in the Depth view"))
     out = obs_area.obs_area("temperature", 49.0, -123.4, 5, 0, 120, casts=True, by_depth=True)
-    assert sorted(out["points"]["depth"]) == [2.0, 50.0]
+    assert [p["type"] for p in out["platforms"]] == ["bottle", "ctd"]
+    assert sorted(out["points"]["depth"]) == [2.0, 50.0, 50.0]
     assert out["points"]["model"] is None
+    assert out["castsTotal"] == 40 and not out["castsTruncated"]
+    assert not any("limit" in q for q, _, _ in client.queries)
     assert next(p for q, p, _ in client.queries if "from ship_cast_values" in q)["lv"][:2] == [0.0, 1.0]
 
 

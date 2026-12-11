@@ -53,6 +53,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area tab Depth view casts**: casts are averaged per kind (CTD, bottle), time bin and depth band, all of them
+  instead of the latest 5,000, so a 200 km area returns ~3,000 points rather than ~140,000
 - **View tabs moved to the footer**: Explore, Cross-section, Area, Analysis and Comparison are now a tab strip on top
   of the panel they switch, instead of in the header
 - **Area tab Mean band** shows the 10–90% range of every measurement in each bin, all platforms pooled, instead of the range between platform means (so one glider's month of profiles now has a band); the tooltip gives the value count, the CSV has `p10_all_values`/`p90_all_values`/`values`, and the context bar's Bin hint explains how each view bins
@@ -198,6 +200,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Area tab casts before 1970**: their times were binned into the wrong years (out to 2105)
 - **Area tab zoom** stays put when switching Points/Mean/Depth or the time bin (kept as times in the share-link view state); a "Whole span" button in the toolbar zooms back out
 - **Area tab with over ~5,000 ship casts in the circle** (e.g. an 85 km circle) failed with ClickHouse "Field value too long": the cast ids no longer travel as one query parameter
 - **Number inputs scroll the right way**: the mouse wheel raised the value when scrolled down; up now raises it

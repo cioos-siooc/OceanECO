@@ -114,8 +114,8 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
  * context bar's Bin hint explains this to users.
  *
  * "Depth" plots each platform's values per depth (the API's `byDepth`) against
- * time and depth, coloured by value, so nothing is averaged across platforms or
- * over the depth range.
+ * time and depth, coloured by value, so nothing is averaged over the depth
+ * range; casts, too many to show one by one, are averaged per kind and bin.
  *
  * "Model" overlays the selected model's daily mean over the whole circle and
  * depth range (POST /modelArea; api/modules/model_area.py), over its whole
@@ -522,7 +522,8 @@ function sourcesLabel(i: number): string {
   if (c.sensor) parts.push(`${c.sensor} sensor${c.sensor === 1 ? '' : 's'}`)
   if (c.glider) parts.push(`${c.glider} glider${c.glider === 1 ? '' : 's'}`)
   if (c.argo) parts.push(`${c.argo} Argo float${c.argo === 1 ? '' : 's'}`)
-  const casts = c.ctd + c.bottle
+  // castsTotal counts every cast, also in the Depth view's few averaged platforms.
+  const casts = d.castsTruncated ? c.ctd + c.bottle : d.castsTotal
   if (casts) parts.push(`${casts.toLocaleString('en-CA')} cast${casts === 1 ? '' : 's'}`)
   return parts.join(' · ') || 'no sources'
 }
@@ -616,7 +617,10 @@ const timeFmt = (ms: number, unit: Bin) => {
 }
 
 function platformLabel(p: Platform): string {
-  if (p.type === 'ctd' || p.type === 'bottle') return `${p.type === 'ctd' ? 'CTD' : 'Bottle'} cast · ${p.name}`
+  if (p.type === 'ctd' || p.type === 'bottle') {
+    const kind = p.type === 'ctd' ? 'CTD' : 'Bottle'
+    return p.lat == null ? `${kind} casts, averaged` : `${kind} cast · ${p.name}`
+  }
   if (p.type === 'argo') return `Argo float ${p.name.replace('argo-', '')}`
   return p.name
 }
@@ -872,9 +876,10 @@ function renderOne(i: number) {
         const k = value[2]!
         const pl = d.platforms[d.points.platform[k]!]!
         const isCast = pl.type === 'ctd' || pl.type === 'bottle'
+        const oneCast = isCast && pl.lat != null
         const n = d.points.n[k]!
         const model = d.points.model?.[k]
-        const when = isCast ? moment.utc(d.points.time[k]).tz(APP_TIMEZONE).format('YYYY-MM-DD HH:mm z') : timeFmt(Date.parse(d.points.time[k]!), d.bin)
+        const when = oneCast ? moment.utc(d.points.time[k]).tz(APP_TIMEZONE).format('YYYY-MM-DD HH:mm z') : timeFmt(Date.parse(d.points.time[k]!), d.bin)
         return `${head}${platformLabel(pl)}<br/>${when}<br/>${name}: ${fmt(v, show(v, d.points.value[k]!))}`
           + (model != null && modelOn.value ? `<br/>Model: ${fmt(v, show(v, model))}` : '')
           + `<br/><span style="opacity:.7">${n > 1 ? `mean of ${n}, ${fmt(v, show(v, d.points.min[k]!), { unit: false })} – ${fmt(v, show(v, d.points.max[k]!))} · ` : ''}`

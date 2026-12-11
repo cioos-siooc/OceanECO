@@ -12,6 +12,8 @@ A platform is one sensor, one glider deployment, or one cast. Sensor and
 glider rows are binned per platform in ClickHouse (mean, min, max, count and
 mean depth per time bin), so an hourly mooring over decades stays a few
 thousand points; a cast is one point, its values in the depth range averaged.
+In the Depth view every cast is read, averaged per kind (CTD, bottle), time
+bin and depth band, so casts widen with the bins like the rest.
 The frontend plots these points as they are, or averages them across
 platforms per bin (each platform once, so an hourly mooring doesn't drown a
 monthly cast). `band` gives, per bin, the 10th–90th percentiles of every raw
@@ -76,15 +78,17 @@ _MODEL = {
 }
 
 BINS = ("hour", "day", "week", "month", "year")
-# Week, month and year starts are Dates in ClickHouse; toDateTime keeps every
+# Week, month and year starts are Dates in ClickHouse; toDateTime64 keeps every
 # bin a datetime, so they sort alongside casts' times.
 _BIN_SQL = {
     "hour": "toStartOfHour({t})",
     "day": "toStartOfDay({t})",
-    "week": "toDateTime(toStartOfWeek({t}, 1))",  # weeks start on Monday
-    "month": "toDateTime(toStartOfMonth({t}))",
-    "year": "toDateTime(toStartOfYear({t}))",
+    "week": "toDateTime64(toStartOfWeek({t}, 1), 0)",  # weeks start on Monday
+    "month": "toDateTime64(toStartOfMonth({t}), 0)",
+    "year": "toDateTime64(toStartOfYear({t}), 0)",
 }
+# Casts go back to 1930: without this, bins of DateTime64 times before 1970 wrap.
+_BIN_SETTINGS = {"enable_extended_results_for_datetime_functions": 1}
 
 
 def _bin_start(dt: datetime, unit: Optional[str]) -> datetime:
@@ -216,7 +220,7 @@ def _sensor_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
         f"SELECT toString(sensor_id), {_BIN_SQL[unit].format(t='time')} AS b, "
         f"avg(value), min(value), max(value), count(), avg({depth_e}), {_level_sql(depth_e)} AS lv "
         f"{src} GROUP BY sensor_id, b, lv",
-        parameters=params,
+        parameters=params, settings=_BIN_SETTINGS,
     ).result_rows
     band.append((src, params))
     pos = {r[0]: (float(r[2]), float(r[3])) for r in found}
@@ -275,7 +279,7 @@ def _glider_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
             f"SELECT deployment_id, {_BIN_SQL[unit].format(t='time')} AS b, "
             "avg(value), min(value), max(value), count(), avg(depth), avg(latitude), avg(longitude), "
             f"{_level_sql('depth')} AS lv {src} GROUP BY deployment_id, b, lv",
-            parameters=params,
+            parameters=params, settings=_BIN_SETTINGS,
         ).result_rows
         band.append((src, params))
         present = {r[0] for r in found}
@@ -304,6 +308,29 @@ def _glider_samples(client, platforms: list[dict], base: dict, period: dict, die
         ).result_rows)
     for p in platforms:
         p["samples"] = [[round(float(lo), 5), round(float(la), 5), round(float(d), 1)] for lo, la, d in found.get(p["id"], [])]
+
+
+def _cast_bins(client, base: dict, period: dict, diel: str, unit: str):
+    """(platforms, rows, total) for the Depth view: every cast in the circle,
+    averaged per kind, time bin and depth band; rows as _sensor_rows'."""
+    period_where, period_params = _period_sql("time", period)
+    where = (f"{_circle_sql('latitude', 'longitude', base)} AND has(variables, {{v:String}}) AND {period_where}"
+             f"{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
+    params = {**base, **period_params}
+    rows = client.query(
+        f"SELECT concat('casts-', ck), {_BIN_SQL[unit].format(t='ct')} AS b, "
+        f"avg(value), min(value), max(value), count(), avg(depth), avg(cla), avg(clo), {_level_sql('depth')} AS lv "
+        "FROM ship_cast_values INNER JOIN (SELECT cast_id, kind AS ck, time AS ct, latitude AS cla, longitude AS clo "
+        f"FROM ship_casts FINAL WHERE {where}) AS c USING cast_id "
+        "WHERE variable = {v:String} AND NOT isNaN(value) AND depth BETWEEN {d0:Float64} AND {d1:Float64} "
+        "GROUP BY ck, b, lv",
+        parameters=params, settings=_BIN_SETTINGS,
+    ).result_rows
+    if not rows:
+        return [], [], 0
+    total = client.query(f"SELECT count() FROM ship_casts FINAL WHERE {where}", parameters=params).first_row[0]
+    kinds = sorted({r[0] for r in rows})
+    return [{"id": k, "type": k.removeprefix("casts-"), "name": k} for k in kinds], rows, int(total)
 
 
 def _cast_points(client, base: dict, period: dict, diel: str, band: list):
@@ -362,13 +389,13 @@ def _band(client, sources: list[tuple[str, dict]], unit: str) -> dict:
     if not sources:
         return {}
     units = BINS[BINS.index(unit):]
-    rows_sql = " UNION ALL ".join(f"SELECT toDateTime(time) AS t, value {src}" for src, _ in sources)
+    rows_sql = " UNION ALL ".join(f"SELECT toDateTime64(time, 0) AS t, value {src}" for src, _ in sources)
     ub = ", ".join(f"('{u}', {_BIN_SQL[u].format(t='t')})" for u in units)
     params = {k: v for _, p in sources for k, v in p.items()}
     found = client.query(
         f"SELECT ub.1 AS u, ub.2 AS b, quantiles(0.1, 0.9)(value), count() FROM ({rows_sql}) "
         f"ARRAY JOIN [{ub}] AS ub GROUP BY u, b ORDER BY u, b",
-        parameters=params,
+        parameters=params, settings=_BIN_SETTINGS,
     ).result_rows
     out = {u: {"time": [], "p10": [], "p90": [], "n": []} for u in units}
     for u, b, (p10, p90), n in found:
@@ -486,23 +513,25 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
             band.clear()
             s = _sensor_rows(client, sensor_ids or [], base, period, diel, q, band)
             g = _glider_rows(client, glider_ids or [], base, period, diel, q, band)
-            return s, g
+            k = _cast_bins(client, base, period, diel, q) if casts and by_depth else ([], [], 0)
+            return s, g, k
 
-        (sp, sr), (gp, gr) = binned(unit)
-        if bin == "auto" and (sr or gr):
-            times = [r[1] for r in sr + gr]
+        (sp, sr), (gp, gr), (kp, kr, kn) = binned(unit)
+        if bin == "auto" and (sr or gr or kr):
+            times = [r[1] for r in sr + gr + kr]
             if max(times) - min(times) <= HOURLY_SPAN:
                 unit = "hour"
-                (sp, sr), (gp, gr) = binned(unit)
+                (sp, sr), (gp, gr), (kp, kr, kn) = binned(unit)
         _glider_samples(client, gp, base, period, diel)
         cp, cr, casts_truncated, casts_total = (_cast_points(client, base, period, diel, band)
-                                                 if casts else ([], [], False, 0))
-        fine = sr + gr + cr
+                                                 if casts and not by_depth else ([], [], False, kn))
+        binned_rows = sr + gr + kr
+        fine = binned_rows + cr
         model = _model_values(client, source, variable, unit, fine) if levels else [None] * len(fine)
 
         fine = [r[:7] + (m,) + ((r[9],) if by_depth else ()) for r, m in zip(fine, model)]
-        rows = _rebin(fine[:len(sr) + len(gr)], unit)
-        cr = _rebin(fine[len(sr) + len(gr):], None)
+        rows = _rebin(fine[:len(binned_rows)], unit)
+        cr = _rebin(fine[len(binned_rows):], None)
         if bin == "auto":
             for wider in BINS[BINS.index(unit) + 1:]:
                 # Casts can't widen: binned rows keep at least half the budget.
@@ -514,7 +543,7 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
     finally:
         client.close()
 
-    platforms = sp + gp + cp
+    platforms = sp + gp + kp + cp
     index = {p["id"]: i for i, p in enumerate(platforms)}
     points = sorted(rows + cr, key=lambda r: r[1])
     return {
