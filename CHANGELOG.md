@@ -53,6 +53,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Left panel date filter**: the observation period moved above the Stations/Gliders/Argo/Casts tabs, labelled
+  "Dates", since it applies to every kind, not just the open tab
 - **Area tab bin control**: the Auto bin is gone; bins are chosen (1H, 1D, 1W, 1M, 1Y), daily by default
 - **Area tab info button**: an ⓘ popover beside the view and time-step controls explains Points, Mean, Depth and 1H–1Y in a line each
 - **Area tab Depth view casts**: casts are averaged per kind (CTD, bottle), time bin and depth band, all of them

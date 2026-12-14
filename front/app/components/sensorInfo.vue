@@ -8,6 +8,8 @@
                  in a popover so the list starts higher, and the badge says a
                  filter is on while it's shut. -->
             <div class="sensors__head">
+                <!-- Above the tabs: the period applies to every instrument kind. -->
+                <ObsPeriodFilter />
                 <SegmentedControl
 v-model="kind" :items="kindItems" size="xs" block class="sensors__kinds"
                     aria-label="Instrument type" />
@@ -72,7 +74,6 @@ v-model="sortMode" :items="sortItems" size="xs" variant="ghost"
                         </template>
                     </UPopover>
                 </div>
-                <ObsPeriodFilter />
                 <!-- Casts are all historic, so no key there. -->
                 <div v-if="dotKey" class="sensors__key text-xs text-muted">
                     <span><span class="srow__dot srow__dot--live" />{{ dotKey[0] }}</span>

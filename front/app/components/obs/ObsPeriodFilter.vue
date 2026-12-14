@@ -2,10 +2,12 @@
     <UPopover v-model:open="open" :content="{ side: 'bottom', align: 'start' }">
         <UTooltip :text="`Observation period: ${summary}. Applies to sensors, gliders, Argo floats and ship casts; the model follows the map date.`">
           <UButton
-variant="outline" color="neutral" size="xs" icon="i-mdi-calendar-range"
+variant="outline" color="neutral" size="sm" icon="i-mdi-calendar-range"
+            trailing-icon="i-mdi-chevron-down"
             class="w-full justify-start min-w-0" :class="active ? 'oe-on' : ''"
-            aria-label="Observation period">
-            <span class="truncate">{{ summary }}</span>
+            :aria-label="`Date range: ${summary}`">
+            <span class="oe-label shrink-0">Dates</span>
+            <span class="truncate grow text-left">{{ summary }}</span>
         </UButton>
         </UTooltip>
 
