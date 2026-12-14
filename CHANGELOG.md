@@ -53,6 +53,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area tab bin control**: the Auto bin is gone; bins are chosen (1H, 1D, 1W, 1M, 1Y), daily by default
+- **Area tab info button**: an ⓘ popover beside the view and time-step controls explains Points, Mean, Depth and 1H–1Y in a line each
 - **Area tab Depth view casts**: casts are averaged per kind (CTD, bottle), time bin and depth band, all of them
   instead of the latest 5,000, so a 200 km area returns ~3,000 points rather than ~140,000
 - **View tabs moved to the footer**: Explore, Cross-section, Area, Analysis and Comparison are now a tab strip on top

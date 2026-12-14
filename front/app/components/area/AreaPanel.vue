@@ -29,6 +29,17 @@
         </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
+        <UPopover>
+          <UButton variant="ghost" color="neutral" size="xs" icon="i-mdi-information-outline" aria-label="What the views and bins mean" />
+          <template #content>
+            <div class="p-3 text-sm flex flex-col gap-1.5" style="max-width:320px;">
+              <div><b>1H–1Y</b>: the time step. Measurements within each hour, day, week, month or year are averaged into one value; a longer step gives fewer points and a smoother line.</div>
+              <div><b>Points</b>: one dot per sensor, glider or float per time step; one dot per ship cast.</div>
+              <div><b>Mean</b>: one value per time step, the average across all platforms, each counted once. The band spans the middle 80% of all measurements in that step.</div>
+              <div><b>Depth</b>: each platform's values per time step, plotted against depth and coloured by value.</div>
+            </div>
+          </template>
+        </UPopover>
         <UTooltip v-if="hasModel" :text="`${sourceLabel()}'s daily mean over the area and depth range, with its climatology`">
           <UButton
 size="xs" variant="outline" color="neutral" :class="showModel ? 'oe-on' : ''" :aria-pressed="showModel"
@@ -206,10 +217,9 @@ const viewItems = [
   { value: 'mean' as const, label: 'Mean', title: 'Mean across platforms per time bin, each platform counted once; the band spans 10–90% of every value' },
   { value: 'depth' as const, label: 'Depth', title: 'Every platform\'s values against time and depth, coloured by value' },
 ]
-const bin = ref<'auto' | Bin>('auto')
+const bin = ref<Bin>('day')
 const showModel = ref(true)
 const binItems = [
-  { value: 'auto', label: 'Auto', title: 'Bin size picked from the span shown (at most 300 bins)' },
   { value: 'hour', label: '1H', title: 'Hourly bins' },
   { value: 'day', label: '1D', title: 'Daily bins' },
   { value: 'week', label: '1W', title: 'Weekly bins' },
@@ -423,18 +433,8 @@ const squeeze = computed(() => {
 })
 const xOf = (t: number) => squeeze.value?.to(t) ?? t
 const APPROX_MS: Record<Bin, number> = { hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_629_800_000, year: 31_557_600_000 }
-// Auto keeps the Mean line readable: bins widen until the span holds this many.
-const MAX_MEAN_BINS = 300
-
-/** The coarsest bin the API chose across areas, so every area's points share it. */
+/** The coarsest bin the API returned across areas, so every area's points share it. */
 const apiBin = computed<Bin>(() => BINS[Math.max(0, ...loaded.value.map(d => BINS.indexOf(d.bin)))]!)
-/** The Mean view's bin: the chosen one, or on Auto the API's widened to fit MAX_MEAN_BINS. */
-const meanUnit = computed<Bin>(() => {
-  const span = timeSpan.value
-  if (bin.value !== 'auto' || !span || span[1] === span[0]) return apiBin.value
-  const len = squeeze.value?.length ?? span[1] - span[0]
-  return BINS.slice(BINS.indexOf(apiBin.value)).find(u => len / APPROX_MS[u] <= MAX_MEAN_BINS) ?? 'year'
-})
 
 interface MeanBin { t: number, mean: number, platforms: number, lo: number | null, hi: number | null, n: number | null }
 /**
@@ -468,12 +468,12 @@ function meanBinsOf(d: AreaResponse, values: (number | null)[], unit: Bin, withB
     }
   })
 }
-const meanBins = computed(() => shown.value.map(d => (d ? meanBinsOf(d, d.points.value, meanUnit.value, true) : [])))
+const meanBins = computed(() => shown.value.map(d => (d ? meanBinsOf(d, d.points.value, apiBin.value, true) : [])))
 
 // ── Model ───────────────────────────────────────────────────────────────────
 // At the observations: the Points tooltip and the CSV.
 const modelMatched = computed(() => shown.value.reduce((n, d) => n + (d?.points.model?.filter(m => m != null).length ?? 0), 0))
-const modelBins = computed(() => shown.value.map(d => (d?.points.model && modelMatched.value ? meanBinsOf(d, d.points.model, meanUnit.value) : [])))
+const modelBins = computed(() => shown.value.map(d => (d?.points.model && modelMatched.value ? meanBinsOf(d, d.points.model, apiBin.value) : [])))
 
 // Over each circle: its days inside the observation period (day/night can't apply to daily means).
 interface ModelDay { t: number, v: number, clim: [number, number, number] | null }
@@ -506,7 +506,7 @@ function modelBinsOf(rows: ModelDay[], unit: Bin): ModelBin[] {
   }))
 }
 /** The model's bin: the view's, but never finer than its daily means. */
-const modelUnit = computed<Bin>(() => BINS[Math.max(1, BINS.indexOf(view.value === 'mean' ? meanUnit.value : apiBin.value))]!)
+const modelUnit = computed<Bin>(() => BINS[Math.max(1, BINS.indexOf(apiBin.value))]!)
 const areaModel = computed(() => modelDays.value.map(rows => (modelOn.value ? modelBinsOf(rows, modelUnit.value) : [])))
 
 // ── Labels ──────────────────────────────────────────────────────────────────
@@ -542,17 +542,13 @@ const hiddenLayers = computed(() => {
 
 /** How the current view bins, for the context bar's Bin hint. */
 function binHow(u: Bin): string {
-  const how = {
+  return {
     points: `Each sensor, glider and Argo float: its measurements averaged per ${u}. Each cast: one point, its values in the depth range averaged.`,
     mean: `Per ${u}: each platform's measurements are averaged on their own, then those averages are averaged, so every platform counts once`
       + ' (all casts of a kind count as one) and an hourly mooring doesn\'t outweigh a monthly cast.'
       + ` The band spans the 10th to 90th percentile of every measurement in the ${u}, all platforms pooled.`,
     depth: `Each platform's measurements averaged per ${u} and per depth bin (finer near the surface).`,
   }[view.value]
-  if (bin.value !== 'auto') return how
-  return how + (view.value === 'mean'
-    ? ' Auto: the observations\' bin, widened until the span holds at most 300 bins.'
-    : ' Auto: hourly for up to 3 weeks of data, else daily, widened (week, month, year) past 20,000 points.')
 }
 
 const contextItems = computed<ContextItem[]>(() => {
@@ -566,7 +562,7 @@ const contextItems = computed<ContextItem[]>(() => {
   ]
   if (hiddenLayers.value.length) items.push({ label: 'Hidden', value: hiddenLayers.value.join(', '), tone: 'muted', title: 'Layers switched off on the map are left out' })
   if (loaded.value.length) {
-    const u = view.value === 'mean' ? meanUnit.value : apiBin.value
+    const u = apiBin.value
     items.push({ label: 'Bin', value: BIN_LABEL[u], title: binHow(u) })
   }
   const m = modelShown.value.find(x => x?.time.length)
@@ -649,7 +645,7 @@ function pointsSeries(d: AreaResponse, v: string, i: number): echarts.SeriesOpti
 }
 
 /** A bin series' points, a null between bins more than 1.5 bins apart so the line breaks there. */
-function gapped<T extends { t: number }>(rows: T[], value: (r: T, i: number) => (number | null)[], unit: Bin = meanUnit.value): (number | null)[][] {
+function gapped<T extends { t: number }>(rows: T[], value: (r: T, i: number) => (number | null)[], unit: Bin = apiBin.value): (number | null)[][] {
   const gap = 1.5 * APPROX_MS[unit]
   const out: (number | null)[][] = []
   rows.forEach((r, i) => {
@@ -695,7 +691,7 @@ function meanSeries(v: string, i: number): echarts.SeriesOption[] {
   const span = gapped(rows, r => [r.t, r.lo == null || r.hi == null ? null : (show(v, r.hi) ?? 0) - (show(v, r.lo) ?? 0)])
   const mean = gapped(rows, (r, k) => [r.t, show(v, r.mean), k])
   // A bin with no neighbour has no band to stretch: its range draws as a bar.
-  const near = 1.5 * APPROX_MS[meanUnit.value]
+  const near = 1.5 * APPROX_MS[apiBin.value]
   const lone = rows.filter((r, k) => r.lo != null && r.hi != null
     && !(k > 0 && r.t - rows[k - 1]!.t <= near) && !(k < rows.length - 1 && rows[k + 1]!.t - r.t <= near))
   return [
@@ -869,7 +865,7 @@ function renderOne(i: number) {
         }
         if (view.value === 'mean') {
           const r = meanBins.value[i]![value[2]!]!
-          return `${head}${timeFmt(r.t, meanUnit.value)} · mean of ${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
+          return `${head}${timeFmt(r.t, apiBin.value)} · mean of ${r.platforms} platform${r.platforms === 1 ? '' : 's'}<br/>`
             + `${name}: ${fmt(v, show(v, r.mean))}`
             + (r.lo != null && r.hi != null ? `<br/><span style="opacity:.7">10–90% of ${r.n!.toLocaleString('en-CA')} value${r.n === 1 ? '' : 's'}: ${fmt(v, show(v, r.lo), { unit: false })} – ${fmt(v, show(v, r.hi))}</span>` : '')
         }
@@ -1049,7 +1045,7 @@ csvExport.register((): CsvDataset[] => {
           return { time: csvTimestamp(r.t), mean: show(v, r.mean), lo: r.lo == null ? null : show(v, r.lo), hi: r.hi == null ? null : show(v, r.hi), n: r.n, platforms: r.platforms,
             model: m != null ? show(v, m) : null }
         }),
-        meta: [...meta, ['bin', BIN_LABEL[meanUnit.value]], ['time', `start of each ${meanUnit.value} (UTC)`], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one'], ['p10/p90', 'percentiles of every raw value in the bin, pooled across platforms']],
+        meta: [...meta, ['bin', BIN_LABEL[apiBin.value]], ['time', `start of each ${apiBin.value} (UTC)`], ['averaging', 'each platform once per bin; all casts of a kind in a bin count as one'], ['p10/p90', 'percentiles of every raw value in the bin, pooled across platforms']],
       },
       ...model,
     ]
