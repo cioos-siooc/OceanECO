@@ -48,6 +48,9 @@
       <main class="admin__main">
         <AdminOverview v-if="view === 'overview'" @go="go" />
         <AdminSensors v-else-if="view === 'sensors'" :initial-filter="sensorFilter" />
+        <AdminObservations v-else-if="view === 'gliders'" kind="glider" />
+        <AdminObservations v-else-if="view === 'argo'" kind="argo" />
+        <AdminObservations v-else-if="view === 'casts'" kind="cast_mission" />
         <AdminModel v-else-if="view === 'model'" />
         <AdminJobs v-else-if="view === 'jobs'" />
         <AdminStorage v-else-if="view === 'storage'" />
@@ -98,7 +101,7 @@ useHead({ title: 'OceanECO admin' })
 const { state, unlocked, unlockLeft, init, unlock, lock, apply, discard, unstage, signInUrl, signOutUrl } = useAdmin()
 const toast = useToast()
 
-type View = 'overview' | 'sensors' | 'model' | 'jobs' | 'storage' | 'app' | 'audit'
+type View = 'overview' | 'sensors' | 'gliders' | 'argo' | 'casts' | 'model' | 'jobs' | 'storage' | 'app' | 'audit'
 const route = useRoute()
 const router = useRouter()
 const view = ref<View>((route.hash.slice(1) as View) || 'overview')
@@ -113,6 +116,9 @@ function go(id: View, filter?: string) {
 const views = computed(() => [
   { id: 'overview' as const, label: 'Overview', count: '' },
   { id: 'sensors' as const, label: 'Sensors', count: state.sensors.filter(s => s.active).length },
+  { id: 'gliders' as const, label: 'Gliders', count: state.observations.glider.filter(o => !o.hidden).length },
+  { id: 'argo' as const, label: 'Argo floats', count: state.observations.argo.filter(o => !o.hidden).length },
+  { id: 'casts' as const, label: 'Ship casts', count: state.observations.cast_mission.filter(o => !o.hidden).length },
   { id: 'model' as const, label: 'Model runs', count: '' },
   { id: 'jobs' as const, label: 'Scheduled jobs', count: '' },
   { id: 'storage' as const, label: 'Storage', count: '' },

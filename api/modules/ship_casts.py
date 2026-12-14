@@ -19,6 +19,7 @@ from typing import Optional
 from cachetools import TTLCache, cached
 
 from modules.clickhouse_helpers import get_ch_client
+from modules.hidden import visible_sql
 from modules.extractTimeseries import ALLOWED_VARIABLES, SOURCES, OutsideDomainError
 from modules.extract_profile import extract_profile
 from shared.variable_config import load_variable_config
@@ -58,13 +59,17 @@ def _parse_day(value: str, name: str) -> datetime:
         raise ValueError(f"Invalid {name} {value!r}: expected an ISO date") from exc
 
 
+# Casts are hidden a whole mission (cruise) at a time.
+VISIBLE_CASTS = visible_sql("cast_mission", "mission_id")
+
+
 @cached(TTLCache(maxsize=1, ttl=300))
 def cast_years() -> list[dict]:
     """Cast counts per year and kind, oldest first."""
     client = get_ch_client()
     try:
         rows = client.query(
-            "SELECT toYear(time) AS y, kind, count() FROM ship_casts FINAL GROUP BY y, kind ORDER BY y"
+            f"SELECT toYear(time) AS y, kind, count() FROM ship_casts FINAL WHERE {VISIBLE_CASTS} GROUP BY y, kind ORDER BY y"
         ).result_rows
     finally:
         client.close()
@@ -126,6 +131,7 @@ def list_casts(from_date: Optional[str] = None, to_date: Optional[str] = None,
     """Casts matching the observation-period filter, latest first, for the map.
     Past MAX_CASTS the latest are kept and `total` says how many matched."""
     where, params = cast_filter_sql(from_date, to_date, months, doy, half_days)
+    where = f"{where} AND {VISIBLE_CASTS}"
     client = get_ch_client()
     try:
         rows = client.query(

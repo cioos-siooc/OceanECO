@@ -15,7 +15,9 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   app controls (a notice banner and switches for gliders, Argo floats, casts, the Area tab and a maintenance mode that pauses CSV
   downloads). Read-only until unlocked; API under `/manage` (`api/modules/admin.py`), public switches at `GET /settings`
   Covers both models (LiveOcean's tables and which forecast run holds each day) and every scheduled job (sensors,
-  gliders, ONC casts, SSC, LiveOcean, backup); LiveOcean, Argo and grid tables can't be dropped from Storage
+  gliders, ONC casts, SSC, LiveOcean, backup); LiveOcean, Argo and grid tables can't be dropped from Storage.
+  Gliders, Argo floats and Ship casts sections list every deployment, float and cast mission, and can hide one from
+  visitors (map, sensor list, Area tab; `admin_hidden`), with audit and undo
 - **Area tab named areas**: beside a drawn circle, a "Named area" menu picks one of ten inlets and sounds (Baynes,
   Desolation and Howe sounds, Saanich, Sechelt, Jervis, Okeover & Malaspina and Burrard inlets, Hood Canal, Strait of
   Georgia). Observations and the model mean are taken inside its outline, not its circle (`polygon` on `/obsArea` and

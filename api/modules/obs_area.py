@@ -49,7 +49,8 @@ from modules.extractTimeseries import (
     DAILY_TABLE_BY_SOURCE, DATA_TABLE_BY_SOURCE, GRID_TABLE_BY_SOURCE, SOURCES, _get_depth_levels,
 )
 from modules.gliders import argo_profiles_sql, is_argo
-from modules.ship_casts import _iso, cast_filter_sql, daylight_sql, variable_meta
+from modules.ship_casts import VISIBLE_CASTS, _iso, cast_filter_sql, daylight_sql, variable_meta
+from modules.hidden import visible_sql
 
 MAX_RADIUS_KM = 200
 MAX_POLYGON_VERTICES = 500
@@ -258,6 +259,7 @@ def _glider_rows(client, ids: list[str], base: dict, period: dict, diel: str, un
     gliders = [i for i in ids if not is_argo(i)]
     near = [r[0] for r in client.query(
         "SELECT deployment_id FROM glider_deployments FINAL WHERE deployment_id IN {ids:Array(String)} "
+        f"AND {visible_sql('glider', 'deployment_id')} "
         "AND lat_max >= {la0:Float64} AND lat_min <= {la1:Float64} AND lon_max >= {lo0:Float64} AND lon_min <= {lo1:Float64}",
         parameters={"ids": gliders, "la0": base["lat"] - dlat, "la1": base["lat"] + dlat,
                     "lo0": base["lon"] - dlon, "lo1": base["lon"] + dlon},
@@ -315,7 +317,7 @@ def _cast_bins(client, base: dict, period: dict, diel: str, unit: str):
     averaged per kind, time bin and depth band; rows as _sensor_rows'."""
     period_where, period_params = _period_sql("time", period)
     where = (f"{_circle_sql('latitude', 'longitude', base)} AND has(variables, {{v:String}}) AND {period_where}"
-             f"{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
+             f" AND {VISIBLE_CASTS}{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
     params = {**base, **period_params}
     rows = client.query(
         f"SELECT concat('casts-', ck), {_BIN_SQL[unit].format(t='ct')} AS b, "
@@ -339,7 +341,7 @@ def _cast_points(client, base: dict, period: dict, diel: str, band: list):
     range averaged; `band` as _sensor_rows', each value at its cast's time."""
     period_where, period_params = _period_sql("time", period)
     where = (f"{_circle_sql('latitude', 'longitude', base)} AND has(variables, {{v:String}}) AND {period_where}"
-             f"{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
+             f" AND {VISIBLE_CASTS}{_diel_sql(diel, 'time', 'latitude', 'longitude')}")
     params = {**base, **period_params}
     casts = client.query(
         "SELECT cast_id, kind, time, latitude, longitude, mission_id, "

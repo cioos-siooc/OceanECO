@@ -22,6 +22,24 @@ export interface AdminSensor {
   updated_at: string
 }
 
+/** A glider deployment, Argo float or cast mission (GET /manage/observations/{kind}). */
+export interface AdminObservation {
+  id: string
+  name: string
+  /** provider, Argo project, or the mission's datasets */
+  group: string
+  /** At sea / Recovered, Reporting / Inactive, or the mission's area */
+  detail: string
+  first: string
+  last: string
+  /** profiles, or casts */
+  count: number
+  hidden: boolean
+}
+
+export type HideKind = 'glider' | 'argo' | 'cast_mission'
+export const HIDE_KINDS: HideKind[] = ['glider', 'argo', 'cast_mission']
+
 export interface Settings {
   banner: { message: string, level: 'info' | 'warning', until: string | null }
   features: { gliders: boolean, argo: boolean, casts: boolean, area: boolean, maintenance: boolean }
@@ -32,6 +50,7 @@ export type Change =
   | { kind: 'sensor', id: string, field: SensorField, value: unknown, summary: string }
   | { kind: 'setting', key: keyof Settings, value: unknown, summary: string }
   | { kind: 'sensor_new', value: Record<string, unknown>, summary: string }
+  | { kind: 'hide', field: HideKind, id: string, value: boolean, summary: string }
 
 export type SensorField = 'active' | 'auto_harvest' | 'name' | 'organization' | 'depth' | 'note' | 'variables'
 
@@ -55,6 +74,7 @@ const state = reactive({
   unlockedUntil: 0,
   now: Date.now(),
   sensors: [] as AdminSensor[],
+  observations: { glider: [], argo: [], cast_mission: [] } as Record<HideKind, AdminObservation[]>,
   settings: null as Settings | null,
   pending: new Map<string, Change>(),
   applying: false,
@@ -74,6 +94,7 @@ export function errorText(e: any): string {
 function changeKey(c: Change): string {
   if (c.kind === 'sensor') return `sensor:${c.id}:${c.field}`
   if (c.kind === 'setting') return `setting:${c.key}`
+  if (c.kind === 'hide') return `hide:${c.field}:${c.id}`
   return `new:${(c.value as any)._key}`
 }
 
@@ -96,7 +117,7 @@ export function useAdmin() {
       state.prefect = me.prefect
       state.logoutPath = me.logoutPath
       state.unlockedUntil = me.unlockedFor ? Date.now() + me.unlockedFor * 1000 : 0
-      await Promise.all([loadSensors(), loadSettings()])
+      await Promise.all([loadSensors(), loadSettings(), loadObservations()])
       state.status = 'ready'
     } catch (e: any) {
       const code = e?.response?.status
@@ -108,6 +129,11 @@ export function useAdmin() {
 
   async function loadSensors() {
     state.sensors = (await api.get('/sensors')).data
+  }
+
+  async function loadObservations() {
+    const lists = await Promise.all(HIDE_KINDS.map(k => api.get(`/observations/${k}`).then(r => r.data)))
+    HIDE_KINDS.forEach((k, i) => { state.observations[k] = lists[i] })
   }
 
   async function loadSettings() {
@@ -139,6 +165,9 @@ export function useAdmin() {
     if (c.kind === 'sensor') {
       const s = state.sensors.find(x => x.id === c.id)
       if (s && JSON.stringify(s[c.field]) === JSON.stringify(c.value)) { state.pending.delete(key); return }
+    } else if (c.kind === 'hide') {
+      const o = state.observations[c.field].find(x => x.id === c.id)
+      if (o && o.hidden === c.value) { state.pending.delete(key); return }
     } else if (c.kind === 'setting' && state.settings
       && JSON.stringify(state.settings[c.key]) === JSON.stringify(c.value)) {
       state.pending.delete(key); return
@@ -157,6 +186,12 @@ export function useAdmin() {
 
   function isStaged(s: AdminSensor, field: SensorField) {
     return state.pending.has(`sensor:${s.id}:${field}`)
+  }
+
+  /** Whether an item will be hidden once staged changes apply. */
+  function hiddenValue(kind: HideKind, o: AdminObservation): boolean {
+    const c = state.pending.get(`hide:${kind}:${o.id}`)
+    return c ? c.value as boolean : o.hidden
   }
 
   function settingValue<K extends keyof Settings>(key: K): Settings[K] | undefined {
@@ -179,7 +214,7 @@ export function useAdmin() {
       toast.add({ title: 'Apply stopped', description: `${errorText(e)}. Changes before the failing one were applied; reload to see them.`, color: 'error' })
     } finally {
       state.applying = false
-      await Promise.all([loadSensors(), loadSettings()]).catch(() => {})
+      await Promise.all([loadSensors(), loadSettings(), loadObservations()]).catch(() => {})
       state.revision++
     }
   }
@@ -190,7 +225,7 @@ export function useAdmin() {
       await fn(api)
       if (unlocked.value) state.unlockedUntil = Math.max(state.unlockedUntil, Date.now() + UNLOCK_MS)
       toast.add({ title: label, color: 'success' })
-      if (reload) await Promise.all([loadSensors(), loadSettings()])
+      if (reload) await Promise.all([loadSensors(), loadSettings(), loadObservations()])
       state.revision++
       return true
     } catch (e) {
@@ -217,7 +252,7 @@ export function useAdmin() {
   return {
     state, api, unlocked, unlockLeft,
     init, loadSensors, loadSettings, signInUrl, signOutUrl, unlock, lock,
-    stage, unstage, discard, apply, act, sensorValue, isStaged, settingValue,
+    stage, unstage, discard, apply, act, sensorValue, isStaged, settingValue, hiddenValue,
     lastValue, freshness,
   }
 }

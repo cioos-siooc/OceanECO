@@ -20,7 +20,7 @@
           <td>{{ a.summary }}</td>
           <td class="oe-num text-muted diff" :title="`${show(a.before)} → ${show(a.after)}`">{{ show(a.before) }} → {{ show(a.after) }}</td>
           <td>
-            <UButton v-if="a.kind === 'sensor' || a.kind === 'setting'" size="xs" variant="ghost" :disabled="!unlocked" @click="undo(a)">Undo</UButton>
+            <UButton v-if="['sensor', 'setting', 'hide'].includes(a.kind)" size="xs" variant="ghost" :disabled="!unlocked" @click="undo(a)">Undo</UButton>
           </td>
         </tr>
         <tr v-if="!rows.length && !loading"><td colspan="6" class="text-muted">Nothing yet.</td></tr>

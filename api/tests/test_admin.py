@@ -73,3 +73,17 @@ def test_locked_writes_refused():
     admin.unlock("a@b")
     assert admin.unlocked_email("a@b") == "a@b"
     admin.lock("a@b")
+
+
+def test_hide_change_validated_before_any_write():
+    # client=None: a bad change must be refused before ClickHouse is touched.
+    for field, item, value in (("sensor", "x", True), ("glider", "", True), ("argo", "4902550", "yes")):
+        with pytest.raises(HTTPException):
+            admin._apply_one(None, "a@b", admin.Change(kind="hide", field=field, id=item, value=value))
+
+
+def test_visible_sql_only_for_known_kinds():
+    from modules.hidden import visible_sql
+    assert "kind = 'glider'" in visible_sql("glider", "deployment_id")
+    with pytest.raises(AssertionError):
+        visible_sql("sensor", "id")

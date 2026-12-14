@@ -31,6 +31,7 @@ import numpy as np
 from cachetools import TTLCache, cached
 
 from modules.clickhouse_helpers import get_ch_client
+from modules.hidden import visible_sql
 
 # A long mission runs to ~3500 profiles x ~1000 one-metre bins: millions of
 # cells, tens of MB as JSON. Averaged down to this, a section stays under ~1 MB
@@ -125,12 +126,12 @@ def _simplify(points: list[tuple], tol: float, max_gap_s: float | None = None) -
 @cached(TTLCache(maxsize=1, ttl=300))
 def list_gliders() -> list[dict]:
     client = get_ch_client()
-    deployments = client.query("""
+    deployments = client.query(f"""
         SELECT deployment_id, glider, platform_type, summary, station,
                start_time, end_time, lat_min, lat_max, lon_min, lon_max,
                profiles, file_url, variant, active, provider
         FROM glider_deployments FINAL
-        WHERE profiles > 0
+        WHERE profiles > 0 AND {visible_sql('glider', 'deployment_id')}
         ORDER BY start_time DESC
     """).result_rows
 
@@ -199,12 +200,13 @@ def list_argo() -> list[dict]:
     """Every Argo float in `list_gliders()`' shape, its track one fix per profile."""
     client = get_ch_client()
     try:
-        rows = client.query("""
+        rows = client.query(f"""
             SELECT platform, any(platform_type), any(project), any(pi), min(time), max(time),
                    min(latitude), max(latitude), min(longitude), max(longitude), count(),
                    groupUniqArrayArray(variables),
                    arraySort(x -> x.3, groupArray((longitude, latitude, toUnixTimestamp(time))))
             FROM argo_profiles FINAL
+            WHERE {visible_sql('argo', 'platform')}
             GROUP BY platform
             ORDER BY max(time) DESC
         """).result_rows

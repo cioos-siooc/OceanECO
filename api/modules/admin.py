@@ -35,6 +35,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from modules import response_cache
+from modules.hidden import HIDE_KINDS
 from modules.clickhouse_helpers import get_ch_client
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,14 @@ _DDL = [
         after     String,
         summary   String
     ) ENGINE = MergeTree ORDER BY at""",
+    # Read by the public /gliders, /argo and /casts queries (modules/hidden.py), so created at startup.
+    """CREATE TABLE IF NOT EXISTS admin_hidden (
+        kind       LowCardinality(String),
+        item_id    String,
+        hidden     UInt8,
+        updated_at DateTime64(3) DEFAULT now64(3),
+        updated_by String
+    ) ENGINE = ReplacingMergeTree(updated_at) ORDER BY (kind, item_id)""",
 ]
 
 _schema_ready = False
@@ -361,9 +370,9 @@ def _decode_field(field: str, stored: Any) -> Any:
 # ── Apply staged changes ──────────────────────────────────────────────────────
 
 class Change(BaseModel):
-    kind: Literal["sensor", "setting", "sensor_new"]
-    id: Optional[str] = None          # sensor id
-    field: Optional[str] = None       # sensor field
+    kind: Literal["sensor", "setting", "sensor_new", "hide"]
+    id: Optional[str] = None          # sensor id, or a hidden item's id
+    field: Optional[str] = None       # sensor field, or a hidden item's kind (HIDE_KINDS)
     key: Optional[str] = None         # setting key
     value: Any = None
     summary: str = ""
@@ -390,6 +399,15 @@ def _apply_one(client, email: str, ch: Change) -> None:
         client.insert("admin_settings", [[ch.key, json.dumps(value), email]],
                       column_names=["key", "value", "updated_by"])
         _audit(client, email, "setting", ch.key, ch.key, ch.key, before, value, ch.summary or f"{ch.key} changed")
+    elif ch.kind == "hide":
+        if ch.field not in HIDE_KINDS or not ch.id or not isinstance(ch.value, bool):
+            raise HTTPException(400, "Hide needs a kind among " + ", ".join(HIDE_KINDS) + ", an id and on/off")
+        label = _observation_label(client, ch.field, ch.id)
+        before = ch.id in _hidden_ids(client, ch.field)
+        client.insert("admin_hidden", [[ch.field, ch.id, int(ch.value), email]],
+                      column_names=["kind", "item_id", "hidden", "updated_by"])
+        _audit(client, email, "hide", ch.id, label, ch.field, before, ch.value,
+               ch.summary or f"{'Hid' if ch.value else 'Showed'} {HIDE_KINDS[ch.field].lower()} {label}")
     else:
         row = _new_sensor_row(client, ch.value)
         _write_sensor(client, row)
@@ -408,8 +426,10 @@ async def apply(req: ApplyRequest, email: str = Depends(unlocked_email)):
         for ch in req.changes:
             _apply_one(client, email, ch)
     # Validation errors stop at the change that failed; earlier ones are already written and audited.
-    await run_in_threadpool(_run)
-    response_cache.invalidate_all()
+    try:
+        await run_in_threadpool(_run)
+    finally:
+        _invalidate_public_lists()
     _unlocked_until[email] = time.time() + UNLOCK_SECONDS
     return {"applied": len(req.changes), "unlockedFor": UNLOCK_SECONDS}
 
@@ -423,14 +443,69 @@ async def undo(audit_id: str, email: str = Depends(unlocked_email)):
         if not rows:
             raise HTTPException(404, "No such audit entry")
         a = rows[0]
-        if a["kind"] not in ("sensor", "setting"):
-            raise HTTPException(400, "Only sensor and setting changes can be undone")
+        if a["kind"] not in ("sensor", "setting", "hide"):
+            raise HTTPException(400, "Only sensor, setting and hide changes can be undone")
         ch = Change(kind=a["kind"], id=a["target"], field=a["field"], key=a["target"],
                     value=json.loads(a["before"]), summary=f"Undo: {a['summary']}")
         _apply_one(client, email, ch)
     await run_in_threadpool(_run)
-    response_cache.invalidate_all()
+    _invalidate_public_lists()
     return {"ok": True}
+
+
+def _invalidate_public_lists() -> None:
+    """Drop every cached public response, plus the 5-minute caches of the lists a hide filters."""
+    from modules import gliders, ship_casts
+    response_cache.invalidate_all()
+    for fn in (gliders.list_gliders, gliders.list_argo, ship_casts.cast_years):
+        fn.cache_clear()
+
+
+# ── Gliders, Argo floats and cast missions ───────────────────────────────────
+
+def _hidden_ids(client, kind: str) -> set[str]:
+    return {r[0] for r in client.query("SELECT item_id FROM admin_hidden FINAL WHERE kind = {k:String} AND hidden",
+                                       parameters={"k": kind}).result_rows}
+
+
+# Per kind: (id, name, group, detail, first, last, count) for every item, newest first.
+_OBSERVATION_SQL = {
+    "glider": "SELECT deployment_id, deployment_id, provider, if(active, 'At sea', 'Recovered'), start_time, end_time, profiles "
+              "FROM glider_deployments FINAL WHERE profiles > 0 ORDER BY end_time DESC",
+    "argo": "SELECT platform, concat('Float ', platform), any(project), "
+            "if(max(time) > now() - INTERVAL {live:UInt32} DAY, 'Reporting', 'Inactive'), min(time), max(time), count() "
+            "FROM argo_profiles FINAL GROUP BY platform ORDER BY max(time) DESC",
+    "cast_mission": "SELECT mission_id, mission_id, arrayStringConcat(arraySort(groupUniqArray(dataset)), ', '), "
+                    "any(geographic_area), min(time), max(time), count() "
+                    "FROM ship_casts FINAL GROUP BY mission_id ORDER BY max(time) DESC",
+}
+
+
+@router.get("/observations/{kind}")
+async def list_observations(kind: str, email: str = Depends(admin_email)):
+    """Every glider deployment, Argo float or cast mission, hidden ones included."""
+    if kind not in HIDE_KINDS:
+        raise HTTPException(404, f"Kind must be one of {', '.join(HIDE_KINDS)}")
+
+    def _q():
+        from modules.gliders import ARGO_LIVE_DAYS
+        client = _client()
+        hidden = _hidden_ids(client, kind)
+        rows = client.query(_OBSERVATION_SQL[kind], parameters={"live": ARGO_LIVE_DAYS}).result_rows
+        return [{"id": str(i), "name": n, "group": g, "detail": d, "first": t0.isoformat() + "Z",
+                 "last": t1.isoformat() + "Z", "count": int(c), "hidden": str(i) in hidden}
+                for i, n, g, d, t0, t1, c in rows]
+    return await run_in_threadpool(_q)
+
+
+def _observation_label(client, kind: str, item_id: str) -> str:
+    """The item's name for the audit log; 404 when there's no such item."""
+    table, column = {"glider": ("glider_deployments", "deployment_id"), "argo": ("argo_profiles", "platform"),
+                     "cast_mission": ("ship_casts", "mission_id")}[kind]
+    if not client.query(f"SELECT count() FROM {table} WHERE {column} = {{id:String}}",
+                        parameters={"id": item_id}).first_row[0]:
+        raise HTTPException(404, f"No {HIDE_KINDS[kind].lower()} {item_id!r}")
+    return f"Float {item_id}" if kind == "argo" else item_id
 
 
 # ── Add sensor ────────────────────────────────────────────────────────────────
