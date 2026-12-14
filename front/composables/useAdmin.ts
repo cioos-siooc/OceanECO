@@ -24,7 +24,7 @@ export interface AdminSensor {
 
 export interface Settings {
   banner: { message: string, level: 'info' | 'warning', until: string | null }
-  features: { gliders: boolean, casts: boolean, area: boolean, maintenance: boolean }
+  features: { gliders: boolean, argo: boolean, casts: boolean, area: boolean, maintenance: boolean }
   freshness: { live_hours: number, lagging_days: number, stale_days: number }
 }
 
@@ -37,7 +37,7 @@ export type SensorField = 'active' | 'auto_harvest' | 'name' | 'organization' | 
 
 export type Freshness = 'live' | 'lag' | 'stale' | 'silent' | 'none'
 export const FRESHNESS: Record<Freshness, { label: string, color: string }> = {
-  live: { label: 'Live', color: 'var(--oe-live)' },
+  live: { label: 'Live', color: 'var(--ui-success)' },
   lag: { label: 'Lagging', color: '#d6c25f' },
   stale: { label: 'Stale', color: 'var(--oe-model)' },
   silent: { label: 'Silent', color: '#d16a5c' },

@@ -29,9 +29,9 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         const map = getMap();
         await loadAppSettings();
         const [gliders, argo] = await Promise.allSettled([
-            // The admin dashboard's gliders switch hides gliders only, not Argo floats.
+            // The admin dashboard switches gliders and Argo floats separately.
             mainStore.features.gliders ? axios.get<Omit<GliderDeployment, 'kind'>[]>(`${apiBaseUrl}/gliders`) : Promise.resolve({ data: [] }),
-            axios.get<GliderDeployment[]>(`${apiBaseUrl}/argo`),
+            mainStore.features.argo ? axios.get<GliderDeployment[]>(`${apiBaseUrl}/argo`) : Promise.resolve({ data: [] }),
         ]);
         if (gliders.status === 'rejected') console.warn('gliders failed:', gliders.reason);
         if (argo.status === 'rejected') console.warn('argo failed:', argo.reason);

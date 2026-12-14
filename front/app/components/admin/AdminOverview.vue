@@ -30,7 +30,7 @@
       </div>
       <div class="adm-panel adm-stat">
         <span class="k">Reporting within the live threshold</span>
-        <span class="v" style="color: var(--oe-live)">{{ counts.live }}</span>
+        <span class="v" style="color: var(--ui-success)">{{ counts.live }}</span>
         <span class="n">{{ visible.length ? Math.round(counts.live / visible.length * 100) : 0 }}% of the sensors on the map</span>
       </div>
       <div class="adm-panel adm-stat">

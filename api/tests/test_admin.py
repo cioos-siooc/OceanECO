@@ -34,8 +34,10 @@ def test_sensor_fields():
 
 
 def test_only_unused_tables_droppable():
-    assert admin._table_group("LiveOcean_4h") == "unused"
-    for t in ("sensors", "sensor_timeseries", "SalishSeaCast_daily", "admin_audit", "glider_profiles"):
+    assert admin._table_group("rebuild_log") == "unused"
+    for t in ("sensors", "sensor_timeseries", "SalishSeaCast_daily", "admin_audit", "glider_profiles",
+              "LiveOcean_4h", "LiveOcean_daily", "LiveOcean_days", "grid_LO", "argo_profiles", "argo_profile_values",
+              "ship_casts"):
         assert admin._table_group(t) != "unused"
 
 

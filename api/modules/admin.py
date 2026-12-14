@@ -56,12 +56,16 @@ UNLOCK_SECONDS = 15 * 60
 JOBS = {
     "OceanECO-sensors-ERDDAP": ("oceaneco-sensors-erddap", "Hakai, UW and IOS sensors → sensor_timeseries", True),
     "OceanECO-sensors-ONC": ("oceaneco-sensors-onc", "ONC sensors → sensor_timeseries", True),
+    "OceanECO-gliders": ("oceaneco-gliders", "C-PROOF and IOOS Glider DAC gliders → glider_deployments, glider_profiles", True),
+    "OceanECO-ONC-casts": ("oceaneco-onc-casts", "ONC Community Fishers casts → ship_casts, ship_cast_values", True),
     "OceanECO-SSC": ("oceaneco-ssc-pipeline", "SalishSeaCast: download → compute → image → ingest → sync", False),
+    "OceanECO-LO": ("oceaneco-lo-pipeline", "LiveOcean: check → download → ingest → image → sync", False),
+    "OceanECO-backup": ("oceaneco-backup", "Nightly FREEZE + rsync of every table and the SSC tiles to the backup host", False),
 }
 
 SETTINGS_DEFAULTS: dict[str, Any] = {
     "banner": {"message": "", "level": "info", "until": None},
-    "features": {"gliders": True, "casts": True, "area": True, "maintenance": False},
+    "features": {"gliders": True, "argo": True, "casts": True, "area": True, "maintenance": False},
     "freshness": {"live_hours": 24, "lagging_days": 7, "stale_days": 90},
 }
 
@@ -626,7 +630,7 @@ class JobAction(BaseModel):
 @router.post("/jobs/{name}")
 async def job_action(name: str, req: JobAction, email: str = Depends(unlocked_email)):
     if name in JOBS and not JOBS[name][2]:
-        raise HTTPException(400, f"{name} is shown here but run from PROCESS")
+        raise HTTPException(400, f"{name} is shown here but controlled from its own scheduler")
 
     def _run():
         d = _deployment(name)
@@ -664,31 +668,40 @@ async def harvest_now(sensor_id: str, email: str = Depends(unlocked_email)):
 
 @router.get("/model")
 async def model_status(email: str = Depends(admin_email)):
-    """What this API has: data bounds from part metadata (instant), sync history from the sync logs."""
+    """What this API has: data bounds from part metadata (instant), sync history from the sync logs.
+    LiveOcean has no sync log: LiveOcean_days says which forecast run each valid day came from."""
     def _run():
         client = _client()
         bounds = {}
+        # min/max_time for a toDate(time) partition key, min/max_date for a Date one.
         for table, lo, hi in (("SalishSeaCast_hourly", "min_time", "max_time"),
-                              ("SalishSeaCast_daily", "min_date", "max_date")):
+                              ("SalishSeaCast_daily", "min_date", "max_date"),
+                              ("LiveOcean_4h", "min_time", "max_time"),
+                              ("LiveOcean_daily", "min_date", "max_date")):
             r = client.query(f"SELECT min({lo}), max({hi}), sum(rows) FROM system.parts "
                              "WHERE database = currentDatabase() AND table = {t:String} AND active",
                              parameters={"t": table}).result_rows[0]
             bounds[table] = {"first": r[0].isoformat() if r[2] else None,
                              "last": r[1].isoformat() if r[2] else None, "rows": r[2]}
+        lo_days = []
+        if client.command("EXISTS TABLE LiveOcean_days"):
+            lo_days = [{"day": d.isoformat(), "run_date": rd.isoformat(), "updated_at": u.isoformat() + "Z"}
+                       for d, rd, u in client.query(
+                           "SELECT day, run_date, updated_at FROM LiveOcean_days FINAL ORDER BY day DESC LIMIT 120").result_rows]
         logs = {}
         for table in ("SalishSeaCast_sync_log", "SalishSeaCast_daily_sync_log"):
             rows = client.query(f"SELECT date, status, updated_at FROM {table} FINAL ORDER BY date DESC LIMIT 120").result_rows
             logs[table] = [{"date": d.isoformat(), "status": s, "updated_at": u.isoformat() + "Z"} for d, s, u in rows]
-        return {"bounds": bounds, "sync": logs}
+        return {"bounds": bounds, "sync": logs, "liveocean_days": lo_days}
     return await run_in_threadpool(_run)
 
 
 # ── Storage and caches ────────────────────────────────────────────────────────
 
 def _table_group(name: str) -> str:
-    if name.startswith("SalishSeaCast_") or name == "grid_SSC":
+    if name.startswith(("SalishSeaCast_", "LiveOcean_", "grid_")):
         return "model"
-    if name.startswith(("sensor", "glider_", "ship_cast")):
+    if name.startswith(("sensor", "glider_", "ship_cast", "argo_")):
         return "observations"
     if name.startswith("admin_"):
         return "admin"

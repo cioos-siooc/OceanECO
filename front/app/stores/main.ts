@@ -330,7 +330,7 @@ function createInitialState() {
         // Admin dashboard settings (`GET /settings`, composables/useAppSettings.ts):
         // a notice banner and feature switches. Defaults keep everything on.
         appBanner: null as { message: string, level: 'info' | 'warning', until: string | null } | null,
-        features: { gliders: true, casts: true, area: true, maintenance: false },
+        features: { gliders: true, argo: true, casts: true, area: true, maintenance: false },
 
         // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,

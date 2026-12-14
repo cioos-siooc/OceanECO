@@ -58,8 +58,9 @@ const toast = useToast()
 
 type FeatureKey = keyof Settings['features']
 const FEATURES: Array<{ key: FeatureKey, label: string, detail: string }> = [
-  { key: 'gliders', label: 'Gliders', detail: 'Glider tracks on the map and the Gliders tab in the sensor list.' },
-  { key: 'casts', label: 'Ship casts', detail: 'IOS CTD and bottle casts as a map layer and list footer.' },
+  { key: 'gliders', label: 'Gliders', detail: 'C-PROOF and IOOS Glider DAC tracks on the map and the Gliders tab in the sensor list.' },
+  { key: 'argo', label: 'Argo floats', detail: 'Argo float tracks on the map and the Argo tab in the sensor list.' },
+  { key: 'casts', label: 'Ship casts', detail: 'IOS and ONC Community Fishers CTD and bottle casts: the map layer and the Casts tab.' },
   { key: 'area', label: 'Area tab', detail: '4D observation box under a drawn circle.' },
   { key: 'maintenance', label: 'Maintenance mode', detail: 'Pauses every CSV download. Pair it with a banner saying why.' },
 ]

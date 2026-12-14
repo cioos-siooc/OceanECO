@@ -32,7 +32,9 @@
                 {{ j.paused ? 'Resume' : 'Pause' }}
               </UButton>
             </template>
-            <UBadge v-else variant="outline" color="neutral" title="Run and paused from PROCESS">view only</UBadge>
+            <UTooltip v-else text="Run and paused from its own scheduler, not from here">
+              <UBadge variant="outline" color="neutral">view only</UBadge>
+            </UTooltip>
             <UButton size="xs" variant="ghost" :href="j.url" target="_blank" trailing-icon="i-mdi-open-in-new">Prefect</UButton>
           </div>
         </div>
@@ -69,7 +71,7 @@ async function run(name: string, action: 'run' | 'pause' | 'resume') {
 }
 
 function stateColor(s: string) {
-  return s === 'COMPLETED' ? 'var(--oe-live)' : s === 'RUNNING' || s === 'PENDING' ? 'var(--oe-sensor)'
+  return s === 'COMPLETED' ? 'var(--ui-success)' : s === 'RUNNING' || s === 'PENDING' ? 'var(--oe-sensor)'
     : s === 'FAILED' || s === 'CRASHED' ? '#d16a5c' : 'var(--ui-text-dimmed)'
 }
 
