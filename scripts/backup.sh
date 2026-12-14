@@ -9,6 +9,8 @@
 #   environment come from ENV_FILE (default .env.prod.api) and queries go through
 #   `docker compose exec`. Needs BACKUP_DEST (user@host:/path) and BACKUP_SSH (ssh command,
 #   e.g. "ssh -p 22 -i /path/key").
+#   BACKUP_TABLES=a,b: only these tables and no images, e.g. dev → staging export (load there
+#   with scripts/restore_backup.sh). Give it its own BACKUP_DEST: schema/ is synced with --delete.
 #
 # Layout on the destination:
 #   ch/<table>/<part>/   active parts     schema/<table>.sql   CREATE TABLE
@@ -56,7 +58,9 @@ else
            clickhouse-client -q "$1" ${2:+--format "$2"}; }
 fi
 # Not `mapfile < <(ch …)`: a failed query there would back up zero tables and report success.
-LIST=$(ch "SELECT name FROM system.tables WHERE database='default' AND engine LIKE '%MergeTree'")
+ONLY=$(val BACKUP_TABLES)
+[[ $ONLY =~ ^[A-Za-z0-9_,]*$ ]] || { echo "BACKUP_TABLES: table names and commas only" >&2; exit 1; }
+LIST=$(ch "SELECT name FROM system.tables WHERE database='default' AND engine LIKE '%MergeTree'${ONLY:+ AND has(splitByChar(',', '$ONLY'), name)}")
 [ -n "$LIST" ] || { echo "no MergeTree tables in default" >&2; exit 1; }
 mapfile -t TABLES <<< "$LIST"
 
@@ -84,5 +88,5 @@ for t in "${TABLES[@]}"; do
 done
 
 # Same relative path as on B (e.g. images/SSC), so --delete can't touch anything beside it.
-"${RS[@]}" "$IMG_HOST/" "$DEST/${IMG#/opt/data/}/"
+[ -n "$ONLY" ] || "${RS[@]}" "$IMG_HOST/" "$DEST/${IMG#/opt/data/}/"
 echo "backup to $DEST done: ${#TABLES[@]} tables + images"

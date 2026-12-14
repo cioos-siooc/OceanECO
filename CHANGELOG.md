@@ -10,6 +10,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Backup restore and table export**: `scripts/restore_backup.sh` loads tables from a `scripts/backup.sh` copy into a db-ch (e.g. staging on the backup host), on later runs reloading only partitions whose parts changed; `BACKUP_TABLES=a,b` makes `backup.sh` send only those tables and no tiles (dev → staging export).
 - **Admin dashboard** at `/admin`, behind Cloudflare Access: sensor freshness and controls (on map, auto-harvest,
   harvest now, notes, add sensor, delete data), model run status, Prefect jobs, storage, an audit log with undo, and
   app controls (a notice banner and switches for gliders, Argo floats, casts, the Area tab and a maintenance mode that pauses CSV
