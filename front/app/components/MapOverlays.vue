@@ -148,11 +148,11 @@ const profileIcon = resolveComponent("IconsProfile");
 const dataLayerButtons = computed<ToolButton[]>(() => [
   { label: "Model layer", svg: fieldSvg(), on: showModelLayer.value, toggle: () => mainStore.setShowModelLayer(!showModelLayer.value) },
   { label: "Stations", svg: markerSvg("square", false), on: mainStore.showSensorLayer, toggle: () => mainStore.setShowSensorLayer(!mainStore.showSensorLayer) },
-  { label: "Gliders", svg: markerSvg("triangle", false), on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) },
+  ...(mainStore.features.gliders ? [{ label: "Gliders", svg: markerSvg("triangle", false), on: mainStore.showGliderLayer, toggle: () => mainStore.setShowGliderLayer(!mainStore.showGliderLayer) }] : []),
   ...(mainStore.gliders.some(g => g.kind === "argo")
     ? [{ label: "Argo floats", svg: markerSvg("capsule", false), on: mainStore.showArgoLayer, toggle: () => mainStore.setShowArgoLayer(!mainStore.showArgoLayer) }]
     : []),
-  ...(mainStore.castYears.length
+  ...(mainStore.features.casts && mainStore.castYears.length
     ? [{ label: "Ship casts", svg: castSvg("ctd"), on: mainStore.showCastLayer, toggle: () => mainStore.setShowCastLayer(!mainStore.showCastLayer) }]
     : []),
 ]);

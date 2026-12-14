@@ -8,6 +8,7 @@ import { watch } from 'vue';
 import { useMainStore, type ShipCast } from '~/stores/main';
 import { addCastLayer, setCastLayerVisibility, setSelectedCast } from './useCastLayer';
 import { isoDay, matchesTime } from '@/utils/obsFilter';
+import { loadAppSettings } from './useAppSettings';
 
 export function useCastMap(
     getMap: () => mapboxgl.Map | null,
@@ -20,6 +21,8 @@ export function useCastMap(
     // re-fetched whenever it changes. Day/night needs the sun at each cast, so it
     // is applied here rather than by the API.
     async function addCasts() {
+        await loadAppSettings();
+        if (!mainStore.features.casts) return;
         const r = await axios.get(`${apiBaseUrl}/casts/years`);
         mainStore.setCastYears(r.data);
         await loadCasts();
@@ -29,7 +32,7 @@ export function useCastMap(
     let _castsDetach: (() => void) | null = null;
     async function loadCasts() {
         const map = getMap();
-        if (!map) return;
+        if (!map || !mainStore.features.casts) return;
         const p = mainStore.obsResolved;
         const req = ++_castsRequest;
         const r = await axios.get(`${apiBaseUrl}/casts`, {

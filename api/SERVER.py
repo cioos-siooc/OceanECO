@@ -35,6 +35,7 @@ from modules.extract_image import generate_image
 from modules.ocean_analysis import lookup_grid_cells_for_polygon, lookup_nearest_grid_cell, query_region_timeseries
 from modules.sync_hourly import import_native_file, import_daily_native_file, SyncConflict, SyncError, SYNC_API_TOKEN
 from modules import response_cache, sync_liveocean
+from modules import admin as admin_module
 
 async def run_in_process(func, *args, **kwargs):
     loop = asyncio.get_running_loop()
@@ -118,6 +119,28 @@ app.add_middleware(
 
 # User-guide clips (front/app/pages/guide), kept off the frontend's git/Vercel deploy. Range requests work, so seeking does.
 app.mount("/videos", StaticFiles(directory=os.environ.get("GUIDE_VIDEO_DIR", "/opt/data/videos"), check_dir=False), name="videos")
+
+
+app.include_router(admin_module.router, prefix="/manage")
+
+
+@app.on_event("startup")
+def _admin_schema():
+    # /sensors reads the admin columns (note), so they must exist before the first visitor.
+    try:
+        admin_module._client().close()
+    except Exception:
+        logger.exception("Admin schema setup failed; retried on the first /manage call")
+
+
+@app.get("/settings")
+async def get_public_settings():
+    """Notice banner and feature switches set in the admin dashboard; read by every visitor's app at load."""
+    try:
+        return await run_in_threadpool(admin_module.public_settings)
+    except Exception:
+        logger.exception("get_public_settings failed")
+        return {"banner": None, "features": admin_module.SETTINGS_DEFAULTS["features"]}
 
 
 # Explicit PNG route that sets cache-control for compatibility with Mapbox and browsers
@@ -212,7 +235,7 @@ async def get_sensors():
                 s.id, s.name, s.latitude, s.longitude, s.depth,
                 s.device_config, s.variables, s.active,
                 ts.first_data_at, ts.latest_data_at, ts.depth_min, ts.depth_max,
-                s.source, s.organization
+                s.source, s.organization, s.note
             FROM sensors AS s FINAL
             LEFT JOIN (
                 SELECT sensor_id,
@@ -243,6 +266,7 @@ async def get_sensors():
                 "depth_max": float(row[11]) if row[11] is not None else None,
                 "source": json.loads(row[12]) if row[12] else {},
                 "organization": row[13] if row[13] else "",
+                "note": row[14] or "",
             })
         return sensors
 

@@ -230,17 +230,19 @@ def _upsert(ch_client, row: dict):
             int(row["active"]),
             datetime.now(tz=timezone.utc).replace(tzinfo=None),
             row.get("organization", ""),
+            int(row.get("auto_harvest", 1)),
+            row.get("note", ""),
         ]],
         column_names=["id", "name", "latitude", "longitude", "depth",
                       "variables", "device_config", "source", "active", "updated_at",
-                      "organization"],
+                      "organization", "auto_harvest", "note"],
     )
 
 
 def _get_sensor(ch_client, sensor_id: str) -> dict | None:
     rows = ch_client.query(
         f"SELECT id, name, latitude, longitude, depth, variables, "
-        f"device_config, source, active, organization "
+        f"device_config, source, active, organization, auto_harvest, note "
         f"FROM sensors FINAL WHERE id = '{sensor_id}'"
     ).result_rows
     if not rows:
@@ -257,6 +259,8 @@ def _get_sensor(ch_client, sensor_id: str) -> dict | None:
         "source": json.loads(r[7]) if r[7] else {},
         "active": int(r[8]),
         "organization": r[9] or "",
+        "auto_harvest": int(r[10]),
+        "note": r[11] or "",
     }
 
 
@@ -297,7 +301,9 @@ CREATE TABLE IF NOT EXISTS default.sensors
     source        String,
     active        UInt8,
     updated_at    DateTime DEFAULT now(),
-    organization  String DEFAULT ''
+    organization  String DEFAULT '',
+    auto_harvest  UInt8 DEFAULT 1,   -- admin dashboard: 0 = scheduled harvests skip it
+    note          String DEFAULT ''  -- admin dashboard: shown in the app
 )
 ENGINE = ReplacingMergeTree(updated_at)
 ORDER BY id;
@@ -669,6 +675,11 @@ def cmd_import(ch_client, args):
             "SELECT id, name FROM sensors FINAL"
         ).result_rows
     }
+    # Dashboard-only fields survive --overwrite; the catalog doesn't carry them.
+    dashboard_fields = {
+        row[0]: {"auto_harvest": row[1], "note": row[2]}
+        for row in ch_client.query("SELECT name, auto_harvest, note FROM sensors FINAL").result_rows
+    }
 
     added = skipped = failed = 0
     for entry in entries:
@@ -712,6 +723,7 @@ def cmd_import(ch_client, args):
             "source": source,
             "organization": entry.get("organization", ""),
             "active": 0 if entry.get("inactive") else 1,
+            **dashboard_fields.get(name, {}),
         }
         _upsert(ch_client, row)
         verb = "UPDATE" if (name in existing and args.overwrite) else "  ADD "

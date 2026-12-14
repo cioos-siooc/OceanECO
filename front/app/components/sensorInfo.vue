@@ -131,6 +131,7 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                                 </template>
                             </span>
                         </div>
+                        <p v-if="noteOf(sensor)" class="srow__note">{{ noteOf(sensor) }}</p>
                         <div class="srow__acts">
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-information-outline" @click="openInfoDialog(sensor)">Details</UButton>
                             <UButton size="xs" variant="outline" color="neutral" icon="i-mdi-chart-bar" @click="mainStore.setActiveBottomTab('comparison')">Compare with model</UButton>
@@ -495,6 +496,8 @@ function searchOtherKind() {
     query.value = q;
 }
 
+const noteOf = (s: Sensor) => s.note || (s.members ?? []).map(m => m.note).filter(Boolean).join(' · ');
+
 const kindLabel: Record<Kind, string> = { stations: 'Stations', gliders: 'Gliders', argo: 'Argo', casts: 'Casts' };
 const kindNoun = computed(() => (kind.value === 'argo' ? 'Argo floats' : kind.value));
 // What the live/hollow dots mean on each tab (sensorIsRealtime: 14 days; Argo `active`: 30 days).
@@ -505,7 +508,7 @@ const DOT_KEY: Partial<Record<Kind, [string, string]>> = {
 };
 const dotKey = computed(() => DOT_KEY[kind.value]);
 const kindItems = computed(() => (['stations', 'gliders', 'argo', 'casts'] as Kind[])
-    .filter(k => (k !== 'casts' || mainStore.castYears.length) && (k !== 'argo' || mainStore.gliders.some(g => g.kind === 'argo')))
+    .filter(k => (k !== 'casts' || mainStore.castYears.length) && (k !== 'gliders' || mainStore.features.gliders) && (k !== 'argo' || mainStore.gliders.some(g => g.kind === 'argo')))
     .map(k => ({
         value: k,
         // Name over count: four tabs don't fit one line each.
@@ -769,6 +772,12 @@ function openInfoDialog(sensor: typeof mainStore.sensors[number]) {
 
 .srow__kv > span:nth-child(odd) {
     color: var(--ui-text-muted);
+}
+
+.srow__note {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--ui-text-toned);
 }
 
 .srow__acts {

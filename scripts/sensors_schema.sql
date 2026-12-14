@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS default.sensors
     source        String,       -- JSON: {type: "ERDDAP"|"ONC", link: "..."}
     active        UInt8,
     updated_at    DateTime DEFAULT now(),
-    organization  String DEFAULT ''
+    organization  String DEFAULT '',
+    auto_harvest  UInt8 DEFAULT 1,   -- admin dashboard: 0 = scheduled harvests skip it
+    note          String DEFAULT ''  -- admin dashboard: shown in the app
 )
 ENGINE = ReplacingMergeTree(updated_at)
 ORDER BY id;

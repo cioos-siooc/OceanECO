@@ -33,7 +33,7 @@ const tabs = computed(() => [
   { value: 'area' as const, label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
   { value: 'analysis' as const, label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
   { value: 'comparison' as const, label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the selected observations' : 'Select a sensor, glider or Argo float first' },
-])
+].filter(t => t.value !== 'area' || mainStore.features.area))
 </script>
 
 <style scoped>

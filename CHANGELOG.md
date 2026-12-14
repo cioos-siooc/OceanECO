@@ -10,6 +10,10 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Admin dashboard** at `/admin`, behind Cloudflare Access: sensor freshness and controls (on map, auto-harvest,
+  harvest now, notes, add sensor, delete data), model run status, Prefect jobs, storage, an audit log with undo, and
+  app controls (a notice banner and switches for gliders, casts, the Area tab and a maintenance mode that pauses CSV
+  downloads). Read-only until unlocked; API under `/manage` (`api/modules/admin.py`), public switches at `GET /settings`
 - **Area tab named areas**: beside a drawn circle, a "Named area" menu picks one of ten inlets and sounds (Baynes,
   Desolation and Howe sounds, Saanich, Sechelt, Jervis, Okeover & Malaspina and Burrard inlets, Hood Canal, Strait of
   Georgia). Observations and the model mean are taken inside its outline, not its circle (`polygon` on `/obsArea` and

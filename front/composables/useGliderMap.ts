@@ -11,6 +11,7 @@ import { useMainStore, type GliderDeployment } from '~/stores/main';
 import { addGliderLayer, setGliderTracks, setGliderPins, setSelectedGlider, setHoveredGlider, setGliderRangeTrack, GLIDER_BASE_LAYER } from './useGliderLayer';
 import { setGliderCurtain, setGliderCurtainVisibility, setGliderSeafloor, setGliderSeafloorVisibility, CURTAIN_EXAGGERATION } from './useGliderCurtain';
 import { fetchSeafloorGrid } from './useSeafloorGrid';
+import { loadAppSettings } from './useAppSettings';
 import { fetchGliderSection, sectionInPeriod } from './useGliderSectionFetch';
 import { useFieldColorRamp } from './useFieldColorRamp';
 import { useVariableRegistry } from './useVariableRegistry';
@@ -26,8 +27,10 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     // Gliders and Argo floats share one layer; either list failing leaves the other.
     async function addGliders() {
         const map = getMap();
+        await loadAppSettings();
         const [gliders, argo] = await Promise.allSettled([
-            axios.get<Omit<GliderDeployment, 'kind'>[]>(`${apiBaseUrl}/gliders`),
+            // The admin dashboard's gliders switch hides gliders only, not Argo floats.
+            mainStore.features.gliders ? axios.get<Omit<GliderDeployment, 'kind'>[]>(`${apiBaseUrl}/gliders`) : Promise.resolve({ data: [] }),
             axios.get<GliderDeployment[]>(`${apiBaseUrl}/argo`),
         ]);
         if (gliders.status === 'rejected') console.warn('gliders failed:', gliders.reason);
