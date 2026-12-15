@@ -213,6 +213,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **3D seafloor beyond the glider tracks**: the ETOPO fill now covers both Argo regions (Gulf of Alaska, Beaufort, 164–116°W, 41–80°N), so float curtains there sit on a seafloor; tile URLs carry a version so browsers drop the old immutable-cached tiles.
 - **Area tab casts before 1970**: their times were binned into the wrong years (out to 2105)
 - **Area tab zoom** stays put when switching Points/Mean/Depth or the time bin (kept as times in the share-link view state); a "Whole span" button in the toolbar zooms back out
 - **Area tab with over ~5,000 ship casts in the circle** (e.g. an 85 km circle) failed with ClickHouse "Field value too long": the cast ids no longer travel as one query parameter

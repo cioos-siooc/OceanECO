@@ -24,7 +24,7 @@ scripts/seafloor_tiles.sh            # work dir defaults to data/bathymetry
 rsync -a --delete data/bathymetry/seafloor_tiles/ <host>:/home/cioos/OA_data/bathymetry/seafloor_tiles/
 ```
 
-Tiles are served with `immutable` caching. After replacing them, browsers keep old tiles until their cache expires, unless the path changes.
+Tiles are served with `immutable` caching. After replacing them, bump `TILES_VERSION` in `front/composables/useSeafloorGrid.ts`, or browsers keep the old tiles for a year.
 
 ## Steps
 
@@ -37,7 +37,7 @@ Tiles are served with `immutable` caching. After replacing them, browsers keep o
 | 5 | Download the ETOPO 2022 15″ subset (`FILL_W/E/S/N`) from NOAA CoastWatch ERDDAP | `etopo/ETOPO_2022_15s.nc` |
 | 6 | `seafloor_fill.py` blanks every cell the DEM fully covers (land included), then `cnvMaster_RGBcoded.py` (`--resampling bilinear`) composites it under the DEM tiles | `etopo/fill/etopo_fill.tiff` → `<work>/seafloor_tiles/` |
 
-The DEM covers only the shelf and slope (down to about −2767 m), so steps 5–6 fill the open ocean, for example outer Line P toward Station P. The tiler is additive (existing pixels win), so ETOPO only fills pixels the DEM leaves empty. Blanking the DEM's whole footprint, land included, stops ETOPO's coarse coastline from painting water over DEM land. The fill box covers the glider tracks as of 2026-11 plus the frontend's grid padding. If a deployment flies outside it, widen `FILL_*` in the script and delete the cached `.nc`.
+The DEM covers only the shelf and slope (down to about −2767 m), so steps 5–6 fill the open ocean, for example outer Line P toward Station P. The tiler is additive (existing pixels win), so ETOPO only fills pixels the DEM leaves empty. Blanking the DEM's whole footprint, land included, stops ETOPO's coarse coastline from painting water over DEM land. The fill box (164–116°W, 41–80°N) covers the glider tracks and both Argo regions (Gulf of Alaska, Beaufort) plus the frontend's grid padding. If a track falls outside it, widen `FILL_*` in the script and delete the cached `.nc`.
 
 Step 3 warps to 50 m because zoom 10, the deepest the frontend uses, is about 50 m per pixel at these latitudes. Tiling the 10 m original directly would read about 30× more data for no visible gain.
 

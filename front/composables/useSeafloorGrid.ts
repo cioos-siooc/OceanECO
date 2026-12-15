@@ -12,6 +12,8 @@ const MIN_ZOOM = 5;
 const MAX_ZOOM = 10;
 // Grid nodes along the longer side; enough for relief at glider scale.
 const MAX_NODES = 256;
+// Tiles are cached `immutable` for a year: bump after rebuilding the tile tree.
+const TILES_VERSION = '2026-12';
 
 export type SeafloorGrid = {
     nx: number;
@@ -66,7 +68,7 @@ async function loadGrid(bbox: [number, number, number, number]): Promise<Seafloo
     const jobs: Promise<void>[] = [];
     for (let tx = tx0; tx <= tx1; tx++) {
         for (let ty = ty0; ty <= ty1; ty++) {
-            jobs.push(decodeTile(`${apiBaseUrl}/seafloor/${z}/${tx}/${ty}.webp`).then((t) => { tiles.set(`${tx}/${ty}`, t); }));
+            jobs.push(decodeTile(`${apiBaseUrl}/seafloor/${z}/${tx}/${ty}.webp?v=${TILES_VERSION}`).then((t) => { tiles.set(`${tx}/${ty}`, t); }));
         }
     }
     await Promise.all(jobs);

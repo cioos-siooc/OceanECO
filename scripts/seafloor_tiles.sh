@@ -17,11 +17,12 @@ GDAL_IMAGE="ghcr.io/osgeo/gdal:ubuntu-full-latest"
 DEM_URL="https://ftp.maps.canada.ca/pub/nrcan_rncan/Topography_Topographie/canada_west_coast_DEM-MNA_cote_ouest_canada/canada_west_coast_DEM_original.gdb.zip"
 DEM_ZIP="$SRC/canada_west_coast_DEM_original.gdb.zip"
 DEM_TIFF="$SRC/dem/west_coast_DEM_50m.tiff"
-# ETOPO 2022 (15″, ~450 m) fills the deep water the DEM stops short of, over the
-# C-PROOF glider tracks (146.6–123.5°W, 46.6–53.4°N in 2026-11) plus the
-# frontend's 25% bbox padding around the widest (Line P) tracks. Widen it if a
-# deployment flies outside, and delete the cached .nc to re-download.
-FILL_W=-152 FILL_E=-122 FILL_S=45.5 FILL_N=54
+# ETOPO 2022 (15″, ~450 m) fills the deep water the DEM stops short of, under
+# every curtain: C-PROOF/IOOS glider tracks and both Argo regions
+# (sensors/argo_to_ch.py REGIONS: Gulf of Alaska to 150°W, Beaufort to 80°N),
+# plus the frontend's 25% bbox padding. Widen it if a track falls outside, and
+# delete the cached .nc to re-download.
+FILL_W=-164 FILL_E=-116 FILL_S=41 FILL_N=80
 FILL_URL="https://coastwatch.pfeg.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.nc?z%5B(${FILL_S}):1:(${FILL_N})%5D%5B(${FILL_W}):1:(${FILL_E})%5D"
 FILL_NC="$SRC/etopo/ETOPO_2022_15s.nc"
 FILL_TIFF="$SRC/etopo/fill/etopo_fill.tiff"
