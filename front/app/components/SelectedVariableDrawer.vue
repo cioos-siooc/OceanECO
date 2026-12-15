@@ -36,7 +36,6 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRuntimeConfig } from '#app';
 import axios from 'axios';
 import * as echarts from '@/utils/echarts'
-import { fmtDepth } from '@/utils/format';
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme';
 import type { PropType } from 'vue';
 import moment, { type MomentInput } from 'moment-timezone';
@@ -346,24 +345,11 @@ function renderChart(points: ProfilePoint[]) {
     const named = withSensor || pins.length > 0;
 
     const option = {
-        tooltip: {
-            trigger: 'axis',
-            axisPointer: { type: 'cross' },
-            formatter: (params: any) => {
-                const entries = (params ?? []) as { seriesName: string, value: [number | null, number | null] }[];
-                if (!entries.length) return '';
-                const depth = entries[0]!.value?.[1];
-                const lines = entries.map(e => `${named ? e.seriesName : 'Value'}: ${e.value?.[0] == null ? '–' : formatDisplayValue(varId, e.value[0], { unit: true })}`);
-                return `${selectedVariableLabel.value}<br/>${lines.join('<br/>')}<br/>Depth: ${depth != null ? fmtDepth(depth) : '–'}`;
-            }
-        },
+        tooltip: echarts.profileTooltip(() => profileChart, x => formatDisplayValue(varId, x, { unit: true })),
         legend: { show: named, top: 0, itemWidth: 14, textStyle: { fontSize: 10 } },
-        grid: { left: 32, right: 20, top: named ? 26 : 12, bottom: 12 },
-        toolbox: {
-            feature: {
-                saveAsImage: {}
-            }
-        },
+        grid: { left: 32, right: 30, top: named ? 26 : 12, bottom: 12 },
+        toolbox: { feature: { saveAsImage: {} } },
+        dataZoom: echarts.profileDepthZoom(),
         xAxis: {
             type: 'value',
             name: selectedVariableAxisName.value,

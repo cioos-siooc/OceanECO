@@ -40,7 +40,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from '@/utils/echarts'
 import { useMainStore, type GliderPin } from '~/stores/main'
 import { chart as palette } from '@/config/palette'
-import { fmtCoord, fmtDepth } from '@/utils/format'
+import { fmtCoord } from '@/utils/format'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
 import { fetchGliderProfile, type GliderProfileResponse } from '~~/composables/useGliderSectionFetch'
@@ -154,25 +154,19 @@ function render() {
       showSymbol: true, symbolSize: 3, lineStyle: { width: 1.5, color: palette.model }, itemStyle: { color: palette.model },
     })
   }
+  // Always present (empty without a hover): removing a series under an open tooltip throws.
   const h = hover.value
-  if (h) {
-    series.push({
-      name: `Preview · ${h.label}`, type: 'line',
-      data: h.depths.flatMap((d, i) => (h.values[i] == null ? [] : [[h.values[i]!, d]])),
-      showSymbol: false, silent: true, lineStyle: { width: 1.5, type: 'dashed', color: palette.text },
-    })
-  }
+  series.push({
+    name: h ? `Preview · ${h.label}` : 'Preview', type: 'line',
+    data: h ? h.depths.flatMap((d, i) => (h.values[i] == null ? [] : [[h.values[i]!, d]])) : [],
+    showSymbol: false, silent: true, lineStyle: { width: 1.5, type: 'dashed', color: palette.text },
+  })
   const unit = displayUnit(v)
   chart.setOption({
     animation: false,
-    grid: { left: 40, right: 14, top: 10, bottom: 40 },
-    tooltip: {
-      trigger: 'item',
-      formatter: (p: unknown) => {
-        const { seriesName, value } = p as { seriesName: string, value: [number, number] }
-        return `${seriesName}<br/>${variableLabel(v)}: ${formatDisplayValue(v, value?.[0], { unit: true })}<br/>Depth: ${fmtDepth(Number(value?.[1]))}`
-      },
-    },
+    grid: { left: 40, right: 30, top: 10, bottom: 40 },
+    dataZoom: echarts.profileDepthZoom(),
+    tooltip: echarts.profileTooltip(() => chart, x => formatDisplayValue(v, x, { unit: true })),
     xAxis: {
       type: 'value', scale: true, name: unit ? `${variableLabel(v)} (${unit})` : variableLabel(v),
       nameLocation: 'middle', nameGap: 26, splitNumber: 4,
@@ -180,7 +174,8 @@ function render() {
     },
     yAxis: { type: 'value', inverse: true, name: 'Depth (m)', nameLocation: 'middle', nameGap: 28, min: 0 },
     series,
-  }, true)
+  // Merge, not replace: the section's hover preview repaints per frame and would drop a zoom.
+  }, { replaceMerge: ['series'] })
 }
 
 // The preview moves with the mouse: repaint on the next frame, not per event.

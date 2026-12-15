@@ -10,6 +10,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Profile depth zoom**: the right drawer's model, glider, Argo and cast profiles have a narrow slider on the depth axis; the value axis refits to the depths shown.
 - **Backup restore and table export**: `scripts/restore_backup.sh` loads tables from a `scripts/backup.sh` copy into a db-ch (e.g. staging on the backup host), on later runs reloading only partitions whose parts changed; `BACKUP_TABLES=a,b` makes `backup.sh` send only those tables and no tiles (dev → staging export).
 - **Admin dashboard** at `/admin`, behind Cloudflare Access: sensor freshness and controls (on map, auto-harvest,
   harvest now, notes, add sensor, delete data), model run status, Prefect jobs, storage, an audit log with undo, and
@@ -213,6 +214,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Profile hover tooltips** (model, glider, Argo and cast profiles): the tooltip reads every shown profile at the cursor's depth; glider, Argo and CTD lines (drawn without dots) read on hover at all, and the model profile no longer snaps to the point nearest the cursor's value.
 - **3D seafloor beyond the glider tracks**: the ETOPO fill now covers both Argo regions (Gulf of Alaska, Beaufort, 164–116°W, 41–80°N), so float curtains there sit on a seafloor; tile URLs carry a version so browsers drop the old immutable-cached tiles.
 - **Area tab casts before 1970**: their times were binned into the wrong years (out to 2105)
 - **Area tab zoom** stays put when switching Points/Mean/Depth or the time bin (kept as times in the share-link view state); a "Whole span" button in the toolbar zooms back out

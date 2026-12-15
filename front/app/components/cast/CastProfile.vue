@@ -29,7 +29,7 @@ import { useRuntimeConfig } from '#app'
 import { useMainStore } from '~/stores/main'
 import { APP_TIMEZONE } from '@/config/app'
 import { chart as palette } from '@/config/palette'
-import { fmtCoord, fmtDepth } from '@/utils/format'
+import { fmtCoord } from '@/utils/format'
 import { castSource } from '@/utils/castSource'
 import { useObsVariable } from '~~/composables/useObsVariable'
 import { registerEchartsDarkTheme } from '~~/composables/useEchartsTheme'
@@ -182,14 +182,9 @@ function render() {
   chart.setOption({
     animation: false,
     legend: { top: 0, right: 4, itemWidth: 14, textStyle: { fontSize: 11 } },
-    grid: { left: 40, right: 14, top: 26, bottom: 40 },
-    tooltip: {
-      trigger: 'item',
-      formatter: (p: unknown) => {
-        const { seriesName, value } = p as { seriesName: string, value: [number, number] }
-        return `${seriesName === 'Model' ? modelLabel.value : kindLabel.value}<br/>${label}: ${fmt(v, value?.[0])}<br/>Depth: ${fmtDepth(Number(value?.[1]))}`
-      },
-    },
+    grid: { left: 40, right: 30, top: 26, bottom: 40 },
+    dataZoom: echarts.profileDepthZoom(),
+    tooltip: echarts.profileTooltip(() => chart, x => fmt(v, x)),
     xAxis: {
       type: 'value', scale: true, name: unit ? `${label} (${unit})` : label,
       // A 300px-wide drawer fits about four labels, as the model profile's does.
