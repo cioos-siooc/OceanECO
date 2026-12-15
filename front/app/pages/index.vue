@@ -169,8 +169,8 @@
         </UTooltip>
       </div>
       </UTooltip>
-      <AppNav class="footer-tabs" />
       <div class="flex footer-content" style="width: 100%">
+        <AppNav class="footer-tabs" />
         <!-- Content area. Every pane stays mounted so switching tabs
                      doesn't refetch or reset whatever it had already loaded. -->
         <div class="grow" style="min-width: 0; height: 100%; overflow: hidden">
@@ -274,7 +274,7 @@ const activeTab = computed({
     get: () => mainStore.activeBottomTab,
     set: (v: BottomTab) => mainStore.setActiveBottomTab(v),
 });
-// Navigation between panes lives in the footer's tab strip (AppNav.vue);
+// Navigation between panes lives in the footer's left tab rail (AppNav.vue);
 // Explore's own sub-views are picked from ExplorePanel's toolbar.
 
 // Bottom-sheet height is user-resizable via the drag handle on the footer's top edge.
@@ -836,11 +836,11 @@ async function autorange() {
 }
 
 .footer-tabs {
-  flex: 0 0 32px;
-  height: 32px;
-  padding: 2px 6px 0;
+  flex: 0 0 76px;
+  padding: 6px 4px;
   background: var(--ui-bg);
-  border-bottom: 1px solid var(--ui-border);
+  border-right: 1px solid var(--ui-border);
+  overflow-y: auto;
 }
 
 .footer-content {

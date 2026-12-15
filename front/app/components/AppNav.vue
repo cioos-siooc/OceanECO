@@ -1,5 +1,5 @@
 <template>
-  <!-- Tab strip atop the footer: top-level views, each a footer pane. All write the
+  <!-- Tab rail at the footer's left edge: top-level views, each a footer pane. All write the
        `activeBottomTab` the footer reads. -->
   <nav class="app-nav" aria-label="Views">
     <!-- aria-disabled, not disabled: a disabled button gets no hover, so its
@@ -13,6 +13,7 @@
         :aria-current="mainStore.activeBottomTab === t.value ? 'page' : undefined"
         @click="!t.disabled && mainStore.setActiveBottomTab(t.value)"
       >
+        <UIcon :name="t.icon" class="app-nav__icon" />
         {{ t.label }}
       </button>
     </UTooltip>
@@ -28,32 +29,39 @@ const mainStore = useMainStore()
 const hasSensor = computed(() => !!mainStore.selectedSensor?.id || !!mainStore.selectedGliderId)
 
 const tabs = computed(() => [
-  { value: 'explore' as const, label: 'Explore', disabled: false, title: 'The clicked point over time' },
-  { value: 'crossSection' as const, label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
-  { value: 'area' as const, label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
-  { value: 'analysis' as const, label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
-  { value: 'comparison' as const, label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the selected observations' : 'Select a sensor, glider or Argo float first' },
+  { value: 'explore' as const, icon: 'i-mdi-chart-line', label: 'Explore', disabled: false, title: 'The clicked point over time' },
+  { value: 'crossSection' as const, icon: 'i-mdi-vector-polyline', label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
+  { value: 'area' as const, icon: 'i-mdi-selection-ellipse', label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
+  { value: 'analysis' as const, icon: 'i-mdi-sigma', label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
+  { value: 'comparison' as const, icon: 'i-mdi-scale-balance', label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the selected observations' : 'Select a sensor, glider or Argo float first' },
 ].filter(t => t.value !== 'area' || mainStore.features.area))
 </script>
 
 <style scoped>
 .app-nav {
   display: flex;
-  align-items: stretch;
-  height: 100%;
+  flex-direction: column;
   gap: 2px;
 }
 
 .app-nav__item {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 0 14px;
-  font-size: 13px;
-  font-weight: 500;
+  gap: 2px;
+  padding: 7px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
   color: var(--ui-text-muted);
-  border-radius: 6px 6px 0 0;
+  border-radius: 6px;
   cursor: pointer;
+}
+
+.app-nav__icon {
+  width: 20px;
+  height: 20px;
 }
 
 .app-nav__item:hover:not([aria-disabled="true"]) {
@@ -67,13 +75,10 @@ const tabs = computed(() => [
   cursor: not-allowed;
 }
 
-/* Folder tab: same fill as the pane below, so it reads as joined to it. */
 .app-nav__item--active,
 .app-nav__item--active:hover:not([aria-disabled="true"]) {
   color: var(--ui-text-highlighted);
-  background: var(--ui-bg-muted);
-  box-shadow: inset 0 2px 0 var(--ui-primary), 1px 0 0 var(--ui-border), -1px 0 0 var(--ui-border);
-  margin-bottom: -1px;
+  background: color-mix(in oklab, var(--ui-primary) 10%, var(--ui-bg-muted));
 }
 
 .app-nav__item:focus-visible {

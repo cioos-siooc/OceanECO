@@ -35,7 +35,7 @@
     <template v-else>
       <div class="flex items-center mb-2" style="gap:8px;">
         <!-- Which record this pane shows. Navigation between panes lives in the
-             footer's tab strip (AppNav.vue); these are Explore's own sub-views. -->
+             footer's tab rail (AppNav.vue); these are Explore's own sub-views. -->
         <SegmentedControl
           :model-value="viewMode"
           :items="exploreSubViews"
