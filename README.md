@@ -73,6 +73,12 @@ Scheduled jobs run as Prefect flows reporting to the shared CIOOS Pacific server
 | SalishSeaCast model pipeline | `process/SSC/flows.py` | `scheduler` (`docker-compose.prod.process.yml`, `tools` profile) | `OceanECO-SSC` | `RUN_CRON`, every 3 hours |
 | ERDDAP sensor ingestion | `sensors/flows.py` | `sensors-scheduler` (`docker-compose.prod.api.yml`) | `OceanECO-sensors-ERDDAP` | `ERDDAP_CRON`, hourly on the hour |
 | ONC sensor ingestion | `sensors/flows.py` | `sensors-scheduler` (`docker-compose.prod.api.yml`) | `OceanECO-sensors-ONC` | `ONC_CRON`, hourly at half past |
+| LiveOcean forecast pipeline | `process/LO/flows.py` | `lo-scheduler` (`docker-compose.prod.process.yml`) | `OceanECO-LO` | `LO_RUN_CRON`, every 3 hours at :30 |
+| Gliders (C-PROOF + IOOS Glider DAC) | `sensors/flows.py` | `sensors-scheduler` (`docker-compose.prod.api.yml`) | `OceanECO-gliders` | `GLIDERS_CRON`, every 3 hours at :15 |
+| ONC Community Fishers casts | `sensors/flows.py` | `sensors-scheduler` (`docker-compose.prod.api.yml`) | `OceanECO-ONC-casts` | `ONC_CASTS_CRON`, daily at 05:45 |
+| ClickHouse + tiles backup | `backup/flows.py` | `backup-scheduler` (`docker-compose.prod.api.yml`) | `OceanECO-backup` | `BACKUP_CRON`, daily at 03:00 |
+
+Argo floats (`sensors/argo_to_ch.py`) and IOS ship casts (`sensors/ios_casts_to_ch.py`) have no schedule; run them by hand (see [sensors/README.md](sensors/README.md#argo-floats-ifremer-erddap)).
 
 *   **Our own containers**: Each scheduler serves its flows with `serve()` and runs them in-process, so the shared server only schedules and records runs. All deployments carry the `oceaneco` tag because the server is shared with other apps.
 *   **Configuration**: Both compose files require `PREFECT_API_URL` (`https://pipelines.cioospacific.ca/api`) and take the server's basic auth from `PREFECT_AUTH_STRING`, so always pass `--env-file`.
@@ -91,4 +97,4 @@ $C run --date YYYY-MM-DD      # seeds missing rows, then resumes from the date's
 
 Don't start it while a scheduled run is in progress. Add `--force` only if rows are stuck at `failed_*` after exhausting retries or the date must be redone from scratch; if the API already holds partial data for that date, clear it first (see [docs/clickhouse-ops.md](docs/clickhouse-ops.md#re-syncing-a-specific-date)).
 
-Details: [process/README.md](process/README.md#scheduling-and-monitoring-prefect) (SSC pipeline) and [sensors/README.md](sensors/README.md#ongoing-updates-prefect) (sensor ingestion).
+Details: [process/README.md](process/README.md#scheduling-and-monitoring-prefect) (SSC pipeline), [process/README.md](process/README.md#liveocean-processlo) (LiveOcean) and [sensors/README.md](sensors/README.md#ongoing-updates-prefect) (sensors, gliders, casts).

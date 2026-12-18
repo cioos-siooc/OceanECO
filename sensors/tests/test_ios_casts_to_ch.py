@@ -54,3 +54,15 @@ def test_depth_falls_back_to_pressure():
     rows = [_row(depth="NaN", PRESPR01="100", sea_water_practical_salinity="31")]
     _, values = ios.parse_rows(rows, "IOS_BOT_Profiles", CANDIDATES)
     assert len(values) == 1 and 98 < values[0][2] < 100
+
+
+def test_recent_start_looks_back_from_latest_or_none_when_empty():
+    from datetime import datetime, timezone
+
+    class Client:
+        def __init__(self, latest): self.latest = latest
+        def query(self, sql, parameters):
+            return type("R", (), {"first_row": [self.latest]})()
+
+    assert ios.recent_start(Client(None), "", {}, 365) is None
+    assert ios.recent_start(Client(datetime(2026, 6, 1)), "", {}, 30) == datetime(2026, 5, 2, tzinfo=timezone.utc)

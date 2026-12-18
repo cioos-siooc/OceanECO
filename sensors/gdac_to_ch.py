@@ -22,7 +22,7 @@ use --force.
 
 Usage
 -----
-    uv run python gdac_to_ch.py --all                    # backfill, then each update
+    uv run python gdac_to_ch.py                          # backfill, then each update
     uv run python gdac_to_ch.py --deployment sg263-20261202T1825
     uv run python gdac_to_ch.py --deployment … --force
 """
@@ -255,10 +255,10 @@ def fetch_and_store(deployments: list[str] | None = None, force: bool = False) -
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fetch IOOS Glider DAC deployments → ClickHouse.")
-    which = parser.add_mutually_exclusive_group(required=True)
+    which = parser.add_mutually_exclusive_group()
     which.add_argument("--deployment", action="append", metavar="ID",
                        help="Deployment id (the dataset id without -delayed), repeatable.")
-    which.add_argument("--all", action="store_true", help="Every deployment in the region.")
+    which.add_argument("--all", action="store_true", help="Every deployment in the region (the default).")
     parser.add_argument("--force", action="store_true", help="Re-fetch even if unchanged.")
     args = parser.parse_args()
-    fetch_and_store(deployments=None if args.all else args.deployment, force=args.force)
+    fetch_and_store(deployments=args.deployment, force=args.force)

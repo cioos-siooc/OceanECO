@@ -10,11 +10,11 @@
 #   `docker compose exec`. Needs BACKUP_DEST (user@host:/path) and BACKUP_SSH (ssh command,
 #   e.g. "ssh -p 22 -i /path/key").
 #   BACKUP_TABLES=a,b: only these tables and no images, e.g. dev → staging export (load there
-#   with scripts/restore_backup.sh). Give it its own BACKUP_DEST: schema/ is synced with --delete.
+#   with scripts/restore_backup.sh). Other tables' files in BACKUP_DEST are left alone.
 #
 # Layout on the destination:
 #   ch/<table>/<part>/   active parts     schema/<table>.sql   CREATE TABLE
-#   images/              copy of SSC_IMAGE_DIR (hourly tiles pruned on B are pruned here too)
+#   SSC/images/          copy of SSC_IMAGE_DIR (hourly tiles pruned on B are pruned here too)
 #
 # Restore one table into a running ClickHouse:
 #   1. clickhouse-client < schema/<table>.sql
@@ -47,7 +47,7 @@ IMG_HOST=$DATA_DIR${IMG#/opt/data}   # container path → host path (DATA_DIR is
 exec 9>/tmp/oceaneco-backup.lock
 flock -n 9 || { echo "another backup is running" >&2; exit 1; }
 # Totals per rsync; a dry run gets the full stats (files to create / delete).
-RS=(rsync -a --delete --mkpath --info=stats${DRY:+2} ${DRY:+--dry-run})
+RS=(rsync -a --mkpath --info=stats${DRY:+2} ${DRY:+--dry-run})
 
 # ch QUERY [FORMAT]
 if [ -n "${CH_HOST:-}" ]; then
@@ -73,7 +73,8 @@ for t in "${TABLES[@]}"; do
   ch "SHOW CREATE TABLE default.\`$t\`" TSVRaw > "$STAGE/$t.sql"
   ch "ALTER TABLE default.\`$t\` FREEZE WITH NAME '$NAME'" >/dev/null
 done
-"${RS[@]}" "$STAGE/" "$DEST/schema/"
+# A BACKUP_TABLES export keeps other tables' schema files, so it can share a DEST with a full backup.
+"${RS[@]}" $([ -n "$ONLY" ] || echo --delete) "$STAGE/" "$DEST/schema/"
 
 for t in "${TABLES[@]}"; do
   uuid=$(ch "SELECT uuid FROM system.tables WHERE database='default' AND name='$t'")
@@ -84,9 +85,9 @@ for t in "${TABLES[@]}"; do
     [ "$(ch "SELECT count() FROM system.parts WHERE active AND database='default' AND table='$t'")" = 0 ] && continue
     echo "$t has parts but none frozen under $src: wrong CH_DATA_DIR, or not running as root" >&2; exit 1
   fi
-  "${RS[@]}" "$src" "$DEST/ch/$t/"
+  "${RS[@]}" --delete "$src" "$DEST/ch/$t/"
 done
 
 # Same relative path as on B (e.g. images/SSC), so --delete can't touch anything beside it.
-[ -n "$ONLY" ] || "${RS[@]}" "$IMG_HOST/" "$DEST/${IMG#/opt/data/}/"
+[ -n "$ONLY" ] || "${RS[@]}" --delete "$IMG_HOST/" "$DEST/${IMG#/opt/data/}/"
 echo "backup to $DEST done: ${#TABLES[@]} tables + images"

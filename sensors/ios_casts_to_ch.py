@@ -16,12 +16,15 @@ file to file (`sea_water_temperature` or `TEMPST01`, `DOXYZZ01` in mL/L or
 published through ERDDAP, so values outside a gross range are dropped.
 
 Casts are delayed-mode, so a run fetches month by month and skips casts it
-already holds; `--force` replaces a period's casts instead.
+already holds; `--force` replaces a period's casts instead. With no period
+flags a run starts RECENT_DAYS before the latest stored cast (the whole
+archive when none is stored); `--all` reads the whole archive.
 
 Usage
 -----
+    uv run python ios_casts_to_ch.py                             # new casts
+    uv run python ios_casts_to_ch.py --all                       # whole archive (hours)
     uv run python ios_casts_to_ch.py --year 2024                 # both datasets
-    uv run python ios_casts_to_ch.py --dataset IOS_BOT_Profiles  # whole archive
     uv run python ios_casts_to_ch.py --since 2023 --force
 """
 
@@ -221,6 +224,17 @@ def store(ch_client, casts: list[dict], values: list[list], replace: set[str]):
 
 # ── Driver ────────────────────────────────────────────────────────────────────
 
+# IOS posts a cruise's casts months after it, so a default run looks back this far.
+# shortcut: a cast posted later than this is only picked up by `--all`; run it now and then.
+RECENT_DAYS = 365
+
+
+def recent_start(ch_client, sql: str, params: dict, days: int) -> datetime | None:
+    """`days` before the latest stored time (`sql` selects maxOrNull), None when nothing is stored."""
+    latest = ch_client.query(sql, parameters=params).first_row[0]
+    return latest.replace(tzinfo=timezone.utc) - timedelta(days=days) if latest else None
+
+
 def months(first: datetime, last: datetime):
     y, m = first.year, first.month
     while (y, m) <= (last.year, last.month):
@@ -229,7 +243,7 @@ def months(first: datetime, last: datetime):
         yield start, datetime(y, m, 1, tzinfo=timezone.utc)
 
 
-def harvest(dataset: str, since: int | None, until: int | None, force: bool):
+def harvest(dataset: str, since: int | None, until: int | None, force: bool, recent: bool = False):
     ch_client = get_ch_client()
     have = dataset_columns(dataset)
     candidates = {k: [(c, f) for c, f in v if c in have] for k, v in CANDIDATES.items()}
@@ -241,6 +255,9 @@ def harvest(dataset: str, since: int | None, until: int | None, force: bool):
         first = max(first, datetime(since, 1, 1, tzinfo=timezone.utc))
     if until:
         last = min(last, datetime(until, 12, 31, tzinfo=timezone.utc))
+    if recent and (start := recent_start(ch_client, "SELECT maxOrNull(time) FROM ship_casts WHERE dataset = {d:String}",
+                                         {"d": dataset}, RECENT_DAYS)):
+        first = max(first, start)
     print(f"\n{dataset}: {first:%Y-%m} to {last:%Y-%m}  ({', '.join(candidates)})")
 
     total_casts = total_values = failed = 0
@@ -285,6 +302,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="IOS ship casts (CIOOS Pacific ERDDAP) → ClickHouse.")
     p.add_argument("--dataset", action="append", choices=sorted(DATASETS),
                    help="Repeatable; both datasets when omitted.")
+    p.add_argument("--all", action="store_true", help="The whole archive, not only casts near the latest stored.")
     p.add_argument("--year", type=int, help="Only this year (same as --since Y --until Y).")
     p.add_argument("--since", type=int, metavar="YEAR")
     p.add_argument("--until", type=int, metavar="YEAR")
@@ -292,5 +310,6 @@ if __name__ == "__main__":
     args = p.parse_args()
     since = args.year or args.since
     until = args.year or args.until
-    failures = sum(harvest(d, since, until, args.force) for d in (args.dataset or list(DATASETS)))
+    recent = not (args.all or since or until)
+    failures = sum(harvest(d, since, until, args.force, recent) for d in (args.dataset or list(DATASETS)))
     raise SystemExit(1 if failures else 0)

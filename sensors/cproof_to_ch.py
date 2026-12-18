@@ -17,7 +17,7 @@ re-fetched only when the server's ETag changes, and then replaced wholesale
 Usage
 -----
     uv run python cproof_to_ch.py --deployment dfo-walle652-20261023
-    uv run python cproof_to_ch.py --all
+    uv run python cproof_to_ch.py                         # every changed deployment
     uv run python cproof_to_ch.py --deployment … --force   # ignore the ETag
 """
 
@@ -241,10 +241,10 @@ def fetch_and_store(deployments: list[str] | None = None, force: bool = False) -
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fetch C-PROOF glider deployments → ClickHouse.")
-    which = parser.add_mutually_exclusive_group(required=True)
+    which = parser.add_mutually_exclusive_group()
     which.add_argument("--deployment", action="append", metavar="ID",
                        help="Deployment id, e.g. dfo-walle652-20261023 (repeatable).")
-    which.add_argument("--all", action="store_true", help="Every deployment in the index.")
+    which.add_argument("--all", action="store_true", help="Every deployment in the index (the default).")
     parser.add_argument("--force", action="store_true", help="Re-fetch even if the ETag is unchanged.")
     args = parser.parse_args()
-    fetch_and_store(deployments=None if args.all else args.deployment, force=args.force)
+    fetch_and_store(deployments=args.deployment, force=args.force)

@@ -15,12 +15,14 @@ interpolated under ice).
 
 Profiles are revised long after they first arrive (real-time → delayed mode),
 so a run fetches month by month and replaces a stored profile whose
-`date_update` has moved on; unchanged ones are skipped.
+`date_update` has moved on; unchanged ones are skipped. With no period flags
+a run starts RECENT_DAYS before the region's latest stored profile (the whole
+archive when none is stored); `--all` reads the whole archive.
 
 Usage
 -----
-    uv run python argo_to_ch.py                    # the whole archive (~2 h)
-    uv run python argo_to_ch.py --since 2025       # pick up new and revised profiles
+    uv run python argo_to_ch.py                    # new and recently revised profiles
+    uv run python argo_to_ch.py --all              # the whole archive (~2 h)
     uv run python argo_to_ch.py --region beaufort --year 2015
 """
 
@@ -37,7 +39,7 @@ import gsw
 import requests
 
 from ch_helpers import get_ch_client
-from ios_casts_to_ch import GROSS_RANGE as IOS_GROSS_RANGE, FetchError, _num, months
+from ios_casts_to_ch import GROSS_RANGE as IOS_GROSS_RANGE, FetchError, _num, months, recent_start
 
 ERDDAP = "https://erddap.ifremer.fr/erddap"
 CORE, BGC = "ArgoFloats", "ArgoFloats-synthetic-BGC"
@@ -52,6 +54,10 @@ REGIONS = {
     "pacific": (45.0, 60.0, -150.0, -122.0),
     "beaufort": (66.0, 80.0, -160.0, -120.0),
 }
+
+# Most profiles reach delayed mode within a year, so a default run looks back this far.
+# shortcut: a revision older than this is only picked up by `--all`; run it now and then.
+RECENT_DAYS = 365
 
 GOOD = {"1", "2", "5", "8"}
 # Registry variable → (column, factor to the registry unit). µmol/kg →
@@ -209,11 +215,16 @@ def changed(profiles: list[dict], stored: dict[str, datetime]) -> set[str]:
 
 # ── Driver ────────────────────────────────────────────────────────────────────
 
-def harvest(region: str, since: int | None, until: int | None) -> int:
+def harvest(region: str, since: int | None, until: int | None, recent: bool = False) -> int:
     ch_client = get_ch_client()
     box = REGIONS[region]
     first = datetime(since or FIRST_YEAR, 1, 1, tzinfo=timezone.utc)
     last = min(datetime.now(timezone.utc), datetime(until or 9999, 12, 31, tzinfo=timezone.utc))
+    if recent and (start := recent_start(
+            ch_client, "SELECT maxOrNull(time) FROM argo_profiles WHERE latitude BETWEEN {a:Float64} AND {b:Float64}"
+                       " AND longitude BETWEEN {c:Float64} AND {d:Float64}",
+            dict(zip("abcd", box)), RECENT_DAYS)):
+        first = max(first, start)
     print(f"\n{region} {box}: {first:%Y-%m} to {last:%Y-%m}")
 
     total = total_values = failed = 0
@@ -242,11 +253,13 @@ def harvest(region: str, since: int | None, until: int | None) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Argo floats (Ifremer ERDDAP) in Canadian waters → ClickHouse.")
     p.add_argument("--region", action="append", choices=sorted(REGIONS), help="Repeatable; all when omitted.")
+    p.add_argument("--all", action="store_true", help="The whole archive, not only profiles near the latest stored.")
     p.add_argument("--year", type=int, help="Only this year (same as --since Y --until Y).")
     p.add_argument("--since", type=int, metavar="YEAR")
     p.add_argument("--until", type=int, metavar="YEAR")
     args = p.parse_args()
     since = args.year or args.since
     until = args.year or args.until
-    failures = sum(harvest(r, since, until) for r in (args.region or list(REGIONS)))
+    recent = not (args.all or since or until)
+    failures = sum(harvest(r, since, until, recent) for r in (args.region or list(REGIONS)))
     raise SystemExit(1 if failures else 0)

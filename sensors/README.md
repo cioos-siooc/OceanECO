@@ -238,9 +238,9 @@ Deployments are never merged in storage; the frontend joins a site's redeploymen
 Ship casts (CTD and rosette bottles, back to 1930) go to their own tables, `ship_casts` + `ship_cast_values` (`manage_sensors.py setup` creates them, and adds and backfills `ship_casts.min_depth` on a table that predates it), through a CLI with no Prefect flow yet:
 
 ```bash
+uv run python ios_casts_to_ch.py                              # new casts: from a year before the latest stored
+uv run python ios_casts_to_ch.py --all                        # the whole archive (hours)
 uv run python ios_casts_to_ch.py --year 2024                  # both datasets, one year
-uv run python ios_casts_to_ch.py --dataset IOS_CTD_Profiles   # the whole archive (hours)
-uv run python ios_casts_to_ch.py --since 2024                 # pick up new casts
 ```
 
 ### Argo floats (Ifremer ERDDAP)
@@ -248,10 +248,32 @@ uv run python ios_casts_to_ch.py --since 2024                 # pick up new cast
 Argo profiles in the Canadian Pacific (45–60°N, 150–122°W, out to Station P) and Beaufort (66–80°N, 160–120°W) go to `argo_profiles` + `argo_profile_values` (`manage_sensors.py setup` creates them). Core temperature/salinity and BGC oxygen, nitrate, pH and chlorophyll are merged per profile, keeping Argo's good QC flags (1, 2, 5, 8; `_adjusted` values for delayed/adjusted-mode core and all BGC). A run skips profiles it holds unless their `date_update` moved on (real-time → delayed mode), so re-running a period refreshes it. CLI only, no Prefect flow yet:
 
 ```bash
-uv run python argo_to_ch.py                  # the whole archive since 1999 (~2 h, ~0.5 GB)
-uv run python argo_to_ch.py --since 2025     # new and revised profiles
+uv run python argo_to_ch.py                  # new and revised: from a year before each region's latest stored
+uv run python argo_to_ch.py --all            # the whole archive since 1999 (~2 h, ~0.5 GB)
 uv run python argo_to_ch.py --region beaufort --year 2015
 ```
+
+With no flags, both harvesters download only from a year before the latest stored cast or profile (the whole archive when the table is empty), and write only what is new or revised. A cast posted, or a profile revised, more than a year late is only picked up by an occasional `--all` run.
+
+### Gliders and ONC casts
+
+Both are updated in production by `sensors-scheduler` (see [Ongoing updates](#ongoing-updates-prefect)); run them by hand only for a backfill or an immediate refresh. On the API machine:
+
+```bash
+S="docker compose -f docker-compose.prod.api.yml --env-file .env.prod.api run --rm sensors uv run python"
+
+# Gliders → glider_deployments + glider_profiles
+$S cproof_to_ch.py                            # C-PROOF: deployments whose file ETag changed
+$S gdac_to_ch.py                              # IOOS Glider DAC (UW APL, OOI Endurance): changed dataset or maxTime
+$S cproof_to_ch.py --deployment ID --force    # re-fetch one deployment even if unchanged
+
+# ONC Community Fishers casts → ship_casts + ship_cast_values (needs ONC_TOKEN)
+$S onc_casts_to_ch.py                         # new casts: from 60 days before the latest stored one
+$S onc_casts_to_ch.py --all                   # backfill every cast since 2015
+$S onc_casts_to_ch.py --all --since 2024 --until 2024 --force   # redo one year
+```
+
+An update doesn't re-download everything: unchanged glider deployments cost one request each, and ONC casts look back only 60 days.
 
 Running any harvester from a host shell rather than the container: set `TZ=UTC` for `erddap_to_ch.py`/`onc_to_ch.py`. `clickhouse-connect` reads their naive-UTC datetimes as local time, so on a non-UTC host every row shifts by the offset. `ios_casts_to_ch.py` and `argo_to_ch.py` write aware UTC and don't need it.
 
@@ -275,7 +297,7 @@ docker compose -f docker-compose.prod.api.yml run --rm sensors \
 
 ## Ongoing updates (Prefect)
 
-The `sensors-scheduler` service (`docker-compose.prod.api.yml`) serves `flows.py` to the shared Prefect server at https://pipelines.cioospacific.ca: deployments `OceanECO-sensors-ERDDAP` (hourly, on the hour) and `OceanECO-sensors-ONC` (hourly, at half past), one task run per sensor. A sensor whose source fails shows up as a failed task, and the run is marked Failed; the other sensors still run. A run that comes due while the previous one is still going is cancelled rather than queued (what `flock -n` did for the old cron).
+The `sensors-scheduler` service (`docker-compose.prod.api.yml`) serves `flows.py` to the shared Prefect server at https://pipelines.cioospacific.ca: deployments `OceanECO-sensors-ERDDAP` (hourly, on the hour) and `OceanECO-sensors-ONC` (hourly, at half past), one task run per sensor, plus `OceanECO-gliders` (every 3 h at :15; C-PROOF and Glider DAC) and `OceanECO-ONC-casts` (daily at 05:45). Argo floats and IOS ship casts have no deployment: run their CLIs by hand. A sensor whose source fails shows up as a failed task, and the run is marked Failed; the other sensors still run. A run that comes due while the previous one is still going is cancelled rather than queued (what `flock -n` did for the old cron).
 
 Add to the API machine's env file:
 
@@ -290,7 +312,7 @@ then start it:
 docker compose -f docker-compose.prod.api.yml --env-file <env file> up -d --build sensors-scheduler
 ```
 
-`PREFECT_API_URL` is required (`:?`) by every command against this compose file, `api` included. Optional: `ERDDAP_CRON`, `ONC_CRON` (defaults `0 * * * *`, `30 * * * *`), `SENSORS_SCHEDULE_PAUSED` (default `false`, re-applied on every start). Ad-hoc runs (e.g. one `sensor_id`) go through the UI's "Run → custom". It replaces the host crontab entries for `erddap_to_ch.py`/`onc_to_ch.py` (and `updateSensors.sh`): remove those, or the runs overlap. Rebuild/recreate `sensors-scheduler` after a code update.
+`PREFECT_API_URL` is required (`:?`) by every command against this compose file, `api` included. Optional: `ERDDAP_CRON`, `ONC_CRON`, `GLIDERS_CRON`, `ONC_CASTS_CRON` (defaults `0 * * * *`, `30 * * * *`, `15 */3 * * *`, `45 5 * * *`), `SENSORS_SCHEDULE_PAUSED` (default `false`, re-applied on every start). Ad-hoc runs (e.g. one `sensor_id`) go through the UI's "Run → custom". It replaces the host crontab entries for `erddap_to_ch.py`/`onc_to_ch.py` (and `updateSensors.sh`): remove those, or the runs overlap. Rebuild/recreate `sensors-scheduler` after a code update.
 
 ---
 

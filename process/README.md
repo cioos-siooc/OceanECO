@@ -136,6 +136,31 @@ service in `docker-compose.prod.process.yml` runs it with the scheduler's settin
 machine only holds runs that haven't synced yet. Limiting `LO_IMAGE_DEPTHS` is the main way to
 cut this.
 
+**Loading LiveOcean into staging.** Staging has no pipeline of its own, so copy the tables from a
+db-ch that holds them (dev keeps the full archive) with `scripts/backup.sh`'s table export, then
+load them with `scripts/restore_backup.sh`. On dev, from the repo root:
+
+```bash
+sudo CH_HOST=localhost CH_PORT=9013 CH_DATA_DIR=$PWD/clickhouse/data \
+  BACKUP_TABLES=grid_LO,LiveOcean_4h,LiveOcean_daily,LiveOcean_days \
+  BACKUP_DEST=taimaz@192.168.1.3:/home/taimaz/Projects/OceanECO/DATA \
+  BACKUP_SSH="ssh -i /home/taimaz/.ssh/id_rsa" \
+  scripts/backup.sh .env.dev
+```
+
+`CH_HOST`/`CH_PORT` make it query dev's db-ch over HTTP (without them it uses
+`docker-compose.prod.api.yml`); `CH_DATA_DIR` is where it finds the frozen parts. It leaves
+other tables' files in `BACKUP_DEST` alone, so it can share a folder with a full backup.
+`LiveOcean_status` stays behind (PROCESS-side only). Then, on the staging machine from its clone:
+
+```bash
+sudo scripts/restore_backup.sh /home/taimaz/Projects/OceanECO/DATA/
+```
+
+Repeat both to refresh; the restore reloads only the days that changed. Tiles aren't exported:
+the API renders missing ones from ClickHouse on request, or rsync `LiveOcean/images/` into
+staging's `LO_IMAGE_DIR`.
+
 ## Other subsystems in this directory
 
 Sensor ingestion (ONC/ERDDAP → ClickHouse) is a separate service — see the top-level `sensors/`
