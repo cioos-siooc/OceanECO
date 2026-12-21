@@ -30,7 +30,7 @@ const hasSensor = computed(() => !!mainStore.selectedSensor?.id || !!mainStore.s
 
 const tabs = computed(() => [
   { value: 'explore' as const, icon: 'i-mdi-chart-line', label: 'Explore', disabled: false, title: 'The clicked point over time' },
-  { value: 'crossSection' as const, icon: 'i-mdi-vector-polyline', label: 'Cross-section', disabled: false, title: 'Depth along a line you draw' },
+  { value: 'crossSection' as const, icon: 'i-mdi-vector-polyline', label: 'Cross-section', disabled: mainStore.unmodelled, title: mainStore.unmodelled ? 'Only for model variables: pick one the selected model has' : 'Depth along a line you draw' },
   { value: 'area' as const, icon: 'i-mdi-selection-ellipse', label: 'Area', disabled: false, title: 'Every visible observation inside a circle you draw' },
   { value: 'analysis' as const, icon: 'i-mdi-sigma', label: 'Analysis', disabled: false, title: 'Trends, extremes and climatology at the clicked point or sensor' },
   { value: 'comparison' as const, icon: 'i-mdi-scale-balance', label: 'Comparison', disabled: !hasSensor.value, title: hasSensor.value ? 'Compare the model against the selected observations' : 'Select a sensor, glider or Argo float first' },
