@@ -261,5 +261,6 @@ csvExport.register((): CsvDataset[] => {
 .gp-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .gp-x { padding: 1px; }
 .gp-hint { font-size: 11px; color: var(--ui-text-muted); margin-bottom: 4px; }
-.gp-chart { flex: 1 1 auto; min-height: 0; width: 100%; }
+/* basis 0 + hidden: the canvas's stale px size must never push the drawer into scrollbars */
+.gp-chart { flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; }
 </style>

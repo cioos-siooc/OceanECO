@@ -252,8 +252,9 @@ csvExport.register((): CsvDataset[] => {
 .cast-title { font-weight: 500; font-size: 12.5px; color: var(--ui-text); }
 .cast-subtitle { font-size: 11px; color: var(--ui-text-muted); }
 .cast-chart {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   width: 100%;
+  overflow: hidden; /* the canvas's stale px size must never push the drawer into scrollbars */
 }
 </style>
