@@ -6,7 +6,7 @@
       <div class="text-gray-500 mt-2">
         Press and drag on the map to draw a circle, or pick a named inlet or sound: every visible sensor, glider,
         Argo float and ship cast inside it, within the depth range and observation period, comes together here.
-        A click places a 5 km circle. Add up to {{ MAX_OBS_AREAS }} areas to compare them.
+        A click places a 5 km circle; drag its centre to move it or its edge to resize it. Add up to {{ MAX_OBS_AREAS }} areas to compare them.
       </div>
       <AreaPresetMenu :index="0" size="sm" class="mt-3" />
     </div>
@@ -14,19 +14,6 @@
     <template v-else>
       <div class="flex items-center flex-wrap mb-2" style="gap:8px;">
         <USelect v-model="variable" :items="variableItems" size="xs" class="w-44" aria-label="Variable" />
-        <UTooltip text="One depth range for every area">
-          <label class="area-field">
-          <span>Depth</span>
-          <UInputNumber invert-wheel-change
-:model-value="areas[0]!.depthMin" :min="0" :max="12000" :step="5" size="xs" class="w-22"
-            aria-label="Depth from (m)" @update:model-value="(v) => mainStore.setObsAreaDepth(v ?? 0, areas[0]!.depthMax)" />
-          <span class="text-muted">–</span>
-          <UInputNumber invert-wheel-change
-:model-value="areas[0]!.depthMax" :min="0" :max="12000" :step="5" size="xs" class="w-22"
-            aria-label="Depth to (m)" @update:model-value="(v) => mainStore.setObsAreaDepth(areas[0]!.depthMin, v ?? areas[0]!.depthMax)" />
-          <span class="text-muted">m</span>
-        </label>
-        </UTooltip>
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
         <UPopover>
@@ -81,8 +68,9 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
 
       <ChartContextBar :items="contextItems">
         <template #area>
-          <AreaChip :area="areas[0]!" :index="0" />
+          <AreaChip :area="areas[0]!" :index="0"><AreaDepth /></AreaChip>
         </template>
+        <template #depth><AreaDepth :labelled="false" /></template>
       </ChartContextBar>
 
       <!-- One chart per area, stacked on shared axes: same time span, value
@@ -157,6 +145,7 @@ import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
 import AreaChip from './AreaChip.vue'
+import AreaDepth from './AreaDepth.vue'
 import AreaPresetMenu from './AreaPresetMenu.vue'
 import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
@@ -556,6 +545,8 @@ const contextItems = computed<ContextItem[]>(() => {
   const items: ContextItem[] = [
     ...(one ? [
       { label: 'Area', value: '' },
+    ] : [{ label: 'Depth', value: '' }]),
+    ...(one ? [
       { label: 'Sources', value: sourcesText(0), title: 'Only what the map shows: layer toggles, sensor filters and the observation period apply' },
     ] : []),
     { label: 'Period', value: periodLabel.value, title: 'The observation period, set in the sensor panel' },
@@ -1054,13 +1045,6 @@ csvExport.register((): CsvDataset[] => {
 </script>
 
 <style scoped>
-.area-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  color: var(--ui-text-muted);
-}
 /* Areas share the height; past a readable minimum the stack scrolls. */
 .area-stack {
   flex: 1 1 auto;
@@ -1086,7 +1070,7 @@ csvExport.register((): CsvDataset[] => {
   align-items: center;
   gap: 8px;
   font-size: 11.5px;
-  max-width: 60%;
+  max-width: calc(100% - 200px);
 }
 .area-label__sources {
   color: var(--ui-text-muted);

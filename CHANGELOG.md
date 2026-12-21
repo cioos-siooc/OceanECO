@@ -65,6 +65,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Area circles edit in place**: drag a circle's centre dot on the map to move it, or its edge to resize it. Its context-bar controls are inline and labelled (Centre, typed in a popover; Radius; the shared Depth range; Named area; a trash icon to remove); the Redraw button and the depth inputs in the toolbar are gone.
 - **Admin observation filters** name what they count ("On map 2,000 missions"): a cast row is a mission, not a cast.
 - **Harvesters fetch only new data by default**: `ios_casts_to_ch.py` and `argo_to_ch.py` with no flags start a year before the latest stored cast or profile (the whole archive when the table is empty; `--all` for a full run), and `cproof_to_ch.py`/`gdac_to_ch.py` no longer require `--all`.
 - **Footer view tabs** move from a strip above the panes to an icon-and-label rail at the footer's left edge, so they

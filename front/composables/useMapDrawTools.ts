@@ -328,7 +328,7 @@ export function useMapDrawTools(
 
         if (map) {
             // Every area shares the first one's depth range.
-            areaLayer = useObsAreaLayer(map, (c) => mainStore.setObsArea(mainStore.obsAreaDrawIndex, {
+            areaLayer = useObsAreaLayer(map, (c, index) => mainStore.setObsArea(index, {
                 ...c,
                 depthMin: mainStore.obsAreas[0]?.depthMin ?? AREA_DEFAULT_DEPTH[0],
                 depthMax: mainStore.obsAreas[0]?.depthMax ?? AREA_DEFAULT_DEPTH[1],
