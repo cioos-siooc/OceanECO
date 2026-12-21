@@ -1,5 +1,5 @@
 <template>
-  <UTooltip :text="`Show ${label} on the map and chart`">
+  <UTooltip :text="modelled ? `Show ${label} on the map and charts` : `Show ${label} in the charts (no model field for the map)`">
     <button
     type="button"
     class="card"
@@ -9,8 +9,11 @@
   >
     <span class="card__name"><b>{{ label }}</b><span v-if="unit">{{ unit }}</span></span>
     <span class="card__vals oe-num">
-      <UTooltip :text="`Model at ${modelDepthLabel}`">
+      <UTooltip v-if="modelled" :text="`Model at ${modelDepthLabel}`">
         <span class="card__model">{{ modelText }}</span>
+      </UTooltip>
+      <UTooltip v-else :text="noModelTitle">
+        <span class="card__nomodel">No model</span>
       </UTooltip>
       <template v-if="sensorSelected">
         <UTooltip v-if="hasSensor" :text="sensorTitle">
@@ -28,12 +31,17 @@
 <script setup lang="ts">
 /**
  * One variable in the point snapshot: the model value over the sensor's, each
- * in its series colour, for the map's time, depth and point.
+ * in its series colour, for the map's time, depth and point. A variable the
+ * selected model lacks says "No model" in the model's place.
  */
 defineProps<{
   label: string
   unit: string
   active: boolean
+  /** Whether the selected model has this variable. */
+  modelled: boolean
+  /** Why there's no model value, when not `modelled`. */
+  noModelTitle: string
   modelText: string
   modelDepthLabel: string
   /** Whether a sensor is selected at all; without one there's no second line. */
@@ -102,4 +110,11 @@ defineEmits<{ select: [] }>()
 .card__model { color: var(--oe-model); }
 .card__sensor { color: var(--oe-sensor); }
 .card__none { color: var(--ui-text-dimmed); }
+.card__nomodel {
+  padding: 0 4px;
+  font-size: 10px;
+  color: var(--ui-text-dimmed);
+  border: 1px solid var(--ui-border-accented);
+  border-radius: 3px;
+}
 </style>

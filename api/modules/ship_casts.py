@@ -43,6 +43,10 @@ def variable_meta() -> dict:
                 "short": meta.get("short", meta.get("name", var)),
                 "unit": meta.get("unit", ""),
                 "precision": meta.get("precision"),
+                # Default colours, for observation heatmaps of a variable no model has.
+                "colormap": meta.get("colormap"),
+                "colormapMin": meta.get("colormapMin"),
+                "colormapMax": meta.get("colormapMax"),
                 "modelled": var in ALLOWED_VARIABLES,
             }
     return out

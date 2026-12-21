@@ -116,8 +116,10 @@ const sensorInfo = computed(() => mainStore.sensors.find(s => s.id === mainStore
 // click (which clears the sensor) the model point. Direct write, not
 // setAnalysisSource: auto-firing paths aren't tracked.
 watch(() => mainStore.selectedSensor?.id, (id) => { mainStore.analysisSource = id ? 'sensor' : 'model' })
+// A variable the model lacks has only the sensor's series (index.vue shows the note without one).
+watch(() => mainStore.unmodelled && hasSensor.value, (sensorOnly) => { if (sensorOnly) mainStore.analysisSource = 'sensor' }, { immediate: true })
 const sourceItems = computed(() => [
-  { value: 'model', label: 'Model' },
+  { value: 'model', label: 'Model', disabled: mainStore.unmodelled, title: mainStore.unmodelled ? `${modelLabel()} doesn't model ${varName.value}` : 'Model' },
   { value: 'sensor', label: 'Sensor', disabled: !hasSensor.value, title: hasSensor.value ? 'Sensor' : 'Select a sensor first' },
 ])
 const sourceModel = computed<string>({
@@ -130,9 +132,9 @@ const varName = computed(() => variable.value ? variableLabel(variable.value) : 
 
 // What can be added or compared: the sensor's own variables when analysing a
 // sensor, every model variable otherwise.
-const { variableLabel, modelVariablesOf, displayUnit, modelVariables } = useVariableRegistry()
+const { variableLabel, variablesOf, displayUnit, modelVariables } = useVariableRegistry()
 const variableChoices = computed(() => source.value === 'sensor' && sensorInfo.value
-  ? modelVariablesOf(sensorInfo.value.variables).map(id => ({ id, name: variableLabel(id) }))
+  ? variablesOf(sensorInfo.value.variables).map(id => ({ id, name: variableLabel(id) }))
   : modelVariables.value)
 
 const isVariableDepth = computed(() => sensorInfo.value?.depth === -1)

@@ -38,8 +38,11 @@ export function useVariableRegistry() {
         return labels.value.has(varId);
     }
 
+    // Observation-only variables (silicate, chlorophyll…) aren't in `mainStore.variables`.
+    const reg = (varId: string) => mainStore.variableRegistry[varId];
+
     function variableLabel(varId: string): string {
-        return labels.value.get(varId) ?? var2name(varId);
+        return labels.value.get(varId) ?? reg(varId)?.name ?? var2name(varId);
     }
 
     // var -> compact label (config `short`, e.g. "Temp", "DO", "Ω arag") for
@@ -55,7 +58,7 @@ export function useVariableRegistry() {
     });
 
     function variableShort(varId: string): string {
-        return shorts.value.get(varId) ?? variableLabel(varId);
+        return shorts.value.get(varId) ?? reg(varId)?.short ?? variableLabel(varId);
     }
 
     // var -> unit (e.g. "°C", "mmol/m³"), same config-sourced list as `labels`.
@@ -74,7 +77,7 @@ export function useVariableRegistry() {
         Array.from(labels.value, ([id, name]) => ({ id, name })));
 
     function variableUnit(varId: string): string {
-        return units.value.get(varId) ?? '';
+        return units.value.get(varId) ?? reg(varId)?.unit ?? '';
     }
 
     // Alternate display units for a variable (e.g. DO's mg/L, mL/L; temperature's
@@ -112,7 +115,8 @@ export function useVariableRegistry() {
      */
     function variableDecimals(varId: string): number {
         const meta = mainStore.variables.find(v => v.var === varId);
-        const step = meta?.precision && meta.precision > 0 ? meta.precision : 0.01;
+        const precision = meta?.precision ?? reg(varId)?.precision;
+        const step = precision && precision > 0 ? precision : 0.01;
         const target = mainStore.unitPreference[varId];
         const alt = target ? variableAltUnits(varId).find(u => u.unit === target) : undefined;
         const scaled = step * Math.abs(alt?.scale || 1);
@@ -146,19 +150,18 @@ export function useVariableRegistry() {
     }
 
     /**
-     * A sensor's variables narrowed to the ones the app shows, in config order
-     * so every sensor lists them consistently rather than in per-source
-     * ingestion order.
+     * A sensor's variables narrowed to the ones the app shows (modelled or
+     * observation-only), in config order so every sensor lists them
+     * consistently rather than in per-source ingestion order.
      */
-    function modelVariablesOf(variables: Record<string, unknown> | null | undefined): string[] {
+    function variablesOf(variables: Record<string, unknown> | null | undefined): string[] {
         const present = new Set(Object.keys(variables ?? {}));
-        return mainStore.variables
-            .map(v => v.var)
+        return [...mainStore.variables.map(v => v.var), ...Object.keys(mainStore.variableRegistry)]
             .filter((varId, i, arr) => arr.indexOf(varId) === i && present.has(varId));
     }
 
     return {
-        labels, modelVariables, isModelVariable, variableLabel, variableShort, variableUnit, modelVariablesOf,
+        labels, modelVariables, isModelVariable, variableLabel, variableShort, variableUnit, variablesOf,
         variableAltUnits, displayUnit, toDisplayValue, toCanonicalValue,
         variableDecimals, formatDisplayValue,
     };

@@ -5,6 +5,7 @@
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
         aria-label="Time bin resolution" />
       <AutoColorButton v-if="view !== 'scatter'" :values="() => [...modelPanel?.visibleValues() ?? [], ...sensorPanel?.visibleValues() ?? []]" />
+<ColorSettingsButton v-if="view !== 'scatter'" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
     </div>
 
@@ -83,6 +84,7 @@ import { useFieldColorRamp } from '~~/composables/useFieldColorRamp'
 import { BIN_CONFIG, useTimeDepthWindow, toApiIso, nearestLevelIdx, binInstant, floorToBin, type BinMode } from '~~/composables/useTimeDepthWindow'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
+import ColorSettingsButton from '../ui/ColorSettingsButton.vue'
 import { csvBinMeta, csvFilename, csvMeta, csvModelColumn, csvTimestamp, useCsvExport, type CsvDataset } from '~~/composables/useCsvExport'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'

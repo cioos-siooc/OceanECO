@@ -85,6 +85,14 @@ function focusedTracks(): FeatureCollection {
     return { type: 'FeatureCollection', features: allTracks.filter(f => f.properties!.id === selectedId || f.properties!.id === hoveredId) };
 }
 
+/** Fade the heads of deployments that didn't measure `varId`, as stations fade. */
+export function setGliderVarOpacity(map: any, gliders: GliderDeployment[], varId: string | null) {
+    if (!map?.getLayer(LAYER_HEAD)) return;
+    const ids = varId ? gliders.filter(g => g.variables?.includes(varId)).map(g => g.id) : null;
+    const expr = !ids || ids.length === gliders.length ? 1 : ['case', ['in', ['get', 'id'], ['literal', ids]], 1, 0.2];
+    map.setPaintProperty(LAYER_HEAD, 'icon-opacity', expr);
+}
+
 /** Replace the track and head geometry, e.g. when the observation period changes. */
 export function setGliderTracks(map: any, gliders: GliderDeployment[], clips: Record<string, GliderClip> | null) {
     const { tracks, heads } = buildGeoJSON(gliders, clips);

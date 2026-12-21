@@ -277,14 +277,23 @@ observed_variables:
     name: "Silicate"
     short: "Si"
     unit: "mmol/m³"
+    colormap: matter
+    colormapMin: 0
+    colormapMax: 100
     precision: 0.01
   phosphate:
     name: "Phosphate"
     short: "PO₄"
     unit: "mmol/m³"
+    colormap: matter
+    colormapMin: 0
+    colormapMax: 3.5
     precision: 0.001
   chlorophyll:
     name: "Chlorophyll a"
     short: "Chl"
     unit: "mg/m³"
+    colormap: algae
+    colormapMin: 0
+    colormapMax: 10
     precision: 0.01

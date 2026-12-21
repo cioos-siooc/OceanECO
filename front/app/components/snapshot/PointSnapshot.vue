@@ -1,8 +1,9 @@
 <template>
-  <!-- The map's model controls, then every variable at the clicked point at
-       once, model and sensor, at the map's time and depth, so comparing pH and temperature doesn't
-       mean switching fields. Clicking a card is how the field is picked for
-       the map and the charts. -->
+  <!-- The map's model controls, then every variable the app knows at the
+       clicked point at once, model and sensor, at the map's time and depth, so
+       comparing pH and temperature doesn't mean switching fields. Clicking a
+       card picks the app's variable: the map's field and every chart's. Those
+       the selected model lacks follow, marked "No model". -->
   <aside class="snap" :class="{ 'snap--loading': loading }" aria-label="Model and point snapshot">
     <ModelControls />
 
@@ -32,6 +33,8 @@ import axios from 'axios'
 import { useMainStore, formatDepthLabel } from '../../stores/main'
 import { fetchPointSnapshot, type PointSnapshot } from '~~/composables/usePointSnapshot'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
+import { useObsVariable } from '~~/composables/useObsVariable'
+import { useModelSource } from '~~/composables/useModelSource'
 import { depth2txt } from '~~/composables/useSensorFormat'
 import { trackEvent } from '~~/composables/useAnalytics'
 import { mapBinDt } from '~~/composables/useModelRasterLayer'
@@ -40,7 +43,9 @@ import SnapshotCard from './SnapshotCard.vue'
 import ModelControls from './ModelControls.vue'
 
 const mainStore = useMainStore()
-const { variableLabel, displayUnit, toDisplayValue, formatDisplayValue } = useVariableRegistry()
+const { toDisplayValue, formatDisplayValue } = useVariableRegistry()
+const { nameOf, unitOf, show, fmt } = useObsVariable()
+const { sourceLabel } = useModelSource()
 
 const data = ref<PointSnapshot | null>(null)
 const loading = ref(false)
@@ -119,30 +124,40 @@ const sensorDepthLabel = computed(() => {
   return depth2txt(s)
 })
 
-// Fixed order: the API's, which follows variable_config.yml.
-const varIds = computed(() => {
+// The model's variables first, in the API's fixed order (which follows
+// variable_config.yml), then every other registry variable in registry order.
+const modelIds = computed(() => {
   const fromModel = data.value?.model ? Object.keys(data.value.model.values) : []
   if (fromModel.length) return fromModel
-  const fromConfig = mainStore.variables.filter(v => v.source === mainStore.selected_variable.source).map(v => v.var)
-  return fromConfig
+  return mainStore.variables.filter(v => v.source === mainStore.selected_variable.source).map(v => v.var)
+})
+const varIds = computed(() => {
+  const inModel = new Set(modelIds.value)
+  return [...modelIds.value, ...Object.keys(mainStore.variableRegistry).filter(v => !inModel.has(v))]
 })
 
 const cards = computed(() => varIds.value.map(varId => {
   const vars = data.value?.sensor?.variables
   const hasSensor = !!vars && varId in vars
-  const sensorValue = hasSensor ? toDisplayValue(varId, vars[varId] ?? null) : null
+  const raw = vars?.[varId]
+  const sensorValue = hasSensor && raw != null ? show(varId, raw) : null
+  const modelled = modelIds.value.includes(varId)
 
   return {
     varId,
     props: {
-      label: variableLabel(varId),
-      unit: displayUnit(varId),
+      label: nameOf(varId),
+      unit: unitOf(varId),
       active: mainStore.selected_variable.var === varId,
-      modelText: formatDisplayValue(varId, toDisplayValue(varId, data.value?.model?.values[varId] ?? null)),
+      modelled,
+      noModelTitle: mainStore.variableRegistry[varId]?.modelled
+        ? `Not in ${sourceLabel(mainStore.selected_variable.source)}`
+        : 'Observations only: no model has this variable',
+      modelText: modelled ? formatDisplayValue(varId, toDisplayValue(varId, data.value?.model?.values[varId] ?? null)) : '',
       modelDepthLabel: modelDepthLabel.value,
       sensorSelected: !!selectedSensor.value,
       hasSensor,
-      sensorText: sensorValue == null ? '—' : formatDisplayValue(varId, sensorValue),
+      sensorText: sensorValue == null ? '—' : fmt(varId, sensorValue, { unit: false }),
       sensorTitle: sensorValue == null
         ? `${sensorName.value}: no readings at ${timeLabel.value}`
         : `${sensorName.value}, ${timeLabel.value}`,

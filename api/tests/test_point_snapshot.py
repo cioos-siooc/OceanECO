@@ -79,10 +79,10 @@ def test_monthly_averages_the_daily_table(monkeypatch, no_depth_lookup):
 def test_outside_domain_keeps_sensor_half(monkeypatch, no_depth_lookup):
     fake = FakeClient(
         grid_row=(10, 20, 60.0, -130.0, 80_000.0),
-        sensor_vars_json='{"temperature": {}, "salinity": {}, "chlorophyll": {}}',
+        sensor_vars_json='{"chlorophyll": {}, "temperature": {}, "co2_partial_pressure": {}, "salinity": {}}',
     )
     monkeypatch.setattr(point_snapshot, "get_ch_client", lambda: fake)
-    series = {"temperature": [9.0, None, 10.0], "salinity": []}
+    series = {"temperature": [9.0, None, 10.0], "salinity": [], "chlorophyll": [1.0]}
     monkeypatch.setattr(point_snapshot, "extract_sensor_timeseries",
                         lambda sid, var, *a, **k: {"time": [], "value": series[var], "depth": 0.0})
 
@@ -91,8 +91,10 @@ def test_outside_domain_keeps_sensor_half(monkeypatch, no_depth_lookup):
 
     assert out["model"] is None
     assert out["modelError"]["code"] == "outside_model_domain"
-    # Only variables the app models, in snapshot order; the bin's mean, None when empty.
-    assert out["sensor"]["variables"] == {"temperature": 9.5, "salinity": None}
+    # Registry variables only (modelled in snapshot order, then observation-only);
+    # the bin's mean, None when empty.
+    assert list(out["sensor"]["variables"]) == ["temperature", "salinity", "chlorophyll"]
+    assert out["sensor"]["variables"] == {"temperature": 9.5, "salinity": None, "chlorophyll": 1.0}
     # The catalog depth, not whatever depth the rows were stored at.
     assert out["sensor"]["depth"] == 41.0
 

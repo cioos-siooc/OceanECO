@@ -17,6 +17,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
         @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
       </UTooltip>
       <AutoColorButton v-if="overview && gliderHasVar && view === 'sections'" :values="visibleCells" />
+<ColorSettingsButton v-if="overview && gliderHasVar && view === 'sections'" />
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
       <div class="grow" />
       <slot name="actions" />
@@ -102,6 +103,7 @@ import SectionScatter from '../comparison/SectionScatter.vue'
 import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
+import ColorSettingsButton from '../ui/ColorSettingsButton.vue'
 
 /**
  * One glider deployment or Argo float (its cycles as profiles) as a depth x profile section. The x-axis runs

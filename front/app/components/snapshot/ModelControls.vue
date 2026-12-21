@@ -63,9 +63,9 @@ const showSourceInfo = ref(false)
 const variables = computed(() => mainStore.variables)
 const selectedVariable = computed(() => mainStore.selected_variable)
 
-// Every model. Switching keeps the field, depth and instant as close as the
-// new model allows (see selectedSource), falling back to temperature for a
-// field it lacks (LiveOcean's nitrate on SalishSeaCast).
+// Every model. Switching keeps the variable, depth and instant as close as the
+// new model allows (see selectedSource); a variable it lacks (SalishSeaCast's
+// diatoms on LiveOcean) stays selected, and the map then shows no field.
 const sourceItems = computed(() => {
   const sources = modelSources.value.map(v => ({ source: v.source, label: sourceLabel(v.source) }))
   if (sources.length && !sources.some(s => s.source === selectedVariable.value.source)) {
@@ -77,8 +77,9 @@ const sourceItems = computed(() => {
 const selectedSource = computed({
   get() { return selectedVariable.value.source },
   set(v: string) {
-    const variable = variables.value.find(x => x.source === v && x.var === selectedVariable.value.var)
-      ?? variables.value.find(x => x.source === v && x.var === 'temperature')
+    const field = variables.value.find(x => x.source === v && x.var === selectedVariable.value.var)
+    // Every field of a model shares its depths and time steps.
+    const variable = field ?? variables.value.find(x => x.source === v)
     const depths = variable?.depths ?? []
 
     // Keep the depth and instant as close as the new model allows.
@@ -104,12 +105,12 @@ const selectedSource = computed({
       depth_nc: newDepthNc,
       dt: newDt,
     })
-    if (variable && variable.var !== selectedVariable.value.var) mainStore.selectVariable(variable.var)
+    // Picked while unmodelled, it has no colormap yet.
+    if (field && selectedVariable.value.colormap == null) mainStore.selectVariable(field.var)
   },
 })
 
-const rawDepths = computed(() =>
-  variables.value.find(v => v.source === selectedVariable.value.source && v.var === selectedVariable.value.var)?.depths ?? [])
+const rawDepths = computed(() => mainStore.sourceAxes?.depths ?? [])
 
 // Surface first, bottom (-1) last.
 const depths = computed(() => rawDepths.value.slice()

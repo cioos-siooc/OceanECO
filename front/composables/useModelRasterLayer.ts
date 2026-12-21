@@ -290,7 +290,7 @@ export function useModelRasterLayer(
         () => mainStore.selected_variable.colormapMax
     ], async () => {
         const map = getMap();
-        if (!map || !isMapLoaded()) return;
+        if (!map || !isMapLoaded() || mainStore.unmodelled) return;
         if (mainStore.selected_variable.var === 'bathymetry') {
             updateBathymetryTilesLayerColorization();
         } else if (map.getLayer('png-image-layer')) {

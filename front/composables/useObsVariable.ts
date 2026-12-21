@@ -1,8 +1,8 @@
-import { useMainStore, type CastVariableMeta } from '~/stores/main'
+import { useMainStore, type RegistryVariable } from '~/stores/main'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 
 /**
- * Labels, units and formatting for an observed variable (`castVariables`,
+ * Labels, units and formatting for any variable (`variableRegistry`,
  * from the registry's model and observation-only sections). A modelled
  * variable follows the user's unit preference; an observation-only one
  * (nutrients, chlorophyll) has the single unit its registry entry gives.
@@ -11,7 +11,7 @@ export function useObsVariable() {
     const mainStore = useMainStore()
     const { toDisplayValue, displayUnit, formatDisplayValue } = useVariableRegistry()
 
-    const metaOf = (v: string): CastVariableMeta | undefined => mainStore.castVariables[v]
+    const metaOf = (v: string): RegistryVariable | undefined => mainStore.variableRegistry[v]
     const nameOf = (v: string) => metaOf(v)?.name ?? v
     const unitOf = (v: string) => (metaOf(v)?.modelled ? displayUnit(v) : metaOf(v)?.unit ?? '')
     /** A stored value in the unit `unitOf` names. */

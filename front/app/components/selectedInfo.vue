@@ -16,9 +16,9 @@
          beside a model level at 441.5 m looks like a contradiction rather
          than two different things. This box only ever describes the raster
          layer the map is painting. -->
-    <div class="readout__head">Map layer · {{ sourceLabel() }}</div>
+    <div class="readout__head">Model layer · {{ sourceLabel() }}</div>
     <div class="readout__grid oe-tnum">
-      <span class="k">Field</span><span>{{ variableLabel(selectedVariable.var) }}</span>
+      <span class="k">Field</span><span v-if="mainStore.unmodelled" class="layer-empty">none ({{ nameOf(selectedVariable.var) }} isn't modelled)</span><span v-else>{{ variableLabel(selectedVariable.var) }}</span>
       <span class="k">Time</span><span>{{ formattedDt }}<UTooltip v-if="forecast" text="Forecast: a model prediction for a time still to come">
         <span class="readout__fc">forecast</span>
       </UTooltip></span>
@@ -44,10 +44,12 @@ import moment from 'moment';
 import { useMainStore } from '../stores/main'
 
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
+import { useObsVariable } from '~~/composables/useObsVariable'
 import { utc2pst } from '~~/composables/useUTC2PST'
 import { useModelSource } from '~~/composables/useModelSource'
 const mainStore = useMainStore();
 const { variableLabel } = useVariableRegistry()
+const { nameOf } = useObsVariable()
 const { sourceLabel, isForecast } = useModelSource()
 
 ////////////////////////////////////// COMPUTED //////////////////////////////////////

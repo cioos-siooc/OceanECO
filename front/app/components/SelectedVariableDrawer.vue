@@ -166,7 +166,7 @@ const requestParams = computed<ProfileRequest | null>(() => {
     const dt = profileDt.value;
     const variable = mainStore.selected_variable?.var;
     const source = mainStore.selected_variable?.source;
-    if (typeof lat !== 'number' || typeof lng !== 'number' || !dt || !variable || !source) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !dt || !variable || !source || mainStore.unmodelled) {
         return null;
     }
     const parsed = moment(dt);
@@ -186,6 +186,7 @@ const requestParams = computed<ProfileRequest | null>(() => {
 });
 
 const statusMessage = computed(() => {
+    if (mainStore.unmodelled) return `${selectedVariableLabel.value} has no model field, so there's no model profile`;
     if (profilerCol.value) return profilePoints.value.length || sensorPoints.value.length ? '' : 'No model or sensor data in this bin';
     if (!requestParams.value) return 'Click anywhere on the map to load a profile';
     if (loading.value) return 'Loading profile...';

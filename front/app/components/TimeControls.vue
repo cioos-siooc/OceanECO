@@ -47,8 +47,7 @@ const selectedDatetime = computed(() => {
 });
 
 const dts = computed(() => {
-  return mainStore.variables.find(v =>  v.source === selectedVariable.value.source && v.var === selectedVariable.value.var)?.dts
-    .map(ts => moment.utc(ts))
+  return mainStore.sourceAxes?.dts.map(ts => moment.utc(ts))
 });
 
 // Bin mode (1H/1D/1M) drives what one "step" means. Lives on the store —

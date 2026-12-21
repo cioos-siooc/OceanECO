@@ -123,6 +123,23 @@ def series_query(client, sensor_id: str, variable: str, instrument: Optional[str
             f") ORDER BY {keys}")
 
 
+def variable_span(sensor_id: str, variable: str) -> Optional[dict]:
+    """First and last reading of `variable` at any depth or instrument, so an
+    empty window can say where the data is: {"from": iso, "to": iso}, or None."""
+    client = get_ch_client()
+    try:
+        rows = client.query(
+            f"SELECT min(time), max(time), count() FROM sensor_timeseries "
+            f"WHERE {id_filter(sensor_id)} AND variable = {{v:String}}",
+            parameters={"v": variable},
+        ).result_rows
+    finally:
+        client.close()
+    if not rows or not rows[0][2]:
+        return None
+    return {"from": rows[0][0].strftime("%Y-%m-%dT%H:%M:%S"), "to": rows[0][1].strftime("%Y-%m-%dT%H:%M:%S")}
+
+
 def _voronoi_window(idx: int, levels: list[float]) -> tuple[float, float]:
     """[lo, hi] band around levels[idx], bounded by midpoints to its neighbours."""
     lo = -float("inf") if idx == 0 else (levels[idx - 1] + levels[idx]) / 2

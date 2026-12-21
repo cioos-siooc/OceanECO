@@ -45,9 +45,8 @@ import DownloadButton from '../ui/DownloadButton.vue'
  * and well past the model's domain, so the model line is a bonus, never a
  * condition: when it's absent the context bar says why.
  *
- * A modelled variable is picked through the map's field (as glider and sensor
- * views follow it); an observation-only one (nutrients, chlorophyll) stays a
- * local choice, since the map has no layer for it.
+ * The variable is the app's (`selected_variable.var`), as everywhere else;
+ * picking one here sets it.
  */
 interface Profile { depth: number[], value: number[] }
 interface CastProfileResponse {
@@ -71,28 +70,21 @@ const cast = computed(() => data.value?.cast ?? null)
 const available = computed(() => {
   const present = new Set(Object.keys(data.value?.profiles ?? {}))
   // Registry order (model variables first), so every cast lists them alike.
-  return Object.keys(mainStore.castVariables).filter(v => present.has(v))
+  return Object.keys(mainStore.variableRegistry).filter(v => present.has(v))
 })
-const localVar = ref<string | null>(null)
+// The app's variable when this cast measured it, else its first; picking one sets the app's.
 const castVar = computed<string>({
   get: () => {
     const vars = available.value
-    if (localVar.value && vars.includes(localVar.value)) return localVar.value
     const field = mainStore.selected_variable.var
-    if (vars.includes(field)) return field
-    return vars[0] ?? ''
+    return vars.includes(field) ? field : vars[0] ?? ''
   },
-  set: (v: string) => {
-    if (metaOf(v)?.modelled) {
-      localVar.value = null
-      if (v !== mainStore.selected_variable.var) mainStore.selectVariable(v)
-    } else {
-      localVar.value = v
-    }
-  },
+  set: (v: string) => { if (v !== mainStore.selected_variable.var) mainStore.selectVariable(v) },
 })
 const varItems = computed(() => available.value.map(v => ({ value: v, label: metaOf(v)?.name ?? v })))
-const modelled = computed(() => !!metaOf(castVar.value)?.modelled)
+/** Whether the selected model has this variable. */
+const inModel = (v: string) => mainStore.variables.some(m => m.source === mainStore.selected_variable.source && m.var === v)
+const modelled = computed(() => inModel(castVar.value))
 
 // ── Fetch ───────────────────────────────────────────────────────────────────
 // Every variable's profile comes in one response; the model half only for the
@@ -104,7 +96,7 @@ async function load() {
   if (!id) { data.value = null; return }
   // The variable on show once this cast's data is in; before that, the map's field.
   const shown = data.value?.cast.id === id ? castVar.value : mainStore.selected_variable.var
-  const modelVar = metaOf(shown)?.modelled ? shown : null
+  const modelVar = inModel(shown) ? shown : null
   const body = { castId: id, source: modelVar ? mainStore.selected_variable.source : null, modelVar }
   const key = JSON.stringify(body)
   const req = ++request
@@ -123,7 +115,7 @@ async function load() {
     if (req === request) loading.value = false
   }
 }
-watch(() => mainStore.selectedCastId, () => { localVar.value = null; load() }, { immediate: true })
+watch(() => mainStore.selectedCastId, () => load(), { immediate: true })
 watch([castVar, () => mainStore.selected_variable.source], () => load())
 
 // ── Labels ──────────────────────────────────────────────────────────────────

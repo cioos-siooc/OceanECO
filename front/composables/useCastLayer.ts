@@ -20,12 +20,16 @@ const CAST_LAYER_IDS = [LAYER_CLUSTER, LAYER_CLUSTER_COUNT, LAYER_SELECTED, LAYE
 const CLUSTER_MAX_ZOOM = 9;
 const NONE = ['==', ['get', 'id'], '__none__'];
 
-function toGeoJSON(casts: ShipCast[]): FeatureCollection {
+// Casts without the selected variable fade, as stations do; a cluster fades only if none of its casts has it.
+const FADED = 0.2;
+const hasOpacity = (full: number) => ['case', ['get', 'has'], full, FADED];
+
+function toGeoJSON(casts: ShipCast[], varId: string | null): FeatureCollection {
     return {
         type: 'FeatureCollection',
         features: casts.map(c => ({
             type: 'Feature',
-            properties: { id: c.id, kind: c.kind },
+            properties: { id: c.id, kind: c.kind, has: !varId || c.variables.includes(varId) },
             geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
         })),
     };
@@ -39,10 +43,10 @@ function toGeoJSON(casts: ShipCast[]): FeatureCollection {
  * function for the listeners (only attached on first add).
  */
 export function addCastLayer(
-    map: mapboxgl.Map, casts: ShipCast[], onClick: (id: string) => void,
+    map: mapboxgl.Map, casts: ShipCast[], varId: string | null, onClick: (id: string) => void,
     onMulti: (ids: string[], x: number, y: number) => void,
 ): (() => void) | null {
-    const data = toGeoJSON(casts);
+    const data = toGeoJSON(casts, varId);
     const existing = map.getSource(SOURCE) as mapboxgl.GeoJSONSource | undefined;
     if (existing) {
         existing.setData(data);
@@ -51,6 +55,7 @@ export function addCastLayer(
     map.addSource(SOURCE, {
         type: 'geojson', data,
         cluster: true, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: 28,
+        clusterProperties: { has: ['any', ['get', 'has']] },
     });
     // Under the sensor markers when they exist, so a mooring beside a station stays clickable.
     const before = map.getLayer('stations-selected') ? 'stations-selected' : undefined;
@@ -58,8 +63,9 @@ export function addCastLayer(
         id: LAYER_CLUSTER, type: 'circle', source: SOURCE, filter: ['has', 'point_count'],
         paint: {
             'circle-color': chart.sensor,
-            'circle-opacity': 0.25,
+            'circle-opacity': hasOpacity(0.25),
             'circle-stroke-color': chart.sensor,
+            'circle-stroke-opacity': hasOpacity(1),
             'circle-stroke-width': 1.5,
             'circle-radius': ['step', ['get', 'point_count'], 9, 20, 12, 100, 16, 500, 20],
         },
@@ -72,7 +78,7 @@ export function addCastLayer(
             'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Regular'],
             'text-allow-overlap': true,
         },
-        paint: { 'text-color': INK },
+        paint: { 'text-color': INK, 'text-opacity': hasOpacity(1) },
     }, before);
     map.addLayer({
         id: LAYER_SELECTED, type: 'circle', source: SOURCE, filter: NONE,
@@ -85,6 +91,8 @@ export function addCastLayer(
             'circle-color': ['case', ['==', ['get', 'kind'], 'bottle'], 'rgba(0,0,0,0)', chart.sensor],
             'circle-stroke-color': ['case', ['==', ['get', 'kind'], 'bottle'], chart.sensor, 'rgba(0,0,0,0.7)'],
             'circle-stroke-width': ['case', ['==', ['get', 'kind'], 'bottle'], 1.8, 1],
+            'circle-opacity': hasOpacity(1),
+            'circle-stroke-opacity': hasOpacity(1),
         },
     }, before);
 

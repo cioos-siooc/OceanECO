@@ -24,7 +24,7 @@
             <UButton variant="subtle" color="error" @click="resetToDefaults">
                 Reset to Defaults
             </UButton>
-            <UButton variant="subtle" color="primary" @click="showColorbarSettings = false">
+            <UButton variant="subtle" color="primary" @click="emit('close')">
                 Close
             </UButton>
         </div>
@@ -62,17 +62,12 @@ const sliderEnds = computed({
     }
 });
 
-const barWidth = computed(() => {
-    return sliderEnds.value[1] - sliderEnds.value[0] + '%'
-});
-const barLeft = computed(() => {
-    return sliderEnds.value[0] + '%'
-});
+// A range past the variable's defaults would draw the bar outside its track.
+const clampPct = (v: number) => Math.max(0, Math.min(100, v));
+const barWidth = computed(() => clampPct(sliderEnds.value[1]) - clampPct(sliderEnds.value[0]) + '%');
+const barLeft = computed(() => clampPct(sliderEnds.value[0]) + '%');
 
-const showColorbarSettings = computed({
-    get: () => mainStore.showColorbarSettings,
-    set: (val: boolean) => mainStore.setShowColorbarSettings(val)
-});
+const emit = defineEmits<{ (e: 'close'): void }>();
 
 const selectedVariable = computed(() => mainStore.selected_variable);
 
@@ -110,7 +105,7 @@ const colormapMax = computed({
 const variables = computed(() => mainStore.variables);
 
 // Variable defaults (bounds + palette)
-const defaultVariable = computed(() => variables.value.find(v => v.var === selectedVariable.value.var && v.source === selectedVariable.value.source));
+const defaultVariable = computed(() => variables.value.find(v => v.var === selectedVariable.value.var && v.source === selectedVariable.value.source) ?? mainStore.variableRegistry[selectedVariable.value.var]);
 const default_colormapMin = computed(() => defaultVariable.value?.colormapMin ?? 0);
 const default_colormapMax = computed(() => defaultVariable.value?.colormapMax ?? 1);
 
@@ -121,28 +116,31 @@ function formatDisplay(canonicalValue: number | null) {
     return v === null ? '' : v.toFixed(precisionDigits.value);
 }
 
-const minText = ref(formatDisplay(colormapMin.value));
-const maxText = ref(formatDisplay(colormapMax.value));
+// Unset (unmodelled variable) shows the same default range the charts use.
+const shownMin = computed(() => colormapMin.value ?? default_colormapMin.value);
+const shownMax = computed(() => colormapMax.value ?? default_colormapMax.value);
+const minText = ref(formatDisplay(shownMin.value));
+const maxText = ref(formatDisplay(shownMax.value));
 
-watch(colormapMin, (v) => { minText.value = formatDisplay(v); });
-watch(colormapMax, (v) => { maxText.value = formatDisplay(v); });
+watch(shownMin, (v) => { minText.value = formatDisplay(v); });
+watch(shownMax, (v) => { maxText.value = formatDisplay(v); });
 // Same canonical range, different label, when the unit toggle (on the
 // colorbar legend) changes.
 watch(() => mainStore.unitPreference[selectedVariable.value.var], () => {
-    minText.value = formatDisplay(colormapMin.value);
-    maxText.value = formatDisplay(colormapMax.value);
+    minText.value = formatDisplay(shownMin.value);
+    maxText.value = formatDisplay(shownMax.value);
 });
 
 function commitMin() {
     const v = parseFloat(minText.value);
     if (!Number.isNaN(v)) colormapMin.value = toCanonicalValue(selectedVariable.value.var, v);
-    else minText.value = formatDisplay(colormapMin.value);
+    else minText.value = formatDisplay(shownMin.value);
 }
 
 function commitMax() {
     const v = parseFloat(maxText.value);
     if (!Number.isNaN(v)) colormapMax.value = toCanonicalValue(selectedVariable.value.var, v);
-    else maxText.value = formatDisplay(colormapMax.value);
+    else maxText.value = formatDisplay(shownMax.value);
 }
 
 ///////////////////////////////////  METHODS  ///////////////////////////////////

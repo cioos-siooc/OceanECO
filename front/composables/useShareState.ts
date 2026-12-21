@@ -83,8 +83,9 @@ export interface SharedState {
     cse?: string  // comparison season
     /** cross-section polyline, [[lat, lng], …] */
     xs?: [number, number][]
-    /** Area tab circles: [lat, lng, radiusKm, depthMin, depthMax, preset id?] each (old links: one, unnested), and their variable. */
+    /** Area tab circles: [lat, lng, radiusKm, depthMin, depthMax, preset id?] each (old links: one, unnested). */
     ar?: ShareArea[] | ShareArea
+    /** Old links only: the Area chart's variable, from before it followed the app's (read by applySharedVariable). */
     av?: string
     /** view chrome */
     ui?: {
@@ -199,7 +200,6 @@ export function captureShareState(): SharedState {
                 return a.preset ? [...box, a.preset] : [...box]
             })
             : undefined,
-        av: s.obsAreas.length ? s.obsAreaVariable : undefined,
         ui: {
             cp: s.isControlPanelOpen,
             cpw: s.controlPanel_width,
@@ -293,7 +293,6 @@ export function applyShareState(state: SharedState): void {
             })
         s.focusObsArea(0)
     }
-    if (typeof state.av === 'string') s.setObsAreaVariable(state.av)
     if (state.xs?.length) s.setCrossSectionLine(state.xs.map(([lat, lng]) => ({ lat, lng })))
 
     const ui = state.ui
@@ -341,26 +340,35 @@ export function applyShareState(state: SharedState): void {
 export function applySharedVariable(
     state: SharedState,
     variables: Array<any>,
+    registry: Record<string, { precision?: number | null, colormap?: string | null, colormapMin?: number | null, colormapMax?: number | null }>,
 ): { patch: Record<string, any>, issues: string[] } | null {
     const sv = state.sv
     if (!sv?.v) return null
+    // Links from before the app had one variable carried the Area chart's own (`av`).
+    const varId = state.ar && typeof state.av === 'string' ? state.av : sv.v
 
     const issues: string[] = []
-    const meta = variables.find(v => v.var === sv.v && (!sv.s || v.source === sv.s))
-        ?? variables.find(v => v.var === sv.v)
+    // A variable the shared model lacks (observation-only, or another model's)
+    // keeps that model: its first field stands in for the time steps and depths.
+    const sourceKnown = !sv.s || variables.some(v => v.source === sv.s)
+    const field = variables.find(v => v.var === varId && (!sv.s || v.source === sv.s))
+        ?? (sourceKnown && varId in registry ? null : variables.find(v => v.var === varId))
+    const meta = field ?? (varId in registry ? variables.find(v => !sv.s || v.source === sv.s) ?? variables[0] : null)
     if (!meta) {
-        issues.push(`variable "${sv.v}" is no longer available`)
+        issues.push(`variable "${varId}" is no longer available`)
         return { patch: {}, issues }
     }
 
-    const patch: Record<string, any> = {
-        var: meta.var,
-        source: meta.source,
-        precision: meta.precision || 0.1,
-        colormap: sv.cm ?? meta.colormap ?? null,
-        colormapMin: sv.cmn ?? meta.colormapMin ?? null,
-        colormapMax: sv.cmx ?? meta.colormapMax ?? null,
-    }
+    const patch: Record<string, any> = field
+        ? {
+            var: field.var,
+            source: field.source,
+            precision: field.precision || 0.1,
+            colormap: sv.cm ?? field.colormap ?? null,
+            colormapMin: sv.cmn ?? field.colormapMin ?? null,
+            colormapMax: sv.cmx ?? field.colormapMax ?? null,
+        }
+        : { var: varId, source: meta.source, precision: registry[varId]?.precision ?? null, colormap: sv.cm ?? registry[varId]?.colormap ?? null, colormapMin: sv.cmn ?? registry[varId]?.colormapMin ?? null, colormapMax: sv.cmx ?? registry[varId]?.colormapMax ?? null }
     if (sv.cs) patch.colormapStops = sv.cs
 
     // Depth: keep the shared level when the variable still has it, otherwise

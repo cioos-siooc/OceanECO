@@ -51,6 +51,7 @@
           aria-label="Time bin resolution"
         />
         <AutoColorButton v-if="showSection" :values="() => modelPanel?.visibleValues() ?? []" />
+<ColorSettingsButton v-if="showSection" />
         <UIcon v-if="busy" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
 
         <div class="grow" />
@@ -158,7 +159,12 @@ ref="lineChart" :window-start="windowStart" :window-end="chartWindowEnd"
             :grid-left="AXIS_LEFT_PX" :grid-right="DATAZOOM_RIGHT_PX" legend-layout="top" :bin-mode="binMode" />
           <!-- Out-of-domain already has the alert above; repeating it across the
                plot labels a chart that is drawing real sensor data as empty. -->
-          <div v-if="!depthHasData && !busy && !outOfDomain" class="line-empty">{{ emptyLineMessage }}</div>
+          <div v-if="emptyReason" class="line-empty">
+            <span>{{ emptyReason.text }}</span>
+            <UButton v-if="emptyReason.jump" size="xs" variant="soft" class="line-empty__action" @click="jumpToSensorRecord">
+              Show its last {{ varName.toLowerCase() }} readings
+            </UButton>
+          </div>
         </div>
 
         <div v-if="busy" class="loading-overlay">
@@ -192,6 +198,7 @@ import { fmtCoord, fmtDepth } from '~/utils/format'
 import { useVariableRegistry } from '~~/composables/useVariableRegistry'
 import TimeDepthHeatmap from './depth/TimeDepthHeatmap.vue'
 import AutoColorButton from './ui/AutoColorButton.vue'
+import ColorSettingsButton from './ui/ColorSettingsButton.vue'
 import TimeseriesChart from './TimeseriesChart.vue'
 import TimeControls from './TimeControls.vue'
 import ChartContextBar, { type ContextItem } from './ChartContextBar.vue'
@@ -239,7 +246,7 @@ const source = computed(() => mainStore.selected_variable.source)
 const { sourceLabel, hasCapability, stepHours } = useModelSource()
 const varId = computed(() => mainStore.selected_variable.var)
 const varMeta = computed(() => mainStore.variables.find(v => v.source === source.value && v.var === varId.value) ?? null)
-const varName = computed(() => varMeta.value?.name || varId.value || 'Variable')
+const varName = computed(() => varMeta.value?.name || mainStore.variableRegistry[varId.value]?.name || varId.value || 'Variable')
 
 const panelLabel = computed(() => `${showingSensor.value ? 'Sensor · binned' : 'Model'} · ${BIN_CONFIG[binMode.value].short}`)
 
@@ -247,7 +254,7 @@ const panelLabel = computed(() => `${showingSensor.value ? 'Sensor · binned' : 
 // "bottom" pseudo-level which would NaN out the sqrt depth scale. ─────────────
 const FALLBACK_DEPTHS = [0.5, 1.5, 3, 5, 7, 10, 14, 19, 25, 32, 40, 50, 62, 76, 92, 110]
 const depths = computed<number[]>(() => {
-  const numeric = varMeta.value?.depths?.filter(d => d >= 0)
+  const numeric = (varMeta.value ?? mainStore.sourceAxes)?.depths?.filter(d => d >= 0)
   return numeric && numeric.length > 1 ? [...numeric].sort((a, b) => a - b) : FALLBACK_DEPTHS
 })
 
@@ -285,8 +292,15 @@ const latestKnownDt = computed(() => {
   const last = dts?.length ? dts[dts.length - 1] : null
   return last ? new Date(typeof last === 'string' && !String(last).endsWith('Z') ? `${last}Z` : last) : new Date()
 })
-const dataFloor = computed(() => coverage.value.from)
-const dataCeil = computed(() => coverage.value.to ?? latestKnownDt.value)
+// A variable the model lacks plots the selected sensor alone, over its own record.
+// shortcut: the sensor's span across all its variables, not this one's; per-variable dates would need the API.
+const sensorSpan = computed(() => {
+  const rec = mainStore.unmodelled ? mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id) : null
+  const at = (t?: string | null) => t ? new Date(t.endsWith('Z') ? t : `${t}Z`) : null
+  return rec ? { from: at(rec.first_data_at), to: at(rec.latest_data_at) } : null
+})
+const dataFloor = computed(() => sensorSpan.value?.from ?? coverage.value.from)
+const dataCeil = computed(() => sensorSpan.value?.to ?? coverage.value.to ?? latestKnownDt.value)
 
 const {
   binCount, gridlineBins, windowEnd, windowStart, binStarts,
@@ -570,6 +584,8 @@ function applyResponse(resp: DepthProfileResponse) {
  * overlay reads as a comparable trace at every bin mode, not a scribble.
  */
 const sensorSeries = ref<{ time: string[]; value: (number | null)[] } | null>(null)
+// The variable's whole record at this sensor, sent with an empty window.
+const sensorRecord = ref<{ from: string; to: string } | null>(null)
 
 /**
  * A sensor can have several instruments for one variable (an ONC site's CTDs on
@@ -643,6 +659,7 @@ async function fetchSensorOverlay() {
     ])
     if (reqId !== sensorFetchSeq) return
     sensorSeries.value = binned(merged)
+    sensorRecord.value = merged?.data?.span ?? null
     instrumentSeries.value = compared.length
       ? compared.map((inst, i) => ({ ...inst, ...binned(each[i]) }))
       : null
@@ -659,9 +676,17 @@ async function fetchWindow() {
   const p = point.value, src = source.value, v = varId.value
   if (!p || !src || !v) return
   const reqId = ++fetchSeq
-  loading.value = true
   loadError.value = null
   outOfDomain.value = null
+  if (mainStore.unmodelled) {
+    gridCell.value = null
+    grid.value = depths.value.map(() => Array(binCount.value).fill(null))
+    bottomRow.value = []
+    sensorGrid.value = null
+    updateLineChart()
+    return
+  }
+  loading.value = true
   try {
     const resp = await fetchDepthProfile({
       source: src,
@@ -701,7 +726,7 @@ async function fetchWindow() {
 // re-fetches (a cheap cache hit against the same request params — see
 // useDepthProfileFetch.ts) and re-converts, rather than leaving the section
 // showing stale numbers under the old unit.
-watch([windowEnd, depths, binMode, point, sensorId, () => props.active, () => mainStore.unitPreference[varId.value]], () => {
+watch([windowEnd, depths, binMode, point, sensorId, varId, () => props.active, () => mainStore.unitPreference[varId.value]], () => {
   if (props.active) fetchWindow()
 }, { immediate: true })
 
@@ -820,7 +845,7 @@ watch([sensorGrid, viewMode], ([g]) => {
 // on the latest weeks; say so and name its span rather than move the window.
 const sensorEmptyInWindow = computed(() => {
   if (!sensorMeta.value || sensorLoading.value || loading.value) return false
-  if (sensorId.value) return !!sensorGrid.value && profilerBestIdx.value < 0
+  if (sensorId.value && sensorGrid.value) return profilerBestIdx.value < 0
   return !!sensorSeries.value && !sensorSeries.value.value.some(v => v != null)
 })
 
@@ -832,6 +857,42 @@ const sensorEmptyInWindow = computed(() => {
 const emptyLineMessage = computed(() => atBottom.value
   ? 'No model data at the bottom here'
   : `No model data at ${depthLabel.value} here — the seabed is shallower than this level`)
+
+// This variable's own span when known; the sensor's all-variable span before that.
+const recordSpan = computed(() => {
+  const r = sensorRecord.value
+  return r ? formatDataRange({ first_data_at: `${r.from}Z`, latest_data_at: `${r.to}Z` }) : sensorMeta.value?.span ?? ''
+})
+
+// Why the line chart is blank, and what would fill it. Only when nothing is
+// drawn: the model line is empty and the sensor (if any) has nothing either.
+const emptyReason = computed<{ text: string; jump?: boolean } | null>(() => {
+  if (busy.value || sensorLoading.value) return null
+  if (!mainStore.unmodelled && !outOfDomain.value && depthHasData.value) return null
+  const sensor = sensorMeta.value
+  const v = varName.value.toLowerCase()
+  const rec = sensor && mainStore.sensors.find(s => s.id === mainStore.selectedSensor?.id)
+  if (sensor && rec && !(varId.value in (rec.variables ?? {}))) {
+    return { text: `${sensor.name} doesn't measure ${v}. Pick a variable it measures, or another sensor.` }
+  }
+  if (sensor && sensorEmptyInWindow.value) {
+    if (!sensorRecord.value) return { text: `${sensor.name} has no ${v} readings at ${sensor.depthLabel}.` }
+    const span = recordSpan.value
+    const wider = binMode.value === 'hourly' ? ', or switch to 1D or 1M to see more at once'
+      : binMode.value === 'daily' ? ', or switch to 1M to see more at once' : ''
+    return { text: `${sensor.name} has no ${v} in this range. Its ${v} record runs ${span}: jump there${wider}.`, jump: true }
+  }
+  // Out of domain and unmodelled without a sensor have their own alert and note.
+  if (sensor || outOfDomain.value || mainStore.unmodelled) return null
+  return { text: emptyLineMessage.value }
+})
+
+function jumpToSensorRecord() {
+  const to = sensorRecord.value?.to
+  if (!to) return
+  windowEnd.value = clampWindowEnd(addBins(floorToBin(new Date(`${to}Z`), binMode.value), 1, binMode.value))
+  pinnedToLatest.value = !canPageForward.value
+}
 
 // ── CHART CONTEXT — what the chart below is actually plotting, as opposed to
 // selectedInfo.vue's map-corner box (map layer only). Depth is omitted for
@@ -847,7 +908,9 @@ const contextItems = computed<ContextItem[]>(() => {
   const items: ContextItem[] = [{ label: 'Field', value: varName.value }]
 
   // Model — the sections plot every depth, so only the series view names one.
-  if (outOfDomain.value) {
+  if (mainStore.unmodelled) {
+    items.push({ label: 'Model', value: `no ${varName.value}`, tone: 'muted', title: `${sourceLabel()} doesn't model ${varName.value}: sensor data only.` })
+  } else if (outOfDomain.value) {
     items.push({
       label: 'Model',
       value: `outside domain (${outOfDomain.value.distanceKm.toFixed(0)} km)`,
@@ -871,9 +934,9 @@ const contextItems = computed<ContextItem[]>(() => {
     items.push(sensorEmptyInWindow.value
       ? {
           label: 'Sensor',
-          value: `no data in this range — has ${sensorMeta.value.span}`,
+          value: `no data in this range — has ${recordSpan.value}`,
           tone: 'warn',
-          title: `${sensorMeta.value.name} has no ${varName.value.toLowerCase()} data in this range. Its record spans ${sensorMeta.value.span}: page back or pick a date in that span to see it.`,
+          title: `${sensorMeta.value.name} has no ${varName.value.toLowerCase()} data in this range. Its record spans ${recordSpan.value}: page back or pick a date in that span to see it.`,
         }
       : miss
       ? {
@@ -1076,7 +1139,7 @@ async function updateLineChart() {
 
   let clim: any = null
   // A source whose record is too short (LiveOcean) has no climatology.
-  if (point.value && !atBottom.value && depths.value[d] != null && hasCapability('climatology')) {
+  if (point.value && !atBottom.value && depths.value[d] != null && hasCapability('climatology') && !mainStore.unmodelled) {
     climLoading.value = true
     try {
       // Pad a day on each side: the API places each calendar day's point at
@@ -1281,14 +1344,26 @@ onBeforeUnmount(() => {
 
 .line-empty {
   position: absolute;
-  inset: 0;
-  /* Sits under TimeseriesChart's centred "No data available" as its reason. */
-  padding-top: 48px;
+  inset-inline: 0;
+  /* Starts just below TimeseriesChart's centred "No data available", as its reason. */
+  top: calc(50% + 18px);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.3);
+  gap: 10px;
+  padding-inline: 24px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.45);
+  text-align: center;
   pointer-events: none;
+}
+
+.line-empty > span {
+  max-width: 520px;
+}
+
+.line-empty__action {
+  pointer-events: auto;
 }
 </style>

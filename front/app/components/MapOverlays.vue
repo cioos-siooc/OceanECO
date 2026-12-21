@@ -79,24 +79,29 @@ type="button" class="tb__btn" :class="{ 'tb__btn--on': isControlPanelOpen }"
 
     <div class="tb__row">
       <span class="tb__cap">Colour</span>
-      <UTooltip text="Fit the colour range to the visible data" :content="{ side: 'bottom' }">
-        <button type="button" class="tb__btn" aria-label="Auto colour range" :disabled="autoRangeUnavailable" @click="autorange">
-          <IconsAutorange />
-        </button>
+      <UTooltip :text="mainStore.unmodelled ? 'No model field on the map to fit' : 'Fit the colour range to the visible data'" :content="{ side: 'bottom' }">
+        <!-- The span lets the tooltip show while the button is disabled. -->
+        <span class="inline-flex">
+          <button type="button" class="tb__btn" aria-label="Auto colour range" :disabled="autoRangeUnavailable" @click="autorange">
+            <IconsAutorange />
+          </button>
+        </span>
       </UTooltip>
-      <UTooltip text="Colour settings" :content="{ side: 'bottom' }">
-        <button
-type="button" class="tb__btn" :class="{ 'tb__btn--on': showColorbarSettings }" aria-label="Colour settings"
-          :aria-pressed="showColorbarSettings" @click="showColorbarSettings = !showColorbarSettings">
-          <UIcon name="i-mdi-tune-variant" class="size-[15px]" />
-        </button>
+      <UTooltip :text="mainStore.unmodelled ? 'No model field on the map to colour' : 'Colour settings'" :content="{ side: 'bottom' }">
+        <span class="inline-flex">
+          <button
+            type="button" class="tb__btn" :class="{ 'tb__btn--on': showColorbarSettings }" aria-label="Colour settings" :disabled="mainStore.unmodelled"
+            :aria-pressed="showColorbarSettings" @click="showColorbarSettings = !showColorbarSettings">
+            <UIcon name="i-mdi-tune-variant" class="size-[15px]" />
+          </button>
+        </span>
       </UTooltip>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, resolveComponent, type Component } from "vue";
+import { computed, ref, resolveComponent, watch, type Component } from "vue";
 
 import { useMainStore } from "../stores/main";
 import { areaSvg, castSvg, fieldSvg, markerSvg, siteSvg } from "../utils/mapMarkers";
@@ -118,6 +123,10 @@ const showColorbarSettings = computed({
 
 const selectedVariableName = computed(() => mainStore.selected_variable.var);
 
+// Nothing to set colours for without a field.
+watch(() => mainStore.unmodelled, (u) => { if (u) showColorbarSettings.value = false; });
+
+
 const showModelLayer = computed(() => mainStore.showModelLayer);
 
 const showBathymetryContours = computed(() => mainStore.showBathymetryContours);
@@ -133,7 +142,7 @@ const showCursorValue = computed(() => mainStore.showCursorValue);
 const isControlPanelOpen = computed(() => mainStore.isControlPanelOpen);
 
 const autoRangeUnavailable = computed(() =>
-  !selectedVariableName.value || selectedVariableName.value === "bathymetry" || mainStore.autoRangeDisabled
+  !selectedVariableName.value || selectedVariableName.value === "bathymetry" || mainStore.unmodelled || mainStore.autoRangeDisabled
 );
 
 type ToolButton = { label: string; on: boolean; toggle: () => void; icon?: string; svg?: string; component?: Component | string };

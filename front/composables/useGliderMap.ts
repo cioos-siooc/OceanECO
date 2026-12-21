@@ -8,7 +8,7 @@ import mapboxgl from 'mapbox-gl';
 import axios from 'axios';
 import { watch } from 'vue';
 import { useMainStore, type GliderDeployment } from '~/stores/main';
-import { addGliderLayer, setGliderTracks, setGliderPins, setSelectedGlider, setHoveredGlider, setGliderRangeTrack, GLIDER_BASE_LAYER } from './useGliderLayer';
+import { addGliderLayer, setGliderTracks, setGliderVarOpacity, setGliderPins, setSelectedGlider, setHoveredGlider, setGliderRangeTrack, GLIDER_BASE_LAYER } from './useGliderLayer';
 import { setGliderCurtain, setGliderCurtainVisibility, setGliderSeafloor, setGliderSeafloorVisibility, CURTAIN_EXAGGERATION } from './useGliderCurtain';
 import { fetchSeafloorGrid } from './useSeafloorGrid';
 import { loadAppSettings } from './useAppSettings';
@@ -47,6 +47,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         (map as any).__glidersDetach?.();
         (map as any).__glidersDetach = detach;
         setSelectedGlider(map, mainStore.selectedGliderId);
+        setGliderVarOpacity(map, mainStore.gliders, mainStore.selected_variable.var);
         setGliderPins(map, mainStore.gliderPins, mainStore.gliderHover);
         updateGliderCurtain();
         updateGliderSeafloor();
@@ -78,7 +79,8 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         const v = mainStore.selected_variable.var;
         const range = mainStore.gliderRange;
         const g = mainStore.gliders.find(d => d.id === mainStore.selectedGliderId);
-        if (!map || !g || !g.variables.includes(v)) {
+        // The curtain is painted in the map field's colours; there are none without one.
+        if (!map || !g || !g.variables.includes(v) || mainStore.unmodelled) {
             setGliderCurtain(map, null);
             setGliderRangeTrack(map, null);
             curtainTrack = [];
@@ -104,7 +106,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         }
     }
     // fieldRgbFn changes identity with the palette, range and display unit.
-    watch([() => mainStore.selectedGliderId, () => mainStore.selected_variable.var, () => mainStore.gliderRange, fieldRgbFn], updateGliderCurtain);
+    watch([() => mainStore.selectedGliderId, () => mainStore.selected_variable.var, () => mainStore.unmodelled, () => mainStore.gliderRange, fieldRgbFn], updateGliderCurtain);
 
     // The seafloor under the 3D views: around the Area tab's circle while that
     // tab is open, else around the selected glider's track — always the whole
@@ -204,6 +206,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
             map.fitBounds([[w, s], [e, n]], { padding: 80, maxZoom: 10, duration: 800 });
         }
     });
+    watch(() => mainStore.selected_variable.var, (v) => setGliderVarOpacity(getMap(), mainStore.gliders, v));
     watch(() => mainStore.hoveredGliderId, (id) => setHoveredGlider(getMap(), id));
     watch([() => mainStore.gliderPins, () => mainStore.gliderHover], ([pins, hover]) => setGliderPins(getMap(), pins, hover));
     watch([() => mainStore.showGliderLayer, () => mainStore.showArgoLayer, () => mainStore.obsListFilters], () => {

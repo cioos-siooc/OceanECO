@@ -69,13 +69,17 @@ export interface ShipCast {
     variables: string[]
 }
 
-/** Labels for a cast variable, from the registry's model or observation-only section. */
-export interface CastVariableMeta {
+/** One `GET /variables/registry` entry: any variable the app knows, from the
+ *  registry's model or observation-only section (shared/variable_config.yml). */
+export interface RegistryVariable {
     name: string
     short: string
     unit: string
     precision: number | null
-    /** In the model registry: has a model counterpart and a display unit preference. */
+    colormap: string | null
+    colormapMin: number | null
+    colormapMax: number | null
+    /** In the model registry: some model has it, and it has a display unit preference. */
     modelled: boolean
 }
 
@@ -238,6 +242,9 @@ function createInitialState() {
 
         dfnDays: 14, // days from now for climate timeseries
         variables: [] as VariableMeta[],
+        // Every variable the app knows, modelled or not, in registry order: the
+        // one list the variable picker (PointSnapshot) and observation views use.
+        variableRegistry: {} as Record<string, RegistryVariable>,
         selected_variable: { var: '', source: '', dt: null as moment.Moment | null, depth: null as string | null, depth_nc: null as number | null, precision: null as number | null, colormap: null as string | null, colormapMin: null as number | null, colormapMax: null as number | null, colormapStops: [null, null, null] as (number | null)[] },
 
         // var -> chosen display unit. Absent means "show the canonical unit"
@@ -310,7 +317,6 @@ function createInitialState() {
         casts: [] as ShipCast[],
         castsTruncated: false,
         castsTotal: 0,
-        castVariables: {} as Record<string, CastVariableMeta>,
         castYears: [] as Array<{ year: number, ctd: number, bottle: number }>,
         selectedCastId: null as string | null,
 
@@ -399,11 +405,10 @@ function createInitialState() {
         crossSectionRedrawToken: 0,
 
         // Area tab: up to MAX_OBS_AREAS circles (A, B, C) sharing one depth
-        // range and variable, and a counter its "Add"/"Redraw" buttons bump to
+        // range (the variable is the app's, `selected_variable.var`), and a counter its "Add"/"Redraw" buttons bump to
         // re-arm drawing into `obsAreaDrawIndex` (an area to replace, or the
         // end to add one; index.vue owns the map, as for the cross-section line).
         obsAreas: [] as ObsArea[],
-        obsAreaVariable: 'temperature',
         obsAreaDrawToken: 0,
         obsAreaDrawIndex: 0,
         // False when a named area was picked instead: the token then disarms drawing.
@@ -510,6 +515,29 @@ export const useMainStore = defineStore('main', {
             return state.sensors.find((s) => s.id === sel.id)?.depth === -1 ? sel.id : null;
         },
 
+        /** The selected variable's model entry for the selected source; null when
+         *  that model doesn't have it (an observation-only variable, or one only
+         *  another model carries): the map then shows no field, and the model panes say so. */
+        fieldMeta(state): VariableMeta | null {
+            const sv = state.selected_variable;
+            return state.variables.find(v => v.source === sv.source && v.var === sv.var) ?? null;
+        },
+
+        /** A variable is selected that the selected model lacks (false while nothing
+         *  is selected yet, so the panes don't flash their note at startup). */
+        unmodelled(): boolean {
+            return !!this.selected_variable.var && this.selected_variable.var !== 'bathymetry' && !this.fieldMeta;
+        },
+
+        /** The source's time steps and depth levels, which every one of its fields
+         *  shares: the selected field's, else the source's first field's, so the
+         *  clock and depth picker still work while the field is unmodelled. */
+        sourceAxes(state): VariableMeta | null {
+            const sv = state.selected_variable;
+            return state.variables.find(v => v.source === sv.source && v.var === sv.var)
+                ?? state.variables.find(v => v.source === sv.source) ?? null;
+        },
+
         /** The observation-period filter with the map date applied. */
         obsResolved(state): ResolvedObsFilter {
             // Reads the map date only when the period follows it, so stepping
@@ -590,10 +618,15 @@ export const useMainStore = defineStore('main', {
             this.variables = vars;
         },
 
+        setVariableRegistry(registry: Record<string, RegistryVariable>) {
+            this.variableRegistry = registry;
+        },
+
         /** Switch the active field, carrying its colormap and precision over
          *  from `/variables` (Field dropdown and point snapshot share this). */
         selectVariable(varId: string) {
-            const meta = this.variables.find(v => v.source === this.selected_variable.source && v.var === varId);
+            // An unmodelled variable takes the registry's defaults, for the observation heatmaps.
+            const meta = this.variables.find(v => v.source === this.selected_variable.source && v.var === varId) ?? this.variableRegistry[varId];
             this.updateSelectedVariable({
                 var: varId,
                 colormap: meta?.colormap ?? null,
@@ -696,11 +729,10 @@ export const useMainStore = defineStore('main', {
             if (sensor && this.selectedGliderId) this.selectGlider(null);
             if (sensor && this.selectedCastId) this.selectCast(null);
         },
-        setCasts(payload: { casts: ShipCast[], truncated: boolean, total?: number, variables: Record<string, CastVariableMeta> }) {
+        setCasts(payload: { casts: ShipCast[], truncated: boolean, total?: number }) {
             this.casts = payload.casts;
             this.castsTruncated = payload.truncated;
             this.castsTotal = payload.total ?? payload.casts.length;
-            this.castVariables = payload.variables;
         },
         setAppSettings(s: { banner?: any, features?: Record<string, boolean> }) {
             this.appBanner = s.banner ?? null;
@@ -840,8 +872,7 @@ export const useMainStore = defineStore('main', {
             // the model's currently-selected depth is left untouched here. ExplorePanel's
             // Timeseries moves it once the profiler's casts are known, if they miss this level.
             if (depth !== -1) {
-                const variable = this.selected_variable.var;
-                const depthsArray = this.variables.find((v) => v.source === this.selected_variable.source && v.var === variable)?.depths;
+                const depthsArray = this.sourceAxes?.depths;
                 const closestDepth = depthsArray
                     ? [...depthsArray].sort((a, b) => Math.abs(a - depth) - Math.abs(b - depth))
                     : [];
@@ -953,10 +984,6 @@ export const useMainStore = defineStore('main', {
             this.obsAreaFocus = index;
         },
 
-        setObsAreaVariable(variable: string) {
-            this.obsAreaVariable = variable;
-        },
-
         /** Arm drawing into area `index`: an existing one to redraw it, by default a new one. */
         requestObsAreaRedraw(index = this.obsAreas.length) {
             this.obsAreaDrawIndex = index;
@@ -1050,7 +1077,7 @@ export const useMainStore = defineStore('main', {
             // Hourly data only covers the retention window (`dts`); an instant picked
             // in daily/monthly history would leave the map tile and profile empty.
             const dt = this.selected_variable.dt;
-            const dts = this.variables.find(v => v.source === this.selected_variable.source && v.var === this.selected_variable.var)?.dts;
+            const dts = this.sourceAxes?.dts;
             if (mode !== 'hourly' || !dt || !dts?.length) return;
             const ms = dt.valueOf();
             if (ms >= dts[0]! && ms <= dts[dts.length - 1]!) return;

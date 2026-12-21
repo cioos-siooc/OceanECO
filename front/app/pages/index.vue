@@ -21,6 +21,7 @@
 
       <ColorbarSettings
         v-if="showColorbarSettings"
+        @close="mainStore.setShowColorbarSettings(false)"
         class="overlay"
         :style="{
           left:
@@ -130,7 +131,8 @@
       <!-- Colour legend for the raster layer, bottom-right like the layer
            readout's bottom-left. -->
       <div class="map-legend" :style="{ right: (drawerShown ? 300 : 0) + overlayGap + 'px', bottom: overlayGap + 'px' }">
-        <ColormapBar />
+        <ColormapBar v-if="!mainStore.unmodelled" />
+        <div v-else class="map-legend__none">{{ noFieldText }}</div>
       </div>
 
       <!-- Cursor readout (coordinates and/or model value), follows the mouse over the map -->
@@ -178,13 +180,15 @@
           <!-- The one map-synced pane: the clicked point's data at the
                          map's depth, over a paged window. -->
           <div v-show="activeTab === 'explore'" style="height: 100%">
-            <ExplorePanel :active="activeTab === 'explore'" />
+            <NotModelledNote v-if="exploreNoData && !obsSelected" sensor-hint />
+            <ExplorePanel v-show="!exploreNoData || obsSelected" :active="activeTab === 'explore' && (!exploreNoData || obsSelected)" />
           </div>
           <!-- Cross-Section tab: reads a drawn line instead of a clicked
                          point, so it gets its own pane rather than living inside
                          ExplorePanel's point-shaped view. -->
           <div v-show="activeTab === 'crossSection'" style="height: 100%">
-            <CrossSectionPanel :active="activeTab === 'crossSection'" />
+            <NotModelledNote v-if="mainStore.unmodelled" />
+            <CrossSectionPanel v-show="!mainStore.unmodelled" :active="activeTab === 'crossSection' && !mainStore.unmodelled" />
           </div>
           <!-- Area tab: every visible observation inside a drawn circle. -->
           <div v-show="activeTab === 'area'" style="height: 100%">
@@ -193,11 +197,13 @@
           <!-- Analysis tab: statistics over the clicked point's or sensor's
                multi-year series; a new map pick retargets it in place. -->
           <div v-show="activeTab === 'analysis'" style="height: 100%">
-            <AnalysisPanel :active="activeTab === 'analysis'" />
+            <NotModelledNote v-if="exploreNoData" sensor-hint />
+            <AnalysisPanel v-show="!exploreNoData" :active="activeTab === 'analysis' && !exploreNoData" />
           </div>
           <!-- Comparison tab: the model against the selected sensor. -->
           <div v-show="activeTab === 'comparison'" style="height: 100%">
-            <ComparisonPanel :active="activeTab === 'comparison'" />
+            <NotModelledNote v-if="mainStore.unmodelled" />
+            <ComparisonPanel v-show="!mainStore.unmodelled" :active="activeTab === 'comparison' && !mainStore.unmodelled" />
           </div>
         </div>
         <!-- Model, depth and field controls with every variable at the point;
@@ -228,6 +234,7 @@ import ExplorePanel from '../components/ExplorePanel.vue'
 import ComparisonPanel from '../components/comparison/ComparisonPanel.vue'
 import CrossSectionPanel from '../components/crossSection/CrossSectionPanel.vue'
 import AreaPanel from '../components/area/AreaPanel.vue'
+import NotModelledNote from '../components/NotModelledNote.vue'
 import PointSnapshot from '../components/snapshot/PointSnapshot.vue'
 import { MAP_BOUNDS, MAP_MIN_ZOOM, MAP_MAX_ZOOM, MAP_STYLE } from '@/config/app'
 import { useMainStore, type BottomTab } from '../stores/main'
@@ -239,6 +246,8 @@ import { GLIDER_CLICK_LAYERS } from '~~/composables/useGliderLayer';
 // The map's layers, each driven off the store (this page only creates the map and routes clicks).
 import { applyBasemapPaint, addSatelliteLayer, setSatelliteVisibility, raiseWaterNamesLayer, setMapLabelsVisibility, applyBathymetryContours } from '~~/composables/useBasemap'
 import { useModelRasterLayer } from '~~/composables/useModelRasterLayer'
+import { useModelSource } from '~~/composables/useModelSource'
+import { useObsVariable } from '~~/composables/useObsVariable'
 import { useSensorMap } from '~~/composables/useSensorMap'
 import { useGliderMap } from '~~/composables/useGliderMap'
 import { useCastMap } from '~~/composables/useCastMap'
@@ -246,6 +255,10 @@ import { useReferenceLayers } from '~~/composables/useReferenceLayers'
 import { useMapDrawTools } from '~~/composables/useMapDrawTools'
 
 const mainStore = useMainStore();
+// Explore and Analysis plot a selected sensor alone when the model lacks the variable.
+const exploreNoData = computed(() => mainStore.unmodelled && !mainStore.selectedSensor);
+// A glider, Argo float or cast has its own record in Explore, model or not.
+const obsSelected = computed(() => !!mainStore.selectedGliderId || !!mainStore.selectedCastId);
 
 const config = useRuntimeConfig();
 const apiBaseUrl = config.public.apiBaseUrl
@@ -349,8 +362,17 @@ watch([probeImage, () => mainStore.showCursorValue], ([img, on]) => {
     rasterProbe.load(img.url, img.precision, img.bounds);
 });
 
+const { nameOf } = useObsVariable();
+const { sourceLabel } = useModelSource();
+const noFieldText = computed(() => {
+    const v = mainStore.selected_variable.var;
+    return mainStore.variableRegistry[v]?.modelled
+        ? `${nameOf(v)}: not in ${sourceLabel(mainStore.selected_variable.source)}`
+        : `${nameOf(v)}: observations only, no model field`;
+});
+
 const cursorValueText = computed(() => {
-    if (!mainStore.showCursorValue || !mainStore.showModelLayer) return '';
+    if (!mainStore.showCursorValue || !mainStore.showModelLayer || mainStore.unmodelled) return '';
     const img = probeImage.value;
     const g = rasterProbe.grid.value;
     const { lng, lat } = mouseCoords.value;
@@ -530,7 +552,8 @@ watch(() => [mainStore.selected_variable.source, mainStore.selected_variable.var
     // Before the style loads nothing can be added; init() on 'load' sets midDate, which re-runs this.
     if (!map || !styleLoaded) return;
 
-    if (!v) {
+    // No field for a variable the model lacks: the legend says so instead.
+    if (!v || mainStore.unmodelled) {
         removePngOverlay();
         removeBathymetryTilesLayer();
         return;
@@ -565,7 +588,7 @@ watch(() => mainStore.exploreBinMode, async () => {
     // this can fire with no variable metadata (and therefore no bounds) to
     // render against. Nothing is lost by skipping: the selected_variable
     // watcher above is `immediate` and draws the overlay once the list arrives.
-    if (!map || !mainStore.variables.length) return;
+    if (!map || !mainStore.variables.length || mainStore.unmodelled) return;
     try {
         await updatePngOverlay();
     } catch (e) {
@@ -1008,6 +1031,17 @@ async function autorange() {
   background: rgba(19, 22, 26, 0.94);
   border: 1px solid var(--ui-border);
   transition: right 0.3s ease;
+}
+
+/* Sized to its text when there's no colour bar to show. */
+.map-legend:has(.map-legend__none) {
+  width: auto;
+  padding-bottom: 8px;
+}
+
+.map-legend__none {
+  font-size: 12px;
+  color: var(--ui-text-muted);
 }
 
 .spiderfy-node {

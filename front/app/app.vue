@@ -129,9 +129,12 @@ onBeforeUnmount(() => {
 
 async function getVariables() {
   try {
-    const r = await axios.get(`${apiBaseUrl}/variables`);
+    const [r, registry] = await Promise.all([
+      axios.get(`${apiBaseUrl}/variables`),
+      axios.get(`${apiBaseUrl}/variables/registry`),
+    ]);
     const data = r.data;
-    console.log('data: ', data);
+    mainStore.setVariableRegistry(registry.data);
 
     // Convert datetimes to epoch ms numbers (plain numbers avoid deep Vue proxy overhead)
     data.forEach((v: any) => {
@@ -146,7 +149,7 @@ async function getVariables() {
     // rather than to a blank map.
     const shared = mainStore.pendingShare;
     if (shared) {
-      const resolved = applySharedVariable(shared, data);
+      const resolved = applySharedVariable(shared, data, registry.data);
       // `dt` is the one field with no usable fallback — without an instant
       // there is nothing to render — so a payload that can't resolve one drops
       // through to the cold-start default below.

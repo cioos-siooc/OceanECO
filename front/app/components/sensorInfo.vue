@@ -123,7 +123,7 @@ v-for="sensor in sortedSensors" :key="sensor.id" :ref="setSensorRef(sensor.id)"
                             </template>
                             <span>Measures</span>
                             <span>
-                                <template v-for="(varKey, k) in modelVariablesOf(sensor.variables)" :key="varKey">
+                                <template v-for="(varKey, k) in variablesOf(sensor.variables)" :key="varKey">
                                     <span v-if="k">, </span>{{ variableLabel(varKey) }}<UTooltip v-if="instrumentCount(sensor, varKey) > 1" :text="`${instrumentCount(sensor, varKey)} instruments measure this here`">
                                       <span
                                         class="text-muted"> ×{{ instrumentCount(sensor, varKey) }}</span>
@@ -211,7 +211,7 @@ v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                         <span class="srow__age">{{ new Date(c.time).toLocaleDateString('en-CA') }}</span>
                     </span>
                     <span class="srow__sub oe-tnum">
-                        <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId"><span v-for="v in c.variables.map(v => mainStore.castVariables[v]?.short ?? v)" :key="v" class="srow__chip">{{ v }}</span></template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
+                        <span class="srow__vars"><template v-if="c.id === mainStore.selectedCastId"><span v-for="v in c.variables.map(v => mainStore.variableRegistry[v]?.short ?? v)" :key="v" class="srow__chip">{{ v }}</span></template>{{ c.kind === 'bottle' ? 'bottle' : 'CTD' }}</span>
                         <UTooltip v-if="castKmTxt(c)" text="Distance from the point you clicked on the map"><span class="srow__age">{{ castKmTxt(c) }}</span></UTooltip>
                     </span>
                     <div v-if="c.id === mainStore.selectedCastId" class="srow__detail" @click.stop>
@@ -261,7 +261,7 @@ import { castSource } from '@/utils/castSource';
 const mainStore = useMainStore();
 // Labels and the "is this a variable we show?" test both come from
 // variable_config.yml — see useVariableRegistry for why they share a source.
-const { variableLabel, variableShort, modelVariablesOf } = useVariableRegistry();
+const { variableLabel, variableShort, variablesOf } = useVariableRegistry();
 
 type Sensor = typeof mainStore.sensors[number];
 
@@ -348,10 +348,10 @@ const organizationOptions = computed(() => {
 
 const variableOptions = computed(() => {
     const vars = new Set<string>();
-    if (kind.value === 'stations') mainStore.sensors.forEach((s: Sensor) => modelVariablesOf(s.variables).forEach(v => vars.add(v)));
+    if (kind.value === 'stations') mainStore.sensors.forEach((s: Sensor) => variablesOf(s.variables).forEach(v => vars.add(v)));
     else if (kind.value === 'casts') mainStore.casts.forEach(c => c.variables.forEach(v => vars.add(v)));
     else tabGliders.value.forEach(g => g.variables.forEach(v => vars.add(v)));
-    const label = (v: string) => (kind.value === 'casts' ? mainStore.castVariables[v]?.name ?? v : variableLabel(v));
+    const label = (v: string) => (kind.value === 'casts' ? mainStore.variableRegistry[v]?.name ?? v : variableLabel(v));
     return Array.from(vars).map(v => ({ label: label(v), value: v }));
 });
 
@@ -535,7 +535,7 @@ function shortDepth(sensor: Sensor): string {
 }
 
 function shortVars(sensor: Sensor): string[] {
-    return modelVariablesOf(sensor.variables).map(v => variableShort(v));
+    return variablesOf(sensor.variables).map(v => variableShort(v));
 }
 
 function distanceOf(sensor: Sensor): string {

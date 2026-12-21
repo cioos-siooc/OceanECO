@@ -78,9 +78,9 @@ type Sensor = ReturnType<typeof useMainStore>['sensors'][number];
 const open = defineModel<boolean>('open', { default: false });
 const props = defineProps<{ sensor: Sensor | null }>();
 
-const { variableLabel, modelVariablesOf } = useVariableRegistry();
+const { variableLabel, variablesOf } = useVariableRegistry();
 
-const variables = computed(() => modelVariablesOf(props.sensor?.variables));
+const variables = computed(() => variablesOf(props.sensor?.variables));
 // null for non-ERDDAP sensors (e.g. ONC), which have no direct download URLs to offer.
 // Restricted to the same variables the dialog lists, so a sensor never offers a
 // download for something the app doesn't otherwise acknowledge.

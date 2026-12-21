@@ -36,6 +36,7 @@ from modules.extractTimeseries import (
 )
 from modules.extractSensorTimeseries import extract_sensor_timeseries, id_filter
 from modules.extract_image import _time_param_for, resolve_bin_mode
+from modules.ship_casts import variable_meta
 
 # Fixed order so the response (and the frontend's cards) read the same way
 # every time; each source answers with the ones it has (snapshot_variables).
@@ -114,13 +115,15 @@ def _model_snapshot(client, source: str, lat: float, lon: float, depth: float,
 
 
 def _sensor_variables(client, sensor_id: str, source: str) -> list[str]:
-    """The source's snapshot variables this sensor measures, in snapshot
-    order (keys of `sensors.variables`, which are canonical variable ids)."""
+    """Every registry variable this sensor measures, modelled or not: the
+    source's snapshot order first, then the rest in registry order (keys of
+    `sensors.variables`, which are canonical variable ids)."""
     rows = client.query(
         f"SELECT variables FROM sensors FINAL WHERE {id_filter(sensor_id, 'id')}"
     ).result_rows
     have = {k for (v,) in rows if v for k in json.loads(v)}
-    return [v for v in snapshot_variables(source) if v in have]
+    first = snapshot_variables(source)
+    return [v for v in first + [r for r in variable_meta() if r not in first] if v in have]
 
 
 def _sensor_snapshot(client, source: str, sensor_id: str, sensor_depth: Optional[float],

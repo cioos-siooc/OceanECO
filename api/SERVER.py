@@ -22,12 +22,12 @@ from modules.extractTimeseries import extract_timeseries, OutsideDomainError, SO
 from modules.extract_profile import extract_profile
 from modules.extract_climate_timeseries import extract_climate_timeseries
 from modules.extractMinMax import extract_minmax
-from modules.extractSensorTimeseries import extract_sensor_timeseries
+from modules.extractSensorTimeseries import extract_sensor_timeseries, variable_span
 from modules.extract_depth_profile import extract_depth_profile
 from modules.extract_cross_section import extract_cross_section
 from modules.point_snapshot import extract_point_snapshot
 from modules.gliders import list_gliders, list_argo, extract_glider_section, glider_profile
-from modules.ship_casts import cast_years, list_casts, cast_profile
+from modules.ship_casts import cast_years, list_casts, cast_profile, variable_meta
 from modules.sensor_coverage import sensor_coverage
 from modules.obs_area import obs_area
 from modules.model_area import model_area
@@ -207,6 +207,12 @@ async def health():
     return {"status": "ok", "database": "ok"}
 
 #######################################
+
+@app.get("/variables/registry")
+async def get_variable_registry():
+    """Labels for every variable the app knows, modelled or observation-only
+    (shared/variable_config.yml): the frontend's one variable list."""
+    return variable_meta()
 
 @app.get("/variables")
 async def get_variables():
@@ -550,6 +556,9 @@ async def get_sensor_timeseries(request: sensorTimeseriesRequest):
                 ),
                 timeout=THREADPOOL_TIMEOUT,
             )
+            # An empty window says where this variable's record is, for the chart's hint.
+            if not result.get("time"):
+                result["span"] = await run_in_threadpool(variable_span, request.sensorId, request.modelVariable)
             response_cache.set_sensor(key, result)
             return result
         except HTTPException:

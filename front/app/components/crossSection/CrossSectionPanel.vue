@@ -16,6 +16,7 @@
 v-model="binMode" :items="binModeItems" size="xs" :disabled="loading"
           aria-label="Time bin resolution" />
         <AutoColorButton :values="() => panel?.visibleValues() ?? []" />
+<ColorSettingsButton />
         <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary" />
         <div class="grow" />
         <TimeControls />
@@ -99,6 +100,7 @@ import { BIN_CONFIG, nearestLevelIdx, type BinMode } from '~~/composables/useTim
 import { utc2pst } from '~~/composables/useUTC2PST'
 import TimeDepthHeatmap from '../depth/TimeDepthHeatmap.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
+import ColorSettingsButton from '../ui/ColorSettingsButton.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import { modelCitations } from '@/config/citations'
 import CoordinateEntry from '../ui/CoordinateEntry.vue'

@@ -39,10 +39,7 @@ const pickedCalendarDate = computed({
   set: (v) => { pickedDate.value = fromCalendarDate(v) },
 })
 
-const selectedVariable = computed(() => mainStore.selected_variable)
-const dts = computed(() => mainStore.variables
-  .find(v => v.source === selectedVariable.value.source && v.var === selectedVariable.value.var)?.dts
-  .map(ts => moment.utc(ts)))
+const dts = computed(() => mainStore.sourceAxes?.dts.map(ts => moment.utc(ts)))
 const binMode = computed(() => mainStore.exploreBinMode)
 
 // Only hourly is bounded by a known timestamp list — daily/monthly reach back

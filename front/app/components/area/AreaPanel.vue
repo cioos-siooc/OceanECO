@@ -13,7 +13,6 @@
 
     <template v-else>
       <div class="flex items-center flex-wrap mb-2" style="gap:8px;">
-        <USelect v-model="variable" :items="variableItems" size="xs" class="w-44" aria-label="Variable" />
         <SegmentedControl v-model="view" :items="viewItems" size="xs" aria-label="Area view" />
         <SegmentedControl v-model="bin" :items="binItems" size="xs" aria-label="Time bin" />
         <UPopover>
@@ -43,7 +42,8 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
           :aria-pressed="mainStore.showSeafloor"
           @click="mainStore.setShowSeafloor(!mainStore.showSeafloor)">Seafloor</UButton>
         </UTooltip>
-        <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" :fit="onMapVariable ? undefined : fitLocal" />
+        <AutoColorButton v-if="view === 'depth' && loaded.length" :values="visibleValues" />
+        <ColorSettingsButton v-if="view === 'depth' && loaded.length" />
         <UTooltip v-if="zoomed" text="Zoom the charts back out to the whole time span">
           <UButton
 size="xs" variant="outline" color="neutral" leading-icon="i-mdi-arrow-expand-horizontal"
@@ -100,7 +100,8 @@ variant="outline" color="neutral" size="xs" leading-icon="i-mdi-plus-circle-outl
  * The Area tab: every observation of one variable inside a 4D box — a circle
  * drawn on the map, a depth range, and the observation period — from the
  * sources the map is showing (POST /obsArea; api/modules/obs_area.py). Up to
- * MAX_OBS_AREAS circles (A, B, C) share the variable, depth range and period,
+ * MAX_OBS_AREAS circles (A, B, C) share the app's variable (picked in
+ * PointSnapshot), the depth range and the period,
  * each in its own chart, stacked on shared axes so they compare by eye.
  *
  * "Points" plots what the API returns: one point per platform per time bin
@@ -144,10 +145,10 @@ import ChartContextBar, { type ContextItem } from '../ChartContextBar.vue'
 import DownloadButton from '../ui/DownloadButton.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AutoColorButton from '../ui/AutoColorButton.vue'
+import ColorSettingsButton from '../ui/ColorSettingsButton.vue'
 import AreaChip from './AreaChip.vue'
 import AreaDepth from './AreaDepth.vue'
 import AreaPresetMenu from './AreaPresetMenu.vue'
-import { percentileOf } from '~~/composables/useAnalysisStatistics'
 import { useModelSource } from '~~/composables/useModelSource'
 import { readViewState, writeViewState } from '~~/composables/useViewState'
 
@@ -190,15 +191,8 @@ watch(() => areas.value.length, (n, prev) => {
 const letterOf = (i: number) => (areas.value.length > 1 ? AREA_LETTERS[i]! : '')
 
 // ── Controls ────────────────────────────────────────────────────────────────
-const FALLBACK_VARIABLES = ['temperature', 'salinity', 'dissolved_oxygen']
-const variableItems = computed(() => {
-  const ids = Object.keys(mainStore.castVariables)
-  return (ids.length ? ids : FALLBACK_VARIABLES).map(v => ({ value: v, label: nameOf(v) }))
-})
-const variable = computed({
-  get: () => mainStore.obsAreaVariable,
-  set: (v: string) => mainStore.setObsAreaVariable(v),
-})
+// The app's variable, picked in PointSnapshot's boxes.
+const variable = computed(() => mainStore.selected_variable.var)
 
 const view = ref<'points' | 'mean' | 'depth'>('points')
 const viewItems = [
@@ -543,6 +537,7 @@ function binHow(u: Bin): string {
 const contextItems = computed<ContextItem[]>(() => {
   const one = areas.value.length === 1
   const items: ContextItem[] = [
+    { label: 'Variable', value: nameOf(variable.value), title: 'Pick another in the variable boxes on the right' },
     ...(one ? [
       { label: 'Area', value: '' },
     ] : [{ label: 'Depth', value: '' }]),
@@ -704,27 +699,18 @@ function meanSeries(v: string, i: number): echarts.SeriesOption[] {
   ]
 }
 
-/** True when this pane plots the map's field, so Depth reads off the map's colorbar. */
-const onMapVariable = computed(() => variable.value === mainStore.selected_variable.var)
+/** The shared (map's) palette, else a plain sequential ramp. */
+const depthColors = computed(() =>
+  resolveColormap(mainStore.colormaps, mainStore.selected_variable.colormap)?.stops.map(s => s[1]) ?? ['#0d366b', '#3987e5', '#cde2fb'])
 
-/** The map's palette when on its field, else the variable's default colormap, else a plain sequential ramp. */
-const depthColors = computed(() => {
-  const name = onMapVariable.value ? mainStore.selected_variable.colormap : mainStore.variables.find(v => v.var === variable.value)?.colormap
-  return resolveColormap(mainStore.colormaps, name)?.stops.map(s => s[1]) ?? ['#0d366b', '#3987e5', '#cde2fb']
-})
-
-/** Off the map's field, the auto colour fit (display units); cleared when the data changes. */
-const localFit = ref<[number, number] | null>(null)
-watch([variable, shown], () => { localFit.value = null })
-
-/** The map's colorbar range (display units) when on its field, else the auto colour fit, else the data's extent. */
+/** The shared colour range (display units), else the data's extent until one is set. */
 const depthRange = computed((): [number, number] | null => {
   const { colormapMin: lo, colormapMax: hi } = mainStore.selected_variable
-  if (onMapVariable.value && lo != null && hi != null) {
+  if (lo != null && hi != null) {
     const min = show(variable.value, lo), max = show(variable.value, hi)
     if (min != null && max != null) return [min, max]
   }
-  return localFit.value ?? sharedValues.value
+  return sharedValues.value
 })
 
 /** Display values of every area's points inside the current time zoom (all depths: the y axis doesn't zoom). */
@@ -739,14 +725,6 @@ function visibleValues(): (number | null)[] {
     return x >= lo && x <= hi ? [show(v, d.points.value[i]!)] : []
   }))
 }
-/** The 2nd–98th percentile fit for a variable the map isn't showing, so it stays local to this chart. */
-function fitLocal(values: (number | null)[]) {
-  const v = values.filter((x): x is number => Number.isFinite(x)).sort((a, b) => a - b)
-  if (v.length < 2) return
-  const a = percentileOf(v, 2), b = percentileOf(v, 98)
-  if (a !== b) localFit.value = [a, b]
-}
-
 function depthSeries(d: AreaResponse, v: string): echarts.SeriesOption[] {
   // Index third so the Points tooltip reads it; the display value is the colour.
   const rows = d.points.time.map((iso, i) => [xOf(Date.parse(iso)), d.points.depth[i]!, i, show(v, d.points.value[i]!) ?? NaN])
