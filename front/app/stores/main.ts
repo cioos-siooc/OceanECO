@@ -7,7 +7,7 @@ import { DEFAULT_SENSOR_MERGE, mergeSensors, resolveMergedId, type MergeableSens
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
 import { utc2pst } from '~~/composables/useUTC2PST';
 import { castSource } from '@/utils/castSource';
-import { areaPreset, presetCircle } from '@/config/areaPresets';
+import { areaPreset, presetBbox, presetCircle } from '@/config/areaPresets';
 
 // Depths are plain numbers (the WebP filename stem too, e.g. 18.0 -> "18.0.webp")
 // — -1 is the synthetic bottom-layer sentinel ("bottom.webp").
@@ -974,8 +974,7 @@ export const useMainStore = defineStore('main', {
             this.obsAreaDrawOn = false;
             this.obsAreaDrawToken++;
             // Fit the map to it: people pick a name, not a place they're looking at.
-            const lngs = p.ring.map(v => v[0]), lats = p.ring.map(v => v[1]);
-            this.setMapFocus([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]);
+            this.setMapFocus(presetBbox(p));
         },
 
         setObsAreaMarkers(markers: ObsAreaMarker[]) {

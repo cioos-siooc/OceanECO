@@ -441,8 +441,9 @@ class obsAreaRequest(BaseModel):
     bin: str = "auto"
     byDepth: bool = False
     source: str = "SalishSeaCast"  # model sampled at the observations
-    # A named area's outline, (lon, lat) pairs inside the circle: narrows it.
-    polygon: Optional[list[tuple[float, float]]] = None
+    # A named area's outline inside the circle, narrowing it: a (lon, lat) ring
+    # or MultiPolygon coordinates (obs_area.check_polygon validates).
+    polygon: Optional[list] = None
 
 
 @app.post("/obsArea")
@@ -474,7 +475,7 @@ class modelAreaRequest(BaseModel):
     depthMin: float = 0
     depthMax: float = 12000
     source: str = "SalishSeaCast"
-    polygon: Optional[list[tuple[float, float]]] = None  # as obsAreaRequest's
+    polygon: Optional[list] = None  # as obsAreaRequest's
 
 
 @app.post("/modelArea")

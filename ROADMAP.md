@@ -25,10 +25,8 @@ Draw an area (not just a Cross-Section line) and get area-averaged timeseries pl
 e.g. % of area with Ω aragonite < 1 or DO below hypoxic thresholds. Shellfish tenures, MPAs and
 inlets are areas, so this is the most management-relevant gap.
 - Decided 2026-12-11: the circle stays the default, then named areas, then freehand polygons for
-  specific needs. Named inlets and sounds shipped (`config/areaPresets.ts`). The API already takes
-  any `polygon` inside the circle, so what's left is the frontend:
-  - MPAs from the reference layers (`protected_areas.geojson`) as named areas, simplified first.
-    Aquaculture sites are points, so they can't be areas.
+  specific needs. Named inlets, sounds and protected areas shipped (`config/areaPresets.ts`). The
+  API already takes any `polygon` (a ring or MultiPolygon) inside the circle, so what's left is the frontend:
   - Freehand polygons: draw with mapbox-gl-draw (`useMapDrawTools.ts`), send the ring and the
     circle enclosing it, and put the vertices in share links (named areas go by id).
   - Exposure stats (% of the area below a threshold) still need the model per cell, not its mean.

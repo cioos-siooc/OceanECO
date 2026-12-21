@@ -1,7 +1,7 @@
 import type mapboxgl from 'mapbox-gl'
 import { chart } from '@/config/palette'
 import { haversineM } from '@/utils/sensorMerge'
-import { areaPreset } from '@/config/areaPresets'
+import { areaPreset, presetVertices } from '@/config/areaPresets'
 
 /**
  * The Area tab's circles on the map: each drawn by pressing at the centre and
@@ -35,21 +35,23 @@ export function circleRing(c: AreaCircle, steps = 96): [number, number][] {
     return ring
 }
 
-/** An area's outline as a closed ring: a named area's own, else its circle. */
+/** An area's outline as a closed ring: its circle, or a named area's largest part's outline. */
 export function areaRing(c: AreaCircle, steps = 96): [number, number][] {
-    const ring = areaPreset(c.preset)?.ring
-    return ring ? [...ring, ring[0]!] : circleRing(c, steps)
+    // shortcut: the 3D volume walls one ring, so a many-part protected area shows only its largest part there.
+    const outlines = areaPreset(c.preset)?.shape.map(poly => poly[0]!)
+    return outlines ? outlines.reduce((a, b) => (b.length > a.length ? b : a)) : circleRing(c, steps)
 }
 
 function data(circles: AreaCircle[]): GeoJSON.FeatureCollection {
     return {
         type: 'FeatureCollection',
         features: circles.flatMap((c, i): GeoJSON.Feature[] => {
-            const ring = areaRing(c)
-            // The letter sits on the ring's northernmost point, clear of the centre.
-            const north = ring.reduce((a, b) => (b[1] > a[1] ? b : a))
+            const preset = areaPreset(c.preset)
+            const ring = preset ? null : circleRing(c)
+            // The letter sits on the outline's northernmost point, clear of the centre.
+            const north = (ring ?? presetVertices(preset!)).reduce((a, b) => (b[1] > a[1] ? b : a))
             return [
-                { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } },
+                { type: 'Feature', properties: {}, geometry: ring ? { type: 'Polygon', coordinates: [ring] } : { type: 'MultiPolygon', coordinates: preset!.shape } },
                 // A named area's box centre can be on land, so only a circle marks it.
                 ...(c.preset ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } } as GeoJSON.Feature]),
                 { type: 'Feature', properties: { label: circles.length > 1 ? AREA_LETTERS[i] : '' }, geometry: { type: 'Point', coordinates: north } },
@@ -74,9 +76,9 @@ export function useObsAreaLayer(map: mapboxgl.Map, onDrawn: (c: AreaCircle) => v
         if (src) { src.setData(data(circles)); return }
         if (!map.isStyleLoaded()) return
         map.addSource(SOURCE, { type: 'geojson', data: data(circles) })
-        map.addLayer({ id: FILL, type: 'fill', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
+        map.addLayer({ id: FILL, type: 'fill', source: SOURCE, filter: ['!=', ['geometry-type'], 'Point'],
             paint: { 'fill-color': chart.accent, 'fill-opacity': 0.06 } })
-        map.addLayer({ id: LINE, type: 'line', source: SOURCE, filter: ['==', ['geometry-type'], 'Polygon'],
+        map.addLayer({ id: LINE, type: 'line', source: SOURCE, filter: ['!=', ['geometry-type'], 'Point'],
             paint: { 'line-color': chart.accent, 'line-width': 1.6, 'line-dasharray': [3, 2] } })
         map.addLayer({ id: CENTRE, type: 'circle', source: SOURCE, filter: ['==', ['geometry-type'], 'Point'],
             paint: { 'circle-radius': 3, 'circle-color': chart.accent, 'circle-stroke-width': 1, 'circle-stroke-color': '#13161a' } })

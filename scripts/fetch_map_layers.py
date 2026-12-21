@@ -10,6 +10,9 @@ serves from front/public/layers/. Re-run to refresh; `--only NAME` builds one.
   names are left out: many are private individuals and the map doesn't need them.
 
     uv run python fetch_map_layers.py [--only protected_areas|aquaculture]
+
+Protected-area outlines are repaired to valid (Multi)Polygons: the Area tab
+offers them as named areas, and ClickHouse's pointInPolygon refuses invalid ones.
 """
 import argparse
 import csv
@@ -20,6 +23,9 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+import shapely
+from shapely.geometry import mapping, shape
 
 # config/app.ts MAP_BOUNDS
 BBOX = (-126.4, 46.85, -121.3, 51.1)
@@ -71,6 +77,14 @@ def feature(geom, **props) -> dict:
     return {"type": "Feature", "geometry": geom, "properties": {k: v for k, v in props.items() if v not in (None, "")}}
 
 
+def valid(geom: dict) -> dict:
+    """The ArcGIS-generalized outline made valid on the 5-decimal grid it is written at."""
+    g = shapely.set_precision(shapely.make_valid(shape(geom)), 1e-5)
+    g = shapely.union_all([p for p in shapely.get_parts(g) if p.geom_type in ("Polygon", "MultiPolygon")])
+    assert g.is_valid and not g.is_empty, geom
+    return json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 5))
+
+
 def common_names(species: str) -> str:
     """'Pacific oyster (Crassostrea gigas), Manila clam (…)' -> 'Pacific oyster, Manila clam'."""
     return re.sub(r"\s*\([^)]*\)", "", species or "").strip(" ,")
@@ -81,7 +95,7 @@ def protected_areas() -> list[dict]:
     for f in query(CPCAD, where="BIOME='M'", outFields="NAME_E,TYPE_E,MGMT_E,NO_TAKE,ESTYEAR")["features"]:
         p = f["properties"]
         out.append(feature(
-            f["geometry"], name=p["NAME_E"], designation=(p["TYPE_E"] or "").removeprefix("A - "),
+            valid(f["geometry"]), name=p["NAME_E"], designation=(p["TYPE_E"] or "").removeprefix("A - "),
             manager=p["MGMT_E"], fishing=CPCAD_NO_TAKE.get(p["NO_TAKE"]), year=year(p["ESTYEAR"]), country="CA",
         ))
     for layer, designation in NOAA_LAYERS.items():
@@ -90,7 +104,7 @@ def protected_areas() -> list[dict]:
             if p["site_name"] in LAND_SITES:
                 continue
             out.append(feature(
-                f["geometry"], name=p["site_name"], designation=designation, manager=p["mgmt_agen"],
+                valid(f["geometry"]), name=p["site_name"], designation=designation, manager=p["mgmt_agen"],
                 fishing=None if p["fish_rstr"] in (None, "Restrictions Unknown") else p["fish_rstr"],
                 year=year(p["estab_yr"]), country="US",
             ))

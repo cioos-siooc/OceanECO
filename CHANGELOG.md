@@ -10,6 +10,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **Protected areas as named areas**: the Area tab's Named area menu, now searchable, lists the map's 187 marine protected and conserved areas below the inlets and sounds, outlines (holes and parts included) loaded from the reference layer on first open. `/obsArea` and `/modelArea` take `polygon` as MultiPolygon coordinates as well as a ring (up to 5,000 vertices); `fetch_map_layers.py` repairs the layer's outlines to valid geometry, which ClickHouse's `pointInPolygon` requires.
 - **LiveOcean raw-run archive**: `LO_ARCHIVE_SAVE=1` downloads each run missing from `LO_ARCHIVE_DIR` whole into it (`fYYYY.MM.DD/layers.nc`, as on the UW share) before the pipeline reads it, so the mirror keeps every raw run; skipped while the mirror is empty. Dev's archive mount is now read-write.
 - **Profile depth zoom**: the right drawer's model, glider, Argo and cast profiles have a narrow slider on the depth axis; the value axis refits to the depths shown.
 - **Backup restore and table export**: `scripts/restore_backup.sh` loads tables from a `scripts/backup.sh` copy into a db-ch (e.g. staging on the backup host), on later runs reloading only partitions whose parts changed; `BACKUP_TABLES=a,b` makes `backup.sh` send only those tables and no tiles (dev → staging export), leaving other tables' files in the destination alone.

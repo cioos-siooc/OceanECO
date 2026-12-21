@@ -233,7 +233,7 @@ const tilted = computed(() => (mainStore.mapView?.pitch ?? 0) > 10)
 /** A named area's outline, which narrows its enclosing circle in the API. */
 function polygonOf(a: ObsArea) {
   const p = areaPreset(a.preset)
-  return p ? { polygon: p.ring } : {}
+  return p ? { polygon: p.shape } : {}
 }
 /** How CSV metadata names an area: by name, or by the circle's radius. */
 function withinLabel(a: ObsArea) {

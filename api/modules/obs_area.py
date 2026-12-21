@@ -53,7 +53,8 @@ from modules.ship_casts import VISIBLE_CASTS, _iso, cast_filter_sql, daylight_sq
 from modules.hidden import visible_sql
 
 MAX_RADIUS_KM = 200
-MAX_POLYGON_VERTICES = 500
+# The largest protected area (front/public/layers/protected_areas.geojson) has ~2,900.
+MAX_POLYGON_VERTICES = 5000
 # Past this many points the bins widen (day → week → month → year).
 MAX_POINTS = 20_000
 # A box this short or shorter in time is binned hourly instead of daily.
@@ -137,27 +138,39 @@ def _is_uuid(value: str) -> bool:
         return False
 
 
-def check_polygon(polygon) -> list[tuple[float, float]] | None:
-    """An area's outline as (lon, lat) pairs, or None; raises ValueError when malformed."""
+def check_polygon(polygon) -> list[list[list[tuple[float, float]]]] | None:
+    """An area's outline as MultiPolygon coordinates ((lon, lat) rings, each
+    polygon's first ring its outline and the rest its holes), or None. Takes one
+    bare ring too. Raises ValueError when malformed."""
     if polygon is None:
         return None
-    if not 3 <= len(polygon) <= MAX_POLYGON_VERTICES:
-        raise ValueError(f"polygon needs 3 to {MAX_POLYGON_VERTICES} vertices")
-    ring = [(float(lon), float(lat)) for lon, lat in polygon]
+    try:
+        # A bare ring's first vertex is a number pair, a MultiPolygon's is nested two deeper.
+        polys = [[polygon]] if isinstance(polygon[0][0], (int, float)) else polygon
+        mp = [[[(float(lon), float(lat)) for lon, lat in ring] for ring in poly] for poly in polys]
+    except (TypeError, ValueError, IndexError):
+        raise ValueError("polygon must be a ring or MultiPolygon coordinates of (lon, lat) pairs")
+    rings = [r for poly in mp for r in poly]
+    if not mp or not all(mp) or not all(len(r) >= 3 for r in rings):
+        raise ValueError("every polygon ring needs at least 3 vertices")
+    if sum(map(len, rings)) > MAX_POLYGON_VERTICES:
+        raise ValueError(f"polygon may have at most {MAX_POLYGON_VERTICES} vertices")
     # Written so NaN fails too.
-    if not all(-180 <= lon <= 180 and -90 <= lat <= 90 for lon, lat in ring):
+    if not all(-180 <= lon <= 180 and -90 <= lat <= 90 for r in rings for lon, lat in r):
         raise ValueError("polygon vertex out of range")
-    return ring
+    return mp
 
 
-def in_polygon(lon: np.ndarray, lat: np.ndarray, ring: list[tuple[float, float]]) -> np.ndarray:
-    """Even-odd test of each (lon, lat) against `ring`, as ClickHouse's pointInPolygon."""
+def in_polygon(lon: np.ndarray, lat: np.ndarray, mp: list[list[list[tuple[float, float]]]]) -> np.ndarray:
+    """Even-odd test of each (lon, lat) against every ring of `mp`: for a valid
+    MultiPolygon (holes inside their outline), as ClickHouse's pointInPolygon."""
     inside = np.zeros(np.shape(lon), bool)
-    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
-        crosses = (y0 > lat) != (y1 > lat)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            x = x0 + (lat - y0) * (x1 - x0) / (y1 - y0)
-        inside ^= crosses & (lon < x)
+    for ring in (r for poly in mp for r in poly):
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            crosses = (y0 > lat) != (y1 > lat)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                x = x0 + (lat - y0) * (x1 - x0) / (y1 - y0)
+            inside ^= crosses & (lon < x)
     return inside
 
 
@@ -165,7 +178,7 @@ def _circle_sql(lat_col: str, lon_col: str, base: dict) -> str:
     """Inside the circle and, when the box has one, its polygon."""
     sql = f"greatCircleDistance({lon_col}, {lat_col}, {{lon:Float64}}, {{lat:Float64}}) <= {{r:Float64}}"
     if base.get("poly"):
-        sql += f" AND pointInPolygon(({lon_col}, {lat_col}), {{poly:Array(Tuple(Float64, Float64))}})"
+        sql += f" AND pointInPolygon(({lon_col}, {lat_col}), {{poly:MultiPolygon}})"
     return sql
 
 
@@ -475,7 +488,7 @@ def obs_area(variable: str, lat: float, lon: float, radius_km: float,
              polygon: Optional[list] = None) -> dict:
     """Points of `variable` in the box from the listed sources; see the module
     docstring. `period` holds the obsFilter's resolved from/to/months/doy/half;
-    `polygon`, (lon, lat) pairs inside the circle, narrows it.
+    `polygon` (check_polygon), inside the circle, narrows it.
     `by_depth` keeps each platform's depths apart (DEPTH_BINS), for plotting
     against depth, and samples no model."""
     if variable not in variable_meta():

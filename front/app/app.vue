@@ -60,6 +60,7 @@ import axios from 'axios'
 import { useRuntimeConfig } from '#app'
 import { useMainStore, formatDepthLabel } from './stores/main'
 import { readShareHash, decodeShareState, applyShareState, applySharedVariable } from '~~/composables/useShareState'
+import { loadProtectedPresets } from '@/config/areaPresets'
 import ShareButton from './components/ShareButton.vue'
 import ApiStatusIndicator from './components/status/ApiStatusIndicator.vue'
 import ApiStatusBanner from './components/status/ApiStatusBanner.vue'
@@ -87,6 +88,8 @@ onBeforeMount(async () => {
     const shared = await decodeShareState(payload);
     if (shared) {
       mainStore.setPendingShare(shared);
+      // A shared protected area needs its outline loaded before applyShareState resolves its id.
+      if (JSON.stringify(shared.ar ?? []).includes('"pa-')) await loadProtectedPresets().catch(() => {});
       applyShareState(shared);
     } else {
       mainStore.shareRestorePending = false;
