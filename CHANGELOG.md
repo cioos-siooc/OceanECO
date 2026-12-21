@@ -222,6 +222,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **3D curtain for observation-only variables**: an Argo float or glider with chlorophyll (or any variable the model lacks) selected now hangs its curtain under the track, coloured with the variable's default colormap like its Explore section, instead of showing nothing.
 - **Profile drawer scrollbars**: pinning several glider, Argo or cast profiles no longer leaves the right drawer with stray vertical and horizontal scrollbars
 - **Profile hover tooltips** (model, glider, Argo and cast profiles): the tooltip reads every shown profile at the cursor's depth; glider, Argo and CTD lines (drawn without dots) read on hover at all, and the model profile no longer snaps to the point nearest the cursor's value.
 - **3D seafloor beyond the glider tracks**: the ETOPO fill now covers both Argo regions (Gulf of Alaska, Beaufort, 164–116°W, 41–80°N), so float curtains there sit on a seafloor; tile URLs carry a version so browsers drop the old immutable-cached tiles.

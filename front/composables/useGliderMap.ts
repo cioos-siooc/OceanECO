@@ -79,8 +79,8 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         const v = mainStore.selected_variable.var;
         const range = mainStore.gliderRange;
         const g = mainStore.gliders.find(d => d.id === mainStore.selectedGliderId);
-        // The curtain is painted in the map field's colours; there are none without one.
-        if (!map || !g || !g.variables.includes(v) || mainStore.unmodelled) {
+        // Painted with the field's colormap: an unmodelled variable's comes from the registry, as in the Explore section.
+        if (!map || !g || !g.variables.includes(v)) {
             setGliderCurtain(map, null);
             setGliderRangeTrack(map, null);
             curtainTrack = [];
@@ -106,7 +106,7 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         }
     }
     // fieldRgbFn changes identity with the palette, range and display unit.
-    watch([() => mainStore.selectedGliderId, () => mainStore.selected_variable.var, () => mainStore.unmodelled, () => mainStore.gliderRange, fieldRgbFn], updateGliderCurtain);
+    watch([() => mainStore.selectedGliderId, () => mainStore.selected_variable.var, () => mainStore.gliderRange, fieldRgbFn], updateGliderCurtain);
 
     // The seafloor under the 3D views: around the Area tab's circle while that
     // tab is open, else around the selected glider's track — always the whole
