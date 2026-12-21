@@ -73,9 +73,8 @@
         :description="loadError"
       />
 
-      <!-- Not an error: the user clicked somewhere the model does not reach.
-           Informational tone, and it says what *is* on screen rather than only
-           what is missing. -->
+      <!-- Not an error: a sensor sits where the model does not reach. Says what
+           *is* on screen; with no sensor the plot itself says there is nothing. -->
       <UAlert
         v-else-if="showOutOfDomainAlert"
         color="info"
@@ -84,9 +83,7 @@
         class="mb-2 shrink-0"
         close
         :title="`Outside the ${sourceLabel()} model domain (nearest model cell is ${outOfDomain.distanceKm.toFixed(0)} km away)`"
-        :description="sensorMeta
-          ? `No model values here — the chart shows ${sensorMeta.name} only, at its own depth of ${sensorMeta.depthLabel}.`
-          : `No model values here. Pick a point inside the ${sourceLabel()} domain, or select a sensor at this location.`"
+        :description="`No model values here — the chart shows ${sensorMeta.name} only, at its own depth of ${sensorMeta.depthLabel}.`"
         @update:open="outOfDomainDismissed = true"
       />
 
@@ -131,6 +128,7 @@
 ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
             :bin-count="binCount" :color-fn="seqColorFn" :gridline-bins="gridlineBins" :mark-cell="shownSelectedCell"
             :tooltip-formatter="cellTooltip" show-x-axis :x-label="xLabel" @cell-click="onCellClick" />
+          <div v-if="outOfDomain && !sensorMeta" class="line-empty"><span>{{ NO_DATA_HERE }}</span></div>
         </div>
 
         <!-- Legend only — per-cell values now show in the heatmap's own ECharts
@@ -157,8 +155,6 @@ ref="modelPanel" :label="panelLabel" :depths="shownDepths" :values="shownGrid"
           <TimeseriesChart
 ref="lineChart" :window-start="windowStart" :window-end="chartWindowEnd"
             :grid-left="AXIS_LEFT_PX" :grid-right="DATAZOOM_RIGHT_PX" legend-layout="top" :bin-mode="binMode" />
-          <!-- Out-of-domain already has the alert above; repeating it across the
-               plot labels a chart that is drawing real sensor data as empty. -->
           <div v-if="emptyReason" class="line-empty">
             <span>{{ emptyReason.text }}</span>
             <UButton v-if="emptyReason.jump" size="xs" variant="soft" class="line-empty__action" @click="jumpToSensorRecord">
@@ -443,7 +439,8 @@ const gridCell = ref<{ lat: number, lon: number, distanceKm: number } | null>(nu
  */
 const outOfDomainDismissed = ref(false)
 watch(point, () => { outOfDomainDismissed.value = false })
-const showOutOfDomainAlert = computed(() => !!outOfDomain.value && !outOfDomainDismissed.value)
+const showOutOfDomainAlert = computed(() => !!outOfDomain.value && !!sensorMeta.value && !outOfDomainDismissed.value)
+const NO_DATA_HERE = 'There is no model or observed data at the selected coordinate'
 
 // Far enough that the point the chart describes is not the point that was
 // clicked. Below this a snap is just grid resolution and not worth a word.
@@ -882,7 +879,8 @@ const emptyReason = computed<{ text: string; jump?: boolean } | null>(() => {
       : binMode.value === 'daily' ? ', or switch to 1M to see more at once' : ''
     return { text: `${sensor.name} has no ${v} in this range. Its ${v} record runs ${span}: jump there${wider}.`, jump: true }
   }
-  // Out of domain and unmodelled without a sensor have their own alert and note.
+  if (!sensor && outOfDomain.value) return { text: NO_DATA_HERE }
+  // Out of domain with a sensor has the alert above; unmodelled has its own note.
   if (sensor || outOfDomain.value || mainStore.unmodelled) return null
   return { text: emptyLineMessage.value }
 })
@@ -1294,6 +1292,7 @@ onBeforeUnmount(() => {
 }
 
 .hm-slot {
+  position: relative;
   margin-bottom: 3px;
 }
 
