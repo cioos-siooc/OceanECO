@@ -109,7 +109,7 @@ export interface SharedState {
         qm?: 'point' | 'area'
         ar?: boolean   // no longer written or read: it only means "Auto Color request in flight"
     }
-    /** sensor list filters */
+    /** sensor list search (old links' `o`/`v` organization/variable filters are ignored) */
     f?: { q?: string, o?: string[], v?: string[] }
     /** display-time deployment merge tolerance, [distance m, depth m] */
     sm?: [number, number]
@@ -221,8 +221,6 @@ export function captureShareState(): SharedState {
         },
         f: prune({
             q: s.sensorSearchQuery,
-            o: [...s.sensorOrganizationFilter],
-            v: [...s.sensorVariableFilter],
         }),
         sm: [s.sensorMerge.distanceM, s.sensorMerge.depthM],
         // Only scopes a view has actually written exist here, so an untouched
@@ -324,8 +322,6 @@ export function applyShareState(state: SharedState): void {
     const f = state.f
     if (f) {
         if (f.q != null) s.setSensorSearchQuery(f.q)
-        if (f.o) s.setSensorOrganizationFilter([...f.o])
-        if (f.v) s.setSensorVariableFilter([...f.v])
     }
 }
 

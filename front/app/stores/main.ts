@@ -6,7 +6,6 @@ import { trackEvent } from '~~/composables/useAnalytics';
 import { DEFAULT_SENSOR_MERGE, mergeSensors, resolveMergedId, type MergeableSensor } from '@/utils/sensorMerge';
 import { ARGO_GAP_S, NO_OBS_FILTER, TRACK_GAP_S, clipTrack, matchingIntervals, monthMatches, pathKm, resolveObsFilter, type ObsFilter, type ResolvedObsFilter } from '@/utils/obsFilter';
 import { utc2pst } from '~~/composables/useUTC2PST';
-import { castSource } from '@/utils/castSource';
 import { areaPreset, presetBbox, presetCircle } from '@/config/areaPresets';
 
 // Depths are plain numbers (the WebP filename stem too, e.g. 18.0 -> "18.0.webp")
@@ -160,28 +159,15 @@ export interface GliderClip {
     km: number
 }
 
-/** The sensor list's search + organization/variable filters, shared by the
+/** The sensor list's search, shared by the
  *  store's filteredSensors (which the map's markers follow) and sensorInfo.vue's
  *  "N stations match" hint for a query typed in the Gliders tab. */
 export function sensorMatches(
     sensor: { name: string, organization?: string | null, variables?: Record<string, unknown> | null },
-    query: string, organizations: string[], variables: string[],
+    query: string,
 ): boolean {
     const q = query.trim().toLowerCase();
-    if (q && !sensor.name.toLowerCase().includes(q) && !(sensor.organization ?? '').toLowerCase().includes(q)) return false;
-    if (organizations.length && !organizations.includes(sensor.organization ?? '')) return false;
-    if (variables.length) {
-        const sensorVars = Object.keys(sensor.variables ?? {});
-        if (!variables.some(v => sensorVars.includes(v))) return false;
-    }
-    return true;
-}
-
-/** The Gliders, Argo and Casts tabs' organization/variable filters; the list and the map both apply them. */
-export interface ObsListFilter { orgs: string[], vars: string[] }
-export type ObsListKind = 'gliders' | 'argo' | 'casts';
-export function listMatches(f: ObsListFilter, org: string, vars: string[]): boolean {
-    return (!f.orgs.length || f.orgs.includes(org)) && (!f.vars.length || f.vars.some(v => vars.includes(v)));
+    return !q || sensor.name.toLowerCase().includes(q) || (sensor.organization ?? '').toLowerCase().includes(q);
 }
 
 /** One `/variables` entry: a variable of one model source, carrying that
@@ -338,13 +324,8 @@ function createInitialState() {
         appBanner: null as { message: string, level: 'info' | 'warning', until: string | null } | null,
         features: { gliders: true, argo: true, casts: true, area: true, maintenance: false },
 
-        // Sensor panel filters — shared with the map so markers stay in sync with the sensor list.
+        // Sensor panel search — shared with the map so markers stay in sync with the sensor list.
         sensorSearchQuery: '' as string,
-        sensorOrganizationFilter: [] as string[],
-        sensorVariableFilter: [] as string[],
-        obsListFilters: {
-            gliders: { orgs: [], vars: [] }, argo: { orgs: [], vars: [] }, casts: { orgs: [], vars: [] },
-        } as Record<ObsListKind, ObsListFilter>,
 
         lastClickedMapPoint: null as { lat: number, lng: number } | null,
 
@@ -557,7 +538,7 @@ export const useMainStore = defineStore('main', {
                 return (s.members ?? [s]).some(m => state.sensorCoverage[m.id]?.some(ym => monthMatches(period, ym)));
             };
             return state.sensors.filter(s => inPeriod(s)
-                && sensorMatches(s, state.sensorSearchQuery, state.sensorOrganizationFilter, state.sensorVariableFilter));
+                && sensorMatches(s, state.sensorSearchQuery));
         },
 
         /**
@@ -587,18 +568,12 @@ export const useMainStore = defineStore('main', {
             return clips ? state.gliders.filter(g => clips[g.id]) : state.gliders;
         },
 
-        /** The gliders and floats the map shows: filteredGliders whose kind's layer is on and that pass its tab's filters. */
+        /** The gliders and floats the map shows: filteredGliders whose kind's layer is on. */
         mapGliders(state): GliderDeployment[] {
             const gliders: GliderDeployment[] = this.filteredGliders;
-            return gliders.filter(g => (g.kind === 'argo' ? state.showArgoLayer : state.showGliderLayer)
-                && listMatches(state.obsListFilters[g.kind === 'argo' ? 'argo' : 'gliders'], g.provider, g.variables));
+            return gliders.filter(g => (g.kind === 'argo' ? state.showArgoLayer : state.showGliderLayer));
         },
 
-        /** The casts the map shows: the loaded casts that pass the Casts tab's filters. */
-        mapCasts(state): ShipCast[] {
-            const f = state.obsListFilters.casts;
-            return f.orgs.length || f.vars.length ? state.casts.filter(c => listMatches(f, castSource(c).label, c.variables)) : state.casts;
-        },
 
         /** What the map shows, as the Area tab's query names it: stored
          *  sensor ids (a merge's members), glider deployments, and casts. */
@@ -852,12 +827,6 @@ export const useMainStore = defineStore('main', {
         },
         setSensorSearchQuery(query: string) {
             this.sensorSearchQuery = query;
-        },
-        setSensorOrganizationFilter(orgs: string[]) {
-            this.sensorOrganizationFilter = orgs;
-        },
-        setSensorVariableFilter(vars: string[]) {
-            this.sensorVariableFilter = vars;
         },
         /**
          * Select a sensor: snap to closest available depth and set as active sensor.

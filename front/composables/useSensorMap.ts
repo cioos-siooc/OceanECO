@@ -111,7 +111,7 @@ export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     }
 
     // Recomputes which station groups are visible on the map from mainStore.filteredSensors
-    // (the same filter criteria — search/organization/variable — driving the sensorInfo.vue list),
+    // (the same filter criteria — search/organization — driving the sensorInfo.vue list),
     // and pushes the resulting geometry into the existing source via setData.
     // Each group is trimmed down to only its filter-matching members, so clusters that survive
     // the filter don't still expose non-matching sensors when spiderfied.

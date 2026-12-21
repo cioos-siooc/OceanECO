@@ -209,11 +209,11 @@ export function useGliderMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
     watch(() => mainStore.selected_variable.var, (v) => setGliderVarOpacity(getMap(), mainStore.gliders, v));
     watch(() => mainStore.hoveredGliderId, (id) => setHoveredGlider(getMap(), id));
     watch([() => mainStore.gliderPins, () => mainStore.gliderHover], ([pins, hover]) => setGliderPins(getMap(), pins, hover));
-    watch([() => mainStore.showGliderLayer, () => mainStore.showArgoLayer, () => mainStore.obsListFilters], () => {
+    watch([() => mainStore.showGliderLayer, () => mainStore.showArgoLayer], () => {
         const map = getMap();
         if (map?.getSource('glider-tracks')) setGliderTracks(map, mainStore.mapGliders, mainStore.gliderClips);
         setGliderCurtainVisibility(map, selectedGliderShown());
-    }, { deep: true });
+    });
 
     return { addGliders, updateGliderSeafloor, areaBbox };
 }
