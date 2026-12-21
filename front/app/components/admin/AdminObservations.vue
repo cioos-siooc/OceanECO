@@ -78,8 +78,9 @@ const items = computed(() => state.observations[props.kind])
 const filterItems = computed(() => {
   const hidden = items.value.filter(o => o.hidden).length
   return [
-    { value: 'shown', label: `On map ${(items.value.length - hidden).toLocaleString('en-CA')}` },
-    { value: 'hidden', label: `Hidden ${hidden}` },
+    // Name the unit: a cast row is a mission (~2k), not a cast (~135k).
+    { value: 'shown', label: `On map ${(items.value.length - hidden).toLocaleString('en-CA')} ${meta.value.noun}s` },
+    { value: 'hidden', label: `Hidden ${hidden} ${meta.value.noun}s` },
   ]
 })
 const groupItems = computed(() => [
