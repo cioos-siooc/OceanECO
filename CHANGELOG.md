@@ -10,6 +10,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 ## [Unreleased]
 
 ### Added
+- **LiveOcean raw-run archive**: `LO_ARCHIVE_SAVE=1` downloads each run missing from `LO_ARCHIVE_DIR` whole into it (`fYYYY.MM.DD/layers.nc`, as on the UW share) before the pipeline reads it, so the mirror keeps every raw run; skipped while the mirror is empty. Dev's archive mount is now read-write.
 - **Profile depth zoom**: the right drawer's model, glider, Argo and cast profiles have a narrow slider on the depth axis; the value axis refits to the depths shown.
 - **Backup restore and table export**: `scripts/restore_backup.sh` loads tables from a `scripts/backup.sh` copy into a db-ch (e.g. staging on the backup host), on later runs reloading only partitions whose parts changed; `BACKUP_TABLES=a,b` makes `backup.sh` send only those tables and no tiles (dev → staging export), leaving other tables' files in the destination alone.
 - **Admin dashboard** at `/admin`, behind Cloudflare Access: sensor freshness and controls (on map, auto-harvest,

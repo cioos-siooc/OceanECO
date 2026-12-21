@@ -23,7 +23,7 @@ import pandas as pd
 import requests
 
 from .config import (
-    ALL_VARIABLES, ARCHIVE_START, GRID_TABLE, LEVELS, LO_ARCHIVE_DIR, LO_BASE_URL,
+    ALL_VARIABLES, ARCHIVE_START, GRID_TABLE, LEVELS, LO_ARCHIVE_DIR, LO_ARCHIVE_SAVE, LO_BASE_URL,
     NATIVE_VARIABLES, NC_BASE_DIR, READ_VARIABLES, STEPS_PER_DAY, STEPS_PER_RUN,
     STATUS_DOWNLOADING, STATUS_FAILED_DOWNLOAD, STATUS_SUCCESS_DOWNLOAD,
 )
@@ -54,8 +54,41 @@ def nc_path(run_date: date, nc_dir: str = NC_BASE_DIR) -> str:
     return os.path.join(nc_dir, f'LiveOcean_{run_date:%Y%m%d}.nc')
 
 
+def save_to_archive(run_date: date) -> Optional[str]:
+    """Download the whole layers.nc into LO_ARCHIVE_DIR at its share path; None when it can't."""
+    # An empty mirror means the drive isn't mounted (Docker made an empty dir): don't fill the host's disk.
+    if not os.path.isdir(LO_ARCHIVE_DIR) or not any(os.scandir(LO_ARCHIVE_DIR)):
+        logger.warning('LO_ARCHIVE_SAVE: %s is missing or empty, reading %s from the URL', LO_ARCHIVE_DIR, run_date)
+        return None
+    path = os.path.join(LO_ARCHIVE_DIR, f'f{run_date:%Y.%m.%d}', 'layers.nc')
+    tmp = path + '.part'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with requests.get(run_url(run_date), stream=True, timeout=60) as resp:
+            resp.raise_for_status()
+            size = int(resp.headers.get('Content-Length', -1))
+            with open(tmp, 'wb') as f:
+                for chunk in resp.iter_content(1 << 24):
+                    f.write(chunk)
+        if size >= 0 and os.path.getsize(tmp) != size:
+            raise OSError(f'{tmp}: got {os.path.getsize(tmp)} of {size} bytes')
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    if os.geteuid() == 0:  # keep the archive owned by whoever owns it, not the container's root
+        st = os.stat(LO_ARCHIVE_DIR)
+        for p in (tmp, os.path.dirname(path)):
+            os.chown(p, st.st_uid, st.st_gid)
+    os.replace(tmp, path)
+    logger.info('Saved run %s to %s', run_date, path)
+    return path
+
+
 def _open_run(run_date: date, retries: int = 3) -> netCDF4.Dataset:
     local = local_path(run_date)
+    if not local and LO_ARCHIVE_SAVE and LO_ARCHIVE_DIR:
+        local = save_to_archive(run_date)
     if local:
         return netCDF4.Dataset(local)
     url = run_url(run_date) + '#mode=bytes'

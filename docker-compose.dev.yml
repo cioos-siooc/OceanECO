@@ -106,13 +106,13 @@ services:
       - SSC_IMAGE_DIR=${SSC_IMAGE_DIR:-/opt/data/SSC/images}
       - CH_HOST=${CH_HOST:-db-ch}
       - CH_PORT=${CH_PORT:-8123}
-      # Local mirror of LiveOcean runs (fYYYY.MM.DD/layers.nc); runs not in it come from S3.
+      # Local mirror of LiveOcean runs (fYYYY.MM.DD/layers.nc); runs not in it come from S3 (and are saved there when LO_ARCHIVE_SAVE is on).
       - LO_ARCHIVE_DIR=/opt/archive/LiveOcean
     volumes:
       - ./process:/app
       - ./shared:/app/shared
       - ./data/.:/opt/data
-      - ${LO_ARCHIVE_HOST_DIR:-./data/LiveOcean/archive}:/opt/archive/LiveOcean:ro
+      - ${LO_ARCHIVE_HOST_DIR:-./data/LiveOcean/archive}:/opt/archive/LiveOcean
     depends_on:
       db-ch:
         condition: service_healthy

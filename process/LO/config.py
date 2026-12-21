@@ -32,6 +32,8 @@ LO_BASE_URL = os.getenv('LO_BASE_URL', 'https://s3.kopah.uw.edu/liveocean-share'
 # Optional local mirror laid out like the archive (fYYYY.MM.DD/layers.nc).
 # A run found there is read from disk; the rest still come from LO_BASE_URL.
 LO_ARCHIVE_DIR = os.getenv('LO_ARCHIVE_DIR', '')
+# Download each run missing from the mirror whole into it before reading it.
+LO_ARCHIVE_SAVE = os.getenv('LO_ARCHIVE_SAVE', '').lower() in ('1', 'true', 'yes')
 
 # Earliest run worth asking for: f2025.07.13/14 exist but aren't readable
 # netCDF, f2025.07.15 is the first good one.

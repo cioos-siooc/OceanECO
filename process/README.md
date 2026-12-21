@@ -116,6 +116,7 @@ python -m LO.cli status   [--date YYYY-MM-DD]
 |---|---|---|
 | `LO_BASE_URL` | `https://s3.kopah.uw.edu/liveocean-share` | Archive root |
 | `LO_ARCHIVE_DIR` | — | Local mirror (`fYYYY.MM.DD/layers.nc`), read before the URL |
+| `LO_ARCHIVE_SAVE` | off | Download each run missing from `LO_ARCHIVE_DIR` whole into it first (~3.1 GB/run), so the mirror keeps every raw run; skipped while the mirror is empty (drive not mounted) |
 | `LO_ARCHIVE_START` | `2025-07-15` | Earliest run `--backfill` asks for |
 | `LO_VARIABLES` | all 10 | Subset to process, e.g. `temperature` for a quick backfill. Other columns stay NaN until the run is redone |
 | `LO_IMAGE_DEPTHS` | all levels | Levels to pre-render (e.g. `surface`); the rest render on demand via `GET /png` |
