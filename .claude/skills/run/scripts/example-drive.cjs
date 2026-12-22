@@ -1,5 +1,5 @@
-// Representative smoke-drive: load the app, dismiss the first-run dialog,
-// expand the Sensors panel, screenshot. Adapt for the interaction under test.
+// Representative smoke-drive: load the app, select the first station in the
+// left panel, screenshot. Adapt for the interaction under test.
 //
 // Run:
 //   source .claude/skills/run/scripts/resolve-playwright.sh
@@ -18,10 +18,12 @@ const SHOT_DIR = process.env.SHOT_DIR || '.';
 
   await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 60000 });
 
-  // The "Sensors" expansion panel in the left control panel is collapsed by
-  // default (controlPanel.vue: `panels = ref(['variables'])`).
-  await page.getByText('Sensors', { exact: true }).click();
-  await page.waitForSelector('.v-list-item', { timeout: 30000 });
+  // Rows of the left panel's list (sensorInfo.vue); the selected one expands.
+  const row = page.locator('.sensors__list .srow').first();
+  await row.waitFor({ timeout: 30000 });
+  await row.click();
+  await page.locator('.srow--on .srow__detail').waitFor({ timeout: 10000 });
+  console.log('selected:', await page.locator('.srow--on .srow__name').innerText());
 
   await page.screenshot({ path: `${SHOT_DIR}/drive.png` });
   console.log('console errors:', consoleErrors.length ? consoleErrors : 'none');
