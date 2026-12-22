@@ -31,7 +31,7 @@ export const MAP_MIN_ZOOM = 5
 export const MAP_MAX_ZOOM = 14
 
 /** Mapbox style for the basemap. */
-export const MAP_STYLE = 'mapbox://styles/taimazb/cmkfvuotu00mw01svbld48v7y?optimize=true&fresh=true'
+export const MAP_STYLE = 'mapbox://styles/taimazb/csy7yoowhcwem0m1wqsfbo5lt?optimize=true&fresh=true'
 
 /**
  * Runtime paint overrides for the basemap, keyed by style layer id, so it
@@ -44,6 +44,7 @@ export const BASEMAP_PAINT: Record<string, Record<string, string>> = {
   'water copy': { 'fill-color': '#0f1a24' },
   'landcover copy': { 'fill-color': '#2a2f36' },
   'country-boundaries': { 'fill-color': '#2a2f36' },
+  'land-world': { 'fill-color': '#2a2f36' },
 }
 
 /**

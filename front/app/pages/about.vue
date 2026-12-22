@@ -81,6 +81,7 @@ href="https://www.cioospacific.ca/" target="_blank" rel="noopener noreferrer"
                                         <about-ssc />
                                         <about-liveocean />
                                         <about-nonna />
+                                        <about-basemap />
                                     </div>
                                 </div>
                             </div>
