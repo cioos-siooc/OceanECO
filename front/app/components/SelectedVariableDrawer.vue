@@ -96,8 +96,8 @@ const mainStore = useMainStore();
 // A selected cast, glider or profiler column only owns the drawer where its own
 // view is: elsewhere (Cross-section…) the drawer is the clicked point's model profile; Area hides it (index.vue).
 const platformTab = computed(() => mainStore.activeBottomTab === 'explore' || mainStore.activeBottomTab === 'comparison');
-const castMode = computed(() => platformTab.value && !!mainStore.selectedCastId);
-const gliderMode = computed(() => platformTab.value && !!mainStore.selectedGliderId);
+const castMode = computed(() => mainStore.obsOnShow === 'cast');
+const gliderMode = computed(() => mainStore.obsOnShow === 'glider');
 // A clicked profiler section column, while it still describes what's selected:
 // its own model and sensor values, so the profile matches the section exactly.
 const profilerCol = computed(() => {

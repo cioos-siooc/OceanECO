@@ -141,6 +141,10 @@ export interface GliderHoverProfile {
     depths: number[]
     /** Display units, as the section shows them. */
     values: (number | null)[]
+    /** The middle profile's time, the column's (first, last) profile and its rows' height (m). */
+    time: string
+    profiles: [number, number]
+    rowStep: number
 }
 
 /** Pin colours, one per pinned profile; also the most that can be compared at once. */
@@ -160,6 +164,8 @@ export interface GliderClip {
     segments: [number, number][][]
     /** Along-track distance inside the period, scaled to the full-resolution `distanceKm`. */
     km: number
+    /** When its last stretch ends, unix ms. */
+    end: number
 }
 
 /** The sensor list's search, shared by the
@@ -289,6 +295,8 @@ function createInitialState() {
         // is still the selected one. `dt` is ms, as set on selected_variable.
         profilerColumn: null as ProfilerColumn | null,
         gliderHover: null as GliderHoverProfile | null,
+        // Depth of the section cell under the cursor; null over the strip above the cells.
+        gliderHoverDepth: null as number | null,
         // Profile-number window [first, last] the glider section is zoomed to;
         // null = the whole deployment. The map highlights that stretch of the
         // track and the curtain shows only it.
@@ -486,6 +494,15 @@ export const useMainStore = defineStore('main', {
             if (!id) return [];
             return state.castPins.some(p => p.id === id) ? state.castPins : [{ id, color: GLIDER_PIN_COLORS[0]! }];
         },
+        /**
+         * The glider, float or cast that Explore and Comparison show in place of
+         * the clicked point, which is then neither marked nor read. The other
+         * tabs (Cross-section, Analysis) still work from the point.
+         */
+        obsOnShow(state): 'glider' | 'cast' | null {
+            if (state.activeBottomTab !== 'explore' && state.activeBottomTab !== 'comparison') return null;
+            return state.selectedGliderId ? 'glider' : state.selectedCastId ? 'cast' : null;
+        },
         /** The area the 3D box, tilt and seafloor follow. */
         focusedObsArea(state): ObsArea | null {
             return state.obsAreas[state.obsAreaFocus] ?? null;
@@ -565,11 +582,12 @@ export const useMainStore = defineStore('main', {
                 if (g.track.length < 2) continue;
                 const t0 = g.track[0]![2] * 1000, t1 = g.track[g.track.length - 1]![2] * 1000;
                 const mid = g.track[g.track.length >> 1]!;
-                const segments = clipTrack(g.track, matchingIntervals(period, t0, t1, mid[1], mid[0]), g.kind === 'argo' ? ARGO_GAP_S : TRACK_GAP_S);
+                const intervals = matchingIntervals(period, t0, t1, mid[1], mid[0]);
+                const segments = clipTrack(g.track, intervals, g.kind === 'argo' ? ARGO_GAP_S : TRACK_GAP_S);
                 if (!segments.length) continue;
                 const whole = pathKm(g.track);
                 const km = whole > 0 ? g.distanceKm * segments.reduce((a, s) => a + pathKm(s), 0) / whole : 0;
-                out[g.id] = { segments, km };
+                out[g.id] = { segments, km, end: Math.min(t1, intervals[intervals.length - 1]![1]) };
             }
             return out;
         },
@@ -835,6 +853,9 @@ export const useMainStore = defineStore('main', {
         },
         setGliderHover(hover: GliderHoverProfile | null) {
             this.gliderHover = hover ? markRaw(hover) : null;
+        },
+        setGliderHoverDepth(depth: number | null) {
+            this.gliderHoverDepth = depth;
         },
         setGliderRange(range: [number, number] | null) {
             this.gliderRange = range;

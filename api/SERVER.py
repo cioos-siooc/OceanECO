@@ -867,6 +867,10 @@ class pointSnapshotRequest(BaseModel):
     dt: str                            # the map tile's dt: hourly instant, YYYY-MM-DD or YYYY-MM
     sensorId: Optional[str] = None     # selected sensor, if any
     sensorDepth: Optional[float] = None  # its depth; -1/None = profiler (read at `depth`)
+    gliderId: Optional[str] = None     # selected glider deployment or Argo float, in the sensor's place
+    profiles: Optional[Tuple[int, int]] = None  # its (first, last) profile; None = the latest by `dt`
+    castId: Optional[str] = None       # selected ship cast, in the sensor's place
+    depthSpan: Optional[float] = None  # section row height (m) to average its readings over
 
 @app.post("/pointSnapshot")
 async def fn_point_snapshot(request: pointSnapshotRequest):
@@ -892,6 +896,10 @@ async def fn_point_snapshot(request: pointSnapshotRequest):
                         dt=request.dt,
                         sensor_id=request.sensorId,
                         sensor_depth=request.sensorDepth,
+                        glider_id=request.gliderId,
+                        profiles=request.profiles,
+                        cast_id=request.castId,
+                        depth_span=request.depthSpan,
                     )
                 ),
                 timeout=THREADPOOL_TIMEOUT,

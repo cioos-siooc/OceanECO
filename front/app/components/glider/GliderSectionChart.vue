@@ -76,6 +76,8 @@ const emit = defineEmits<{
   /** `depth` is null for a click in the strip, which has none. */
   pick: [profile: number, add: boolean, at: { layer: SectionLayer, col: number, depth: number | null }]
   hover: [cell: { layer: SectionLayer, col: number } | null]
+  /** The hovered row's depth; null over the strip or off the plot. */
+  hoverDepth: [depth: number | null]
   depth: [window: [number, number]]
 }>()
 
@@ -304,6 +306,7 @@ function onMouseMove(e: { offsetX: number, offsetY: number }) {
   if (pt) chart?.getZr().setCursorStyle(pt.strip ? 'pointer' : 'crosshair')
   const cell = pt?.cell
   const row = pt && !pt.strip ? rowAt(pt.frac) : -1
+  emit('hoverDepth', cell && row >= 0 ? cell.layer.depths[row]! : null)
   if (!el || !cell || row < 0) { tip.value = null; return }
   const v = cell.layer.values[row]?.[cell.col] ?? null
   // Keep the box inside the panel: flip to the cursor's other side past the middle.
@@ -373,7 +376,7 @@ onMounted(() => {
   chart.getZr().on('mousemove', onMouseMove)
   // zrender fires click only when the pointer didn't move, so a pan never picks.
   chart.getZr().on('click', onClick)
-  chart.getZr().on('globalout', () => { tip.value = null; cursor.value = null; setHovered(null) })
+  chart.getZr().on('globalout', () => { tip.value = null; cursor.value = null; setHovered(null); emit('hoverDepth', null) })
   if (typeof ResizeObserver !== 'undefined') {
     resizeObs = new ResizeObserver(() => { chart?.resize(); schedulePaint() })
     resizeObs.observe(chartRef.value)

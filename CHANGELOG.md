@@ -68,6 +68,8 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
   Comparison. `/gliderSection` takes an optional `source` and returns `model` on the section's grid.
 
 ### Changed
+- **Clicked-point marker**: larger, with a stronger dark outline and a white pulse, so it stands out among the map's icons; a static outer ring when the system asks for reduced motion.
+- **Variable boxes follow a selected glider, Argo float or ship cast**: they show its own values beside the model's at its place, depth and time (its last profile, the one pinned, or the section cell under the cursor), and the clicked-point marker is hidden until the selection is cleared. `/pointSnapshot` takes `gliderId` + `profiles`, or `castId`, and `depthSpan`.
 - **Explore with no data at the clicked point**: clicking outside the model domain with no sensor selected now says "There is no model or observed data at the selected coordinate" in the middle of the chart (line and depth-section views) instead of a blue banner that only suggested picking a point in the model domain. The banner remains for a sensor outside the domain.
 - **Area circles edit in place**: drag a circle's centre dot on the map to move it, or its edge to resize it. Its context-bar controls are inline and labelled (Centre, typed in a popover; Radius; the shared Depth range; Named area; a trash icon to remove); the Redraw button and the depth inputs in the toolbar are gone.
 - **Admin observation filters** name what they count ("On map 2,000 missions"): a cast row is a mission, not a cast.

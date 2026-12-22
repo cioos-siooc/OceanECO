@@ -32,6 +32,14 @@ export type PointSnapshotParams = {
     dt: string;
     sensorId?: string | null;
     sensorDepth?: number | null;
+    /** A glider deployment or Argo float in the sensor's place, `dt` being an instant. */
+    gliderId?: string | null;
+    /** Its (first, last) profile; without it, its latest by `dt`, whose own time comes back as `dt`. */
+    profiles?: [number, number] | null;
+    /** A ship cast in the sensor's place. */
+    castId?: string | null;
+    /** Section row height (m) to average the readings over; without it `depth` is kept within the profile. */
+    depthSpan?: number | null;
 };
 
 // Same TTL as the backend's model cache; playback steps revisit instants.
@@ -39,8 +47,8 @@ const cache = createRequestCache<PointSnapshot>(1_200_000);
 
 /**
  * POSTs to /pointSnapshot — every variable at one point: each of the
- * source's model variables at the map's depth, plus the selected sensor's own variables, each one
- * value for the map's time bin `dt`. Values come back in canonical units.
+ * source's model variables at the map's depth, plus the selected sensor's (or
+ * glider's, float's or cast's) own variables, each one value for the map's time bin `dt`. Values come back in canonical units.
  */
 export async function fetchPointSnapshot(params: PointSnapshotParams, signal?: AbortSignal): Promise<PointSnapshot> {
     const apiBaseUrl = useRuntimeConfig().public.apiBaseUrl;
@@ -54,6 +62,10 @@ export async function fetchPointSnapshot(params: PointSnapshotParams, signal?: A
             dt: params.dt,
             sensorId: params.sensorId ?? null,
             sensorDepth: params.sensorDepth ?? null,
+            gliderId: params.gliderId ?? null,
+            profiles: params.profiles ?? null,
+            castId: params.castId ?? null,
+            depthSpan: params.depthSpan ?? null,
         }, { signal });
         return r.data as PointSnapshot;
     });

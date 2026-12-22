@@ -636,6 +636,12 @@ watch(() => mainStore.lastClickedMapPoint, (point) => {
     if (!point) return;
     trigger_mapClick(point.lat, point.lng);
 }, { immediate: true });
+watch(() => mainStore.obsOnShow, () => {
+    // Cross-section and Area clear the marker themselves (useMapDrawTools).
+    if (mainStore.activeBottomTab === 'crossSection' || mainStore.activeBottomTab === 'area') return;
+    const p = mainStore.lastClickedMapPoint;
+    if (map && p) trigger_mapClick(p.lat, p.lng);
+});
 
 // Handler for time controls component
 // function onTimeControlDt(dt: any) {
@@ -790,7 +796,8 @@ function trigger_mapClick(lat: number, lng: number) {
     const overlay = (map as any).__activePngOverlay;
     if (!overlay) return;
     try { if ((map as any).__clickMarker) ((map as any).__clickMarker).remove(); } catch { /* best-effort: the map, layer or chart may already be gone */ }
-    if (mainStore.queryMode === 'point') {
+    // Explore and Comparison show a selected glider, float or cast instead of the point.
+    if (mainStore.queryMode === 'point' && !mainStore.obsOnShow) {
         const el = document.createElement('div');
         el.className = 'map-click-marker';
         const marker = new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
@@ -1028,12 +1035,36 @@ async function autorange() {
 }
 
 .map-click-marker {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 3px transparent;
-  background: radial-gradient(circle, #fff 0 2px, transparent 2.5px);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7);
+  background: radial-gradient(circle, #fff 0 2.5px, transparent 3px);
+}
+
+/* The pulse is on ::after because Mapbox positions the marker itself with transform. */
+.map-click-marker::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), inset 0 0 0 0.5px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  animation: map-click-pulse 2s ease-out infinite;
+}
+
+@keyframes map-click-pulse {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(3); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-click-marker::after {
+    animation: none;
+    transform: scale(1.7);
+  }
 }
 </style>
 

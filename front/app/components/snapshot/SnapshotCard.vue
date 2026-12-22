@@ -19,7 +19,7 @@
         <UTooltip v-if="hasSensor" :text="sensorTitle">
           <span class="card__sensor">{{ sensorText }}</span>
         </UTooltip>
-        <UTooltip v-else text="The selected sensor doesn't measure this">
+        <UTooltip v-else :text="noSensorTitle">
           <span class="card__none">—</span>
         </UTooltip>
       </template>
@@ -44,11 +44,13 @@ defineProps<{
   noModelTitle: string
   modelText: string
   modelDepthLabel: string
-  /** Whether a sensor is selected at all; without one there's no second line. */
+  /** Whether a sensor, glider, float or cast is selected at all; without one there's no second line. */
   sensorSelected: boolean
   hasSensor: boolean
   sensorText: string
   sensorTitle: string
+  /** Why there's no sensor value, when not `hasSensor`. */
+  noSensorTitle: string
 }>()
 
 defineEmits<{ select: [] }>()

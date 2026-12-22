@@ -65,7 +65,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
               :overview="p.overview!" :detail="p.detail" :extent="section!.extent" :range="mainStore.gliderRange"
               :rgb-fn="p.rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
               :x-axis="p.key === 'diff'" :depth-window="depthWindow"
-              @depth="depthWindow = $event" @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
+              @depth="depthWindow = $event" @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" @hover-depth="mainStore.setGliderHoverDepth($event)" />
           </div>
         </div>
         <BiasSidebar :stats="stats" :reach="diffRange" :format="fmtVal" :bottom="depthBottom" :window="depthWindow" />
@@ -78,7 +78,7 @@ size="xs" variant="outline" color="neutral" :class="mainStore.showSeafloor ? 'oe
 v-if="overview" :ref="(c) => { charts.single = c as ChartRef }" :key="glider!.id" :label="`${obsLabel === 'Float' ? 'Argo float' : 'Glider'} · ${xAxis === 'time' ? 'by time' : 'along track'}`"
           :overview="overview" :detail="detail" :extent="section!.extent" :range="mainStore.gliderRange"
           :rgb-fn="rgbFn" :x-label="xLabel" :tooltip-formatter="cellTooltip" :marks="mainStore.gliderPins"
-          @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" />
+          @range="mainStore.setGliderRange($event)" :mark-depth="mainStore.selected_variable.depth_nc" @pick="onPick" @hover="onHover" @hover-depth="mainStore.setGliderHoverDepth($event)" />
       </div>
     </template>
   </div>
@@ -308,6 +308,9 @@ function onHover(cell: { layer: SectionLayer, col: number } | null) {
     depths: cell.layer.depths,
     // The observation, whichever comparison panel is hovered.
     values: origin.get(cell.layer)!.set.obs.values.map(row => row[cell.col] ?? null),
+    time: s.time[cell.col]!,
+    profiles: [p0, p1],
+    rowStep: s.depths.length > 1 ? s.depths[1]! - s.depths[0]! : 1,
   })
 }
 onBeforeUnmount(() => mainStore.setGliderHover(null))
