@@ -85,7 +85,23 @@
         style="position: absolute; inset: 0; z-index: 5000; pointer-events: all"
         @click.self="spiderfy.visible = false"
       >
+        <!-- Too many for a ring (a repeat station's casts): a scrolling list. -->
+        <div
+          v-if="spiderfy.spokes.length > SPIDERFY_RING_MAX" class="spiderfy-list"
+          :style="{ left: `clamp(8px, ${spiderfy.centerX - 125}px, calc(100% - 258px))`, top: `clamp(8px, ${spiderfy.centerY - 140}px, calc(100% - 288px))` }">
+          <div class="spiderfy-list__title">{{ spiderfy.spokes.length }} here<template v-if="spiderfy.hint"> · {{ spiderfy.hint }}</template></div>
+          <div class="spiderfy-list__rows">
+            <div
+              v-for="(spoke, i) in spiderfy.spokes" :key="`sr-${i}`"
+              role="button" tabindex="0" class="spiderfy-list__row oe-tnum" :class="{ 'spiderfy-list__row--on': spoke.active?.() }"
+              @click.stop="pickSpoke(spoke, $event)" @keydown.enter="pickSpoke(spoke, $event)">
+              <span class="spiderfy-dot" :style="{ background: spoke.dot, borderColor: spoke.ring }" />
+              {{ spoke.label }}
+            </div>
+          </div>
+        </div>
         <svg
+          v-else
           style="
             position: absolute;
             inset: 0;
@@ -113,12 +129,13 @@
             stroke-width="1.5"
           />
         </svg>
+        <template v-if="spiderfy.spokes.length <= SPIDERFY_RING_MAX">
         <div
           v-for="(spoke, i) in spiderfy.spokes"
           :key="`sn-${i}`"
           class="spiderfy-node"
           :style="{ left: spoke.x + 'px', top: spoke.y + 'px' }"
-          @click.stop="spiderfy.visible = false; spoke.pick()"
+          @click.stop="pickSpoke(spoke, $event)"
         >
           <div
             class="spiderfy-dot"
@@ -126,6 +143,7 @@
           />
           <div class="spiderfy-label">{{ spoke.label }}</div>
         </div>
+        </template>
       </div>
 
       <!-- Colour legend for the raster layer, bottom-right like the layer
@@ -719,6 +737,12 @@ function initClick(lat: number, lng: number) {
 // the marker and publish the coordinate on the store.
 
 const { sensorPicker, spiderfy, addSensors, clickSensor, openCastSpiderfy } = useSensorMap(getMap, apiBaseUrl);
+const SPIDERFY_RING_MAX = 8;
+/** Shift-click keeps the fan open, to add several of its casts. */
+function pickSpoke(spoke: { pick: (e?: MouseEvent) => void }, e: MouseEvent | KeyboardEvent) {
+  if (!e.shiftKey) spiderfy.value.visible = false;
+  spoke.pick(e as MouseEvent);
+}
 const { addGliders, updateGliderSeafloor, areaBbox } = useGliderMap(getMap, apiBaseUrl);
 const { attachDrawTools, detachDrawTools } = useMapDrawTools(getMap, trigger_mapClick, () => mapLoaded.value);
 const { addCasts, detach: detachCasts } = useCastMap(getMap, apiBaseUrl, openCastSpiderfy);
@@ -1044,6 +1068,23 @@ async function autorange() {
   color: var(--ui-text-muted);
 }
 
+.spiderfy-list {
+  position: absolute;
+  width: 250px;
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.spiderfy-list__title { font-size: 11px; color: var(--ui-text-muted); padding: 6px 10px 4px; }
+.spiderfy-list__rows { max-height: 240px; overflow-y: auto; padding: 0 4px 4px; }
+.spiderfy-list__row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; padding: 4px 6px; border-radius: 4px; cursor: pointer; color: var(--ui-text);
+}
+.spiderfy-list__row:hover { background: var(--ui-bg-accented); }
+.spiderfy-list__row--on { background: var(--ui-bg-accented); font-weight: 500; }
+.spiderfy-list__row .spiderfy-dot { flex-shrink: 0; border-radius: 50%; width: 10px; height: 10px; }
 .spiderfy-node {
   position: absolute;
   transform: translate(-50%, -50%);

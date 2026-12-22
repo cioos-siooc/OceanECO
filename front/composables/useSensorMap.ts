@@ -12,6 +12,7 @@ import { addBuoyLayer, setBuoyLayerVisibility, setSelectedBuoy, setHoveredBuoy, 
 import { trackEvent } from './useAnalytics';
 import { haversineM } from '@/utils/sensorMerge';
 import { chart } from '@/config/palette';
+import { APP_TIMEZONE } from '@/config/app';
 
 export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: string) {
     const mainStore = useMainStore();
@@ -27,7 +28,9 @@ export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         visible: boolean;
         centerX: number;
         centerY: number;
-        spokes: Array<{ label: string; dot: string; ring?: string; line: string; pick: () => void; x: number; y: number }>;
+        /** Over the list's title when there are too many spokes for a ring. */
+        hint?: string;
+        spokes: Array<{ label: string; dot: string; ring?: string; line: string; pick: (e?: MouseEvent) => void; active?: () => boolean; x: number; y: number }>;
     }>({ visible: false, centerX: 0, centerY: 0, spokes: [] });
 
     const REALTIME_THRESHOLD_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
@@ -191,19 +194,21 @@ export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
         })), screenX, screenY);
     }
 
-    // Casts at one spot: drawn like their map dots, CTD filled and bottle a ring.
+    // Casts at one spot, latest first: drawn like their map dots, CTD filled and bottle a ring.
     function openCastSpiderfy(ids: string[], screenX: number, screenY: number) {
-        const casts = ids.map(id => mainStore.casts.find(c => c.id === id)).filter((c): c is ShipCast => !!c);
+        const casts = ids.map(id => mainStore.casts.find(c => c.id === id)).filter((c): c is ShipCast => !!c)
+            .sort((a, b) => b.time.localeCompare(a.time));
         showSpiderfy(casts.map(c => ({
-            label: `${c.kind === 'bottle' ? 'Bottle' : 'CTD'} cast · to ${Math.round(c.maxDepth)} m`,
+            label: `${new Date(c.time).toLocaleDateString('en-CA', { timeZone: APP_TIMEZONE })} · ${c.kind === 'bottle' ? 'bottle' : 'CTD'} · to ${Math.round(c.maxDepth)} m`,
             dot: c.kind === 'bottle' ? 'transparent' : chart.sensor,
             ring: chart.sensor,
             line: 'rgba(125,134,143,0.7)',
-            pick: () => mainStore.selectCast(c.id),
-        })), screenX, screenY);
+            pick: (e?: MouseEvent) => mainStore.selectCast(c.id, !!e?.shiftKey),
+            active: () => mainStore.shownCasts.some(p => p.id === c.id),
+        })), screenX, screenY, 'Shift-click to compare');
     }
 
-    function showSpiderfy(items: Array<Omit<typeof spiderfy.value.spokes[number], 'x' | 'y'>>, screenX: number, screenY: number) {
+    function showSpiderfy(items: Array<Omit<typeof spiderfy.value.spokes[number], 'x' | 'y'>>, screenX: number, screenY: number, hint?: string) {
         const map = getMap();
         sensorPicker.value.visible = false;
         const radius = 70;
@@ -212,7 +217,7 @@ export function useSensorMap(getMap: () => mapboxgl.Map | null, apiBaseUrl: stri
             const angle = startAngle + (2 * Math.PI / items.length) * i;
             return { ...item, x: screenX + radius * Math.cos(angle), y: screenY + radius * Math.sin(angle) };
         });
-        spiderfy.value = { visible: true, centerX: screenX, centerY: screenY, spokes };
+        spiderfy.value = { visible: true, centerX: screenX, centerY: screenY, hint, spokes };
         map?.once('movestart', () => { spiderfy.value.visible = false; });
     }
 

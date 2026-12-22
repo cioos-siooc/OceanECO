@@ -143,7 +143,7 @@ v-else size="xs" variant="outline" color="neutral" icon="i-mdi-open-in-new"
                 <div
 v-for="c in shownCasts" :key="c.id" :ref="setSensorRef(`cast:${c.id}`)"
                     role="button" tabindex="0" class="srow" :class="{ 'srow--on': c.id === mainStore.selectedCastId, 'srow--lacks': lacksVar(c.variables) }"
-                    @click="selectCastRow(c)" @keydown.enter="selectCastRow(c)">
+                    @click="selectCastRow(c, $event.shiftKey)" @keydown.enter="selectCastRow(c, $event.shiftKey)">
                     <span class="srow__dot srow__dot--historic" />
                     <span class="srow__name">{{ c.mission || c.id }}</span>
                     <UTooltip text="Depths sampled">
@@ -327,7 +327,8 @@ const castLimit = ref(CAST_PAGE);
 const castKm = (c: ShipCast) => kmFromClick(c.lat, c.lon);
 function sortCasts() {
     const q = gliderQuery.value.trim().toLowerCase();
-    const list = mainStore.casts.filter(c => c.id === mainStore.selectedCastId
+    const shown = shownCastIds.value;
+    const list = mainStore.casts.filter(c => shown.has(c.id)
         || !q || [c.id, c.mission, c.area].some(f => f?.toLowerCase().includes(q)));
     if (sortMode.value === 'name') return list.sort((a, b) => (a.mission || a.id).localeCompare(b.mission || b.id));
     if (sortMode.value === 'distance' && mainStore.lastClickedMapPoint) {
@@ -335,7 +336,12 @@ function sortCasts() {
     }
     return list;
 }
-const sortedCasts = computed(() => varFirst(sortCasts(), c => c.variables));
+const shownCastIds = computed(() => new Set(mainStore.shownCasts.map(p => p.id)));
+// The drawer's casts lead: rendering every page down to an old cast picked on the map froze the app.
+const sortedCasts = computed(() => {
+    const list = varFirst(sortCasts(), c => c.variables);
+    return [...list.filter(c => shownCastIds.value.has(c.id)), ...list.filter(c => !shownCastIds.value.has(c.id))];
+});
 const shownCasts = computed(() => sortedCasts.value.slice(0, castLimit.value));
 watch([gliderQuery, sortMode, selectedVar, () => mainStore.casts], () => { castLimit.value = CAST_PAGE; });
 let castObserver: IntersectionObserver | null = null;
@@ -357,9 +363,9 @@ function castKmTxt(c: ShipCast): string {
     return d < 0.5 ? 'at point' : d < 10 ? `${d.toFixed(1)} km away` : `${Math.round(d)} km away`;
 }
 
-function selectCastRow(c: ShipCast) {
-    if (c.id === mainStore.selectedCastId) return mainStore.setIsVerticalProfileOpen(true);
-    mainStore.selectCast(c.id);
+function selectCastRow(c: ShipCast, add = false) {
+    if (c.id === mainStore.selectedCastId && !add) return mainStore.setIsVerticalProfileOpen(true);
+    mainStore.selectCast(c.id, add);
     mainStore.setMapCenter({ lat: c.lat, lng: c.lon });
 }
 
@@ -497,9 +503,6 @@ watch(() => mainStore.selectedGliderId, (id) => {
 watch(() => mainStore.selectedCastId, (id) => {
     if (!id) return;
     kind.value = 'casts';
-    // A cast picked on the map may sit past the rendered pages: render up to it.
-    const i = sortedCasts.value.findIndex(c => c.id === id);
-    if (i >= castLimit.value) castLimit.value = Math.ceil((i + 1) / CAST_PAGE) * CAST_PAGE;
     scrollToRow(`cast:${id}`);
 });
 

@@ -2,14 +2,28 @@
   <div class="flex flex-col h-full min-h-0">
     <div class="flex items-center" style="height: 38px; gap: 4px;">
       <div class="cast-header grow">
-        <div class="cast-title truncate">{{ cast ? `${kindLabel} · ${cast.mission || cast.id}` : 'Ship cast' }}</div>
-        <div class="cast-subtitle truncate oe-tnum">{{ timeLabel || '–' }}</div>
+        <div class="cast-title truncate">{{ multi ? `${pins.length} casts` : cast ? `${kindLabel} · ${cast.mission || cast.id}` : 'Ship cast' }}</div>
+        <div class="cast-subtitle truncate oe-tnum">{{ multi ? `Latest ${timeLabel}` : timeLabel || '–' }}</div>
       </div>
       <UIcon v-if="loading" name="i-mdi-loading" class="animate-spin size-[14px] text-primary shrink-0" />
       <DownloadButton :datasets="csvDatasets" size="xs" class="shrink-0" />
     </div>
 
     <USelect v-if="varItems.length" v-model="castVar" :items="varItems" size="xs" class="w-full mb-2" aria-label="Cast variable" />
+
+    <div v-if="multi" class="cast-pins">
+      <UTooltip v-for="p in pins" :key="p.id" :text="pinTitle(p.id)">
+        <span class="cast-pin oe-num" :class="{ 'cast-pin--lacks': lacks(p.id) }">
+          <span class="cast-dot" :style="{ background: p.color }" />
+          {{ pinLabel(p.id) }}
+          <UButton
+            variant="link" color="neutral" size="xs" icon="i-mdi-close" class="cast-x"
+            :aria-label="`Remove ${pinLabel(p.id)}`" @click="mainStore.selectCast(p.id, true)" />
+        </span>
+      </UTooltip>
+      <UButton variant="outline" color="neutral" size="xs" @click="mainStore.selectCast(mainStore.selectedCastId)">Clear</UButton>
+    </div>
+    <div v-else-if="cast" class="cast-hint truncate">Shift-click other casts to compare</div>
 
     <UAlert v-if="loadError" color="error" variant="subtle" class="mb-2 shrink-0" :description="loadError" />
 
@@ -61,9 +75,13 @@ const mainStore = useMainStore()
 const config = useRuntimeConfig()
 const { metaOf, unitOf, show, fmt } = useObsVariable()
 
-const data = ref<CastProfileResponse | null>(null)
+/** Every shown cast's response; the selected (latest) one carries the model. */
+const responses = ref<Record<string, CastProfileResponse>>({})
 const loading = ref(false)
 const loadError = ref<string | null>(null)
+const pins = computed(() => mainStore.shownCasts)
+const multi = computed(() => pins.value.length > 1)
+const data = computed(() => responses.value[mainStore.selectedCastId ?? ''] ?? null)
 const cast = computed(() => data.value?.cast ?? null)
 
 // ── Variable ────────────────────────────────────────────────────────────────
@@ -90,24 +108,29 @@ const modelled = computed(() => inModel(castVar.value))
 // Every variable's profile comes in one response; the model half only for the
 // one asked about, so a variable change refetches (cheap, and cached here).
 const cache = new Map<string, CastProfileResponse>()
+async function fetchCast(body: { castId: string, source: string | null, modelVar: string | null }) {
+  const key = JSON.stringify(body)
+  if (!cache.has(key)) cache.set(key, (await axios.post(`${config.public.apiBaseUrl}/castProfile`, body)).data)
+  return cache.get(key)!
+}
 let request = 0
 async function load() {
   const id = mainStore.selectedCastId
-  if (!id) { data.value = null; return }
+  const ids = pins.value.map(p => p.id)
+  if (!id) { responses.value = {}; return }
   // The variable on show once this cast's data is in; before that, the map's field.
   const shown = data.value?.cast.id === id ? castVar.value : mainStore.selected_variable.var
   const modelVar = inModel(shown) ? shown : null
-  const body = { castId: id, source: modelVar ? mainStore.selected_variable.source : null, modelVar }
-  const key = JSON.stringify(body)
   const req = ++request
   loadError.value = null
-  if (cache.has(key)) { data.value = cache.get(key)!; return }
   loading.value = true
   try {
-    const r = await axios.post(`${config.public.apiBaseUrl}/castProfile`, body)
+    // The model overlays the latest cast only: one comparison stays readable.
+    const got = await Promise.all(ids.map(c => fetchCast(c === id
+      ? { castId: c, source: modelVar ? mainStore.selected_variable.source : null, modelVar }
+      : { castId: c, source: null, modelVar: null })))
     if (req !== request) return
-    cache.set(key, r.data)
-    data.value = r.data
+    responses.value = Object.fromEntries(ids.map((c, i) => [c, got[i]!]))
   } catch (e) {
     if (req !== request) return
     loadError.value = (axios.isAxiosError(e) && e.response?.data?.detail) || 'Could not load this cast.'
@@ -115,7 +138,7 @@ async function load() {
     if (req === request) loading.value = false
   }
 }
-watch(() => mainStore.selectedCastId, () => load(), { immediate: true })
+watch(() => pins.value.map(p => p.id).join(), () => load(), { immediate: true })
 watch([castVar, () => mainStore.selected_variable.source], () => load())
 
 // ── Labels ──────────────────────────────────────────────────────────────────
@@ -126,6 +149,15 @@ const coordLabel = computed(() => {
   if (!c) return ''
   return fmtCoord(c.lat, c.lon)
 })
+const pinLabel = (id: string) => { const c = responses.value[id]?.cast; return c ? moment.utc(c.time).tz(APP_TIMEZONE).format('YYYY-MM-DD') : id }
+const pinTitle = (id: string) => {
+  const c = responses.value[id]?.cast
+  if (!c) return id
+  const t = moment.utc(c.time).tz(APP_TIMEZONE).format('YYYY-MM-DD HH:mm z')
+  return `${c.kind === 'bottle' ? 'Bottle' : 'CTD'} cast ${c.mission || c.id} · ${t} · ${fmtCoord(c.lat, c.lon)}${lacks(id) ? ` · no ${metaOf(castVar.value)?.name ?? castVar.value}` : ''}`
+}
+/** Loaded, but without the variable on show. */
+const lacks = (id: string) => !!responses.value[id] && !responses.value[id]!.profiles[castVar.value]
 const model = computed(() => (modelled.value ? data.value?.model ?? null : null))
 const modelLabel = computed(() => (model.value ? `${model.value.source}${model.value.binMode === 'daily' ? ' · daily mean' : ' · nearest output'}` : ''))
 
@@ -133,7 +165,7 @@ const contextItems = computed<ContextItem[]>(() => {
   const c = cast.value
   if (!c) return []
   const items: ContextItem[] = [
-    { label: 'Point', value: coordLabel.value, title: `${castSource(c).label} cast ${c.id}${c.area ? ` · ${c.area}` : ''}` },
+    { label: multi.value ? 'Latest' : 'Point', value: coordLabel.value, title: `${castSource(c).label} cast ${c.id}${c.area ? ` · ${c.area}` : ''}` },
     { label: 'Range', value: `${Math.round(c.minDepth)}–${Math.round(c.maxDepth)} m` },
   ]
   if (!modelled.value) items.push({ label: 'Model', value: 'not modelled', tone: 'muted' })
@@ -151,16 +183,19 @@ function render() {
   if (!chartEl.value || !data.value) return
   if (!chart) chart = echarts.init(chartEl.value, 'dark', { renderer: 'canvas' })
   const v = castVar.value
-  const obs = data.value.profiles[v]
-  const isBottle = cast.value?.kind === 'bottle'
   const label = metaOf(v)?.name ?? v
   const unit = unitOf(v)
   const series: echarts.SeriesOption[] = []
-  if (obs) {
+  for (const p of pins.value) {
+    const r = responses.value[p.id]
+    const obs = r?.profiles[v]
+    if (!obs) continue
+    // One cast keeps the observation blue; several take their pins' colours.
+    const color = multi.value ? p.color : palette.sensor
     series.push({
-      name: 'Cast', type: 'line', data: obs.depth.map((d, i) => [show(v, obs.value[i]!), d]),
-      showSymbol: isBottle, symbolSize: 6,
-      lineStyle: { width: 1.5, color: palette.sensor }, itemStyle: { color: palette.sensor },
+      name: multi.value ? pinTitle(p.id) : 'Cast', type: 'line', data: obs.depth.map((d, i) => [show(v, obs.value[i]!), d]),
+      showSymbol: r.cast.kind === 'bottle', symbolSize: 6,
+      lineStyle: { width: 1.5, color }, itemStyle: { color },
     })
   }
   if (model.value) {
@@ -173,7 +208,8 @@ function render() {
   }
   chart.setOption({
     animation: false,
-    legend: { top: 0, right: 4, itemWidth: 14, textStyle: { fontSize: 11 } },
+    // Several casts: the chips above are their legend.
+    legend: { top: 0, right: 4, itemWidth: 14, textStyle: { fontSize: 11 }, data: multi.value ? ['Model'] : undefined },
     grid: { left: 40, right: 30, top: 26, bottom: 40 },
     dataZoom: echarts.profileDepthZoom(),
     tooltip: echarts.profileTooltip(() => chart, x => fmt(v, x)),
@@ -187,7 +223,7 @@ function render() {
   }, true)
 }
 
-watch([data, castVar, () => mainStore.unitPreference[castVar.value]], () => nextTick(render))
+watch([responses, castVar, () => mainStore.unitPreference[castVar.value]], () => nextTick(render))
 
 onMounted(() => {
   registerEchartsDarkTheme()
@@ -224,15 +260,23 @@ const csvDatasets = csvExport.datasets
 csvExport.register((): CsvDataset[] => {
   const ctx = csvContext.value
   const v = castVar.value
-  const obs = data.value?.profiles[v]
-  if (!ctx || !obs) return []
+  if (!ctx) return []
   const u = unitOf(v) || null
-  const files: CsvDataset[] = [{
-    label: kindLabel.value, slug: 'cast',
-    columns: [{ header: 'depth', accessorKey: 'depth', unit: 'm' }, { header: 'value', accessorKey: 'value', unit: u }],
-    rows: obs.depth.map((d, i) => ({ depth: d, value: show(v, obs.value[i]!) })),
-    meta: csvMeta(ctx, [['mission', cast.value?.mission], ['area', cast.value?.area]]),
-  }]
+  const files: CsvDataset[] = pins.value.flatMap((p) => {
+    const r = responses.value[p.id]
+    const obs = r?.profiles[v]
+    if (!obs) return []
+    const c = r.cast
+    return [{
+      label: multi.value ? pinTitle(p.id) : kindLabel.value, slug: multi.value ? `cast-${c.id}` : 'cast',
+      columns: [{ header: 'depth', accessorKey: 'depth', unit: 'm' }, { header: 'value', accessorKey: 'value', unit: u }],
+      rows: obs.depth.map((d, i) => ({ depth: d, value: show(v, obs.value[i]!) })),
+      meta: csvMeta({
+        ...ctx, sourceLabel: `${castSource(c).label} ${c.kind === 'bottle' ? 'bottle' : 'CTD'} cast ${c.id}`, sourceUrl: castSource(c).url,
+        locationLabel: c.id, latitude: c.lat, longitude: c.lon, timeRange: [csvTimestamp(c.time), csvTimestamp(c.time)],
+      }, [['mission', c.mission], ['area', c.area]]),
+    }]
+  })
   const m = model.value
   if (m) {
     files.push({
@@ -251,6 +295,16 @@ csvExport.register((): CsvDataset[] => {
 .cast-header { min-width: 0; line-height: 1.25; }
 .cast-title { font-weight: 500; font-size: 12.5px; color: var(--ui-text); }
 .cast-subtitle { font-size: 11px; color: var(--ui-text-muted); }
+.cast-pins { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 4px; }
+.cast-pin {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; padding: 1px 0 1px 6px; border-radius: 3px;
+  border: 1px solid var(--ui-border); color: var(--ui-text);
+}
+.cast-pin--lacks { color: var(--ui-text-dimmed); border-style: dashed; }
+.cast-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cast-x { padding: 1px; }
+.cast-hint { font-size: 11px; color: var(--ui-text-muted); margin-bottom: 4px; }
 .cast-chart {
   flex: 1 1 0;
   min-height: 0;

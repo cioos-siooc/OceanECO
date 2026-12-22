@@ -1,7 +1,7 @@
 import type { FeatureCollection, Point } from 'geojson';
 import type mapboxgl from 'mapbox-gl';
 import { chart } from '@/config/palette';
-import type { ShipCast } from '@/stores/main';
+import type { CastPin, ShipCast } from '@/stores/main';
 
 // DFO IOS ship casts: one dot per cast, sensor blue like every observation.
 // A CTD cast is a filled dot, a bottle cast a ring (discrete samples). A year
@@ -43,7 +43,7 @@ function toGeoJSON(casts: ShipCast[], varId: string | null): FeatureCollection {
  * function for the listeners (only attached on first add).
  */
 export function addCastLayer(
-    map: mapboxgl.Map, casts: ShipCast[], varId: string | null, onClick: (id: string) => void,
+    map: mapboxgl.Map, casts: ShipCast[], varId: string | null, onClick: (id: string, add: boolean) => void,
     onMulti: (ids: string[], x: number, y: number) => void,
 ): (() => void) | null {
     const data = toGeoJSON(casts, varId);
@@ -102,7 +102,7 @@ export function addCastLayer(
         const here = feats[0] && at(feats[0]);
         const ids = [...new Set(feats.filter(f => at(f) === here).map(f => f.properties?.id as string))].filter(Boolean);
         if (ids.length > 1) onMulti(ids, evt.point.x, evt.point.y);
-        else if (ids[0]) onClick(ids[0]);
+        else if (ids[0]) onClick(ids[0], evt.originalEvent.shiftKey);
     };
     const onCluster = (evt: mapboxgl.MapLayerMouseEvent) => {
         const f = evt.features?.[0];
@@ -138,9 +138,10 @@ export function setCastLayerVisibility(map: mapboxgl.Map | null, visible: boolea
     }
 }
 
-/** Ring the selected cast (or clear with null). Clustered casts show no ring until zoomed in. */
-export function setSelectedCast(map: mapboxgl.Map | null, id: string | null) {
-    if (map?.getLayer(LAYER_SELECTED)) {
-        map.setFilter(LAYER_SELECTED, id ? ['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], id]] : NONE);
-    }
+/** Ring the casts in the profile drawer, each in its line's colour when there are several. Clustered casts show no ring until zoomed in. */
+export function setSelectedCast(map: mapboxgl.Map | null, pins: CastPin[]) {
+    if (!map?.getLayer(LAYER_SELECTED)) return;
+    map.setFilter(LAYER_SELECTED, pins.length ? ['all', ['!', ['has', 'point_count']], ['in', ['get', 'id'], ['literal', pins.map(p => p.id)]]] : NONE);
+    map.setPaintProperty(LAYER_SELECTED, 'circle-stroke-color',
+        pins.length > 1 ? ['match', ['get', 'id'], ...pins.flatMap(p => [p.id, p.color]), ACCENT] : ACCENT);
 }

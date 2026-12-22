@@ -48,9 +48,9 @@ export function useCastMap(
         const casts = p.diel === 'all' ? r.data.casts
             : r.data.casts.filter((c: ShipCast) => matchesTime(p, Date.parse(c.time), c.lat, c.lon));
         mainStore.setCasts({ ...r.data, casts, total: r.data.total - (r.data.casts.length - casts.length) });
-        const detach = addCastLayer(map, mainStore.casts, mainStore.selected_variable.var, (id) => mainStore.selectCast(id), openCastSpiderfy);
+        const detach = addCastLayer(map, mainStore.casts, mainStore.selected_variable.var, (id, add) => mainStore.selectCast(id, add), openCastSpiderfy);
         if (detach) _castsDetach = detach;
-        setSelectedCast(map, mainStore.selectedCastId);
+        setSelectedCast(map, mainStore.shownCasts);
         setCastLayerVisibility(map, mainStore.showCastLayer);
     }
 
@@ -68,7 +68,7 @@ export function useCastMap(
         const map = getMap();
         if (map?.getSource('ship-casts')) addCastLayer(map, mainStore.casts, mainStore.selected_variable.var, () => {}, () => {});
     });
-    watch(() => mainStore.selectedCastId, (id) => setSelectedCast(getMap(), id));
+    watch(() => mainStore.shownCasts, pins => setSelectedCast(getMap(), pins));
     watch(() => mainStore.showCastLayer, (visible: boolean) => setCastLayerVisibility(getMap(), visible));
 
     /** Removes the layer's event handlers. */

@@ -149,6 +149,9 @@ export const isRealtime = (g: GliderDeployment) => g.variant === 'grid' || g.var
 
 export const GLIDER_PIN_COLORS = chartPalette.instruments;
 
+/** A ship cast drawn beside the selected one in the profile drawer, in its own colour. */
+export interface CastPin { id: string, color: string }
+
 /** A cross-section column whose model profile the drawer draws beside the clicked point's. */
 export interface CrossSectionPin { binIdx: number, lat: number, lng: number, km: number, color: string }
 
@@ -305,6 +308,8 @@ function createInitialState() {
         castsTotal: 0,
         castYears: [] as Array<{ year: number, ctd: number, bottle: number }>,
         selectedCastId: null as string | null,
+        // Casts compared in the profile drawer (Shift-click adds); the selected one is the last.
+        castPins: [] as CastPin[],
 
         // Observation-period filter (utils/obsFilter.ts): one date selection
         // for every observation layer — sensors, gliders and casts. Model
@@ -475,6 +480,12 @@ export const useMainStore = defineStore('main', {
     state: (): MainStoreState => createInitialState(),
 
     getters: {
+        /** The casts in the profile drawer, the selected one last (a share link restores only that one). */
+        shownCasts(state): CastPin[] {
+            const id = state.selectedCastId;
+            if (!id) return [];
+            return state.castPins.some(p => p.id === id) ? state.castPins : [{ id, color: GLIDER_PIN_COLORS[0]! }];
+        },
         /** The area the 3D box, tilt and seafloor follow. */
         focusedObsArea(state): ObsArea | null {
             return state.obsAreas[state.obsAreaFocus] ?? null;
@@ -705,7 +716,8 @@ export const useMainStore = defineStore('main', {
             if (sensor && this.selectedCastId) this.selectCast(null);
         },
         setCasts(payload: { casts: ShipCast[], truncated: boolean, total?: number }) {
-            this.casts = payload.casts;
+            // Raw, as gliders: up to 20k casts, replaced whole, and a deep watcher walking them stalled each pick by ~300 ms.
+            this.casts = markRaw(payload.casts);
             this.castsTruncated = payload.truncated;
             this.castsTotal = payload.total ?? payload.casts.length;
         },
@@ -741,7 +753,21 @@ export const useMainStore = defineStore('main', {
          * Select a ship cast (or clear with null). Its profiles take over the
          * right-hand vertical-profile drawer, where the model's profiles live.
          */
-        selectCast(id: string | null) {
+        selectCast(id: string | null, add = false) {
+            // Shift-click: add beside the casts shown, or remove one already there; past GLIDER_PIN_COLORS.length the oldest goes.
+            const pins = this.shownCasts;
+            if (add && id && pins.length) {
+                const existing = pins.find(p => p.id === id);
+                if (existing) {
+                    this.castPins = pins.filter(p => p !== existing);
+                    id = this.castPins[this.castPins.length - 1]?.id ?? null;
+                } else {
+                    const kept = pins.slice(-(GLIDER_PIN_COLORS.length - 1));
+                    this.castPins = [...kept, { id, color: GLIDER_PIN_COLORS.find(c => !kept.some(p => p.color === c))! }];
+                }
+            } else {
+                this.castPins = id ? [{ id, color: GLIDER_PIN_COLORS[0]! }] : [];
+            }
             if (id && id !== this.selectedCastId) trackEvent('cast_selected', { cast: id });
             this.selectedCastId = id;
             if (id) {
@@ -769,7 +795,7 @@ export const useMainStore = defineStore('main', {
             if (id && this.observationKind !== 'glider') this.comparisonTab = 'sections';
             this.selectedGliderId = id;
             if (id) {
-                if (this.selectedCastId) this.selectedCastId = null;
+                if (this.selectedCastId) this.selectCast(null);
                 // Picked from the list while its layer is off: show it, or the map flies to nothing.
                 if (this.gliders.find(g => g.id === id)?.kind === 'argo') this.showArgoLayer = true;
                 else this.showGliderLayer = true;
