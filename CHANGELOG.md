@@ -227,6 +227,7 @@ to tags on 2026-11-27; the dates below for those are the last commit on each bra
 - The first-visit "Beta Version Notice" dialog.
 
 ### Fixed
+- **Timeseries value axis**: labels no longer repeat (11, 11, 10, 10) when a series has gaps; empty readings counted as 0 and dropped the axis's decimals.
 - **Stacked casts**: more than eight casts on one spot (a repeat station can hold over a hundred) open a scrolling list, latest first, instead of an unreadable fan; Shift-click keeps the list or fan open to add several to the comparison.
 - **Picking an old cast froze the app**: the left list rendered every row down to it; the drawer's casts now lead the list instead, and the cast list is no longer deeply reactive (a deep watcher walked all 20,000 casts on each pick).
 - **3D curtain for observation-only variables**: an Argo float or glider with chlorophyll (or any variable the model lacks) selected now hangs its curtain under the track, coloured with the variable's default colormap like its Explore section, instead of showing nothing.

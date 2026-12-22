@@ -376,7 +376,8 @@ function plot(modelData: any, climateData: any, sensorData: any | null, instrume
     // Determine y-axis decimal precision from data range
     const axisDecimals = (() => {
         const values: number[] = [];
-        const push = (arr: any[] | undefined) => { if (Array.isArray(arr)) arr.forEach(v => { const n = Number(v); if (Number.isFinite(n)) values.push(n); }); };
+        // Skip gaps first: Number(null) is 0, which would stretch the range down to 0.
+        const push = (arr: any[] | undefined) => { if (Array.isArray(arr)) arr.forEach(v => { if (v == null) return; const n = Number(v); if (Number.isFinite(n)) values.push(n); }); };
         push(modelData?.value);
         if (Array.isArray(climateData)) climateData.forEach(row => push([row?.mean, row?.min, row?.max]));
         if (sensorData?.value) push(sensorData.value);
